@@ -20,6 +20,8 @@ public static class ProjectResolver
             if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe && item.ImportedBinary is null) item.Source = paths.Resolve(item.Source);
         project.Product.IconPath = paths.Resolve(project.Product.IconPath);
         project.Msi.LicensePath = paths.Resolve(project.Msi.LicensePath);
+        project.SetupDesign.SideImagePath = paths.Resolve(project.SetupDesign.SideImagePath);
+        project.SetupDesign.LogoPath = paths.Resolve(project.SetupDesign.LogoPath);
         project.Msix.LogoPath = paths.Resolve(project.Msix.LogoPath);
         project.Signing.PfxPath = paths.Resolve(project.Signing.PfxPath);
         CollectFolders(project);

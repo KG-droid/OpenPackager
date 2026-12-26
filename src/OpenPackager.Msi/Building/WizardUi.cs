@@ -1,9 +1,10 @@
 using System.Text;
 using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
 
 namespace OpenPackager.Msi.Building;
 
-/// <summary>Writes the setup wizard: welcome, licence, features, folder, confirm, progress, finish and maintenance pages.</summary>
+/// <summary>Writes the setup wizard as designed in the project, plus the maintenance, cancel and error windows it needs.</summary>
 internal static class WizardUi
 {
     private const int Visible = 1, Enabled = 2, Sunken = 4, Transparent = 0x10000;
@@ -11,7 +12,7 @@ internal static class WizardUi
     private sealed class Dialog(RowSet rows, string name)
     {
         private readonly List<(string Name, object?[] Row)> controls = [];
-        private static readonly HashSet<string> Interactive = ["PushButton", "CheckBox", "PathEdit", "SelectionTree", "DirectoryCombo", "DirectoryList", "ScrollableText", "ListBox"];
+        private static readonly HashSet<string> Interactive = ["PushButton", "CheckBox", "PathEdit", "SelectionTree", "DirectoryCombo", "DirectoryList", "ScrollableText", "ListBox", "Edit", "ComboBox", "RadioButtonGroup"];
         public string Name => name;
 
         public Dialog Add(string type, string control, int x, int y, int w, int h, string? text = null, int attributes = Visible | Enabled, string? property = null)
@@ -39,76 +40,129 @@ internal static class WizardUi
         }
     }
 
+    private const int NoPrefix = 0x20000;
+
+    /// <summary>Text for controls that would treat an ampersand as a keyboard shortcut.</summary>
+    private static string Plain(string text) => text.Replace("&", "&&");
+
     public static void Write(RowSet rows, PackageProject project, SequenceBuilder ui)
     {
-        var hasLicense = project.Msi.LicensePath.Length > 0;
-        var hasFeatures = project.Features.Count > 1;
-        const string title = "[ProductName] Setup";
+        var design = project.SetupDesign;
+        var title = design.WindowTitle;
 
-        rows.Set("TextStyle", "Body", "Segoe UI", 9, null, null);
-        rows.Set("TextStyle", "Heading", "Segoe UI", 13, null, null);
-        rows.Set("TextStyle", "Strong", "Segoe UI", 9, null, 1);
+        rows.Set("TextStyle", "Body", design.FontName, 9, null, null);
+        rows.Set("TextStyle", "Heading", design.FontName, 13, null, null);
+        rows.Set("TextStyle", "Strong", design.FontName, 9, null, 1);
         rows.Set("Property", "DefaultUIFont", "Body");
         rows.Set("Property", "ErrorDialog", "ErrorDlg");
-        // One-pixel bitmaps stretched to size give the wizard flat panels without shipping artwork.
+        // Small bitmaps stretched to size give the wizard flat panels without shipping artwork.
+        var (r, g, b) = SetupLayout.TryParseColor(design.AccentColor, out var color) ? color : ((byte)0x25, (byte)0x5F, (byte)0xD9);
         rows.Set("Binary", "PanelWhite", new StreamFile(Pixel("white", 255, 255, 255)));
-        rows.Set("Binary", "PanelAccent", new StreamFile(Pixel("accent", 0x25, 0x5F, 0xD9)));
+        rows.Set("Binary", "PanelAccent", new StreamFile(Pixel("accent", r, g, b)));
+        if (design.SideImagePath.Length > 0) rows.Set("Binary", "SideImage", new StreamFile(design.SideImagePath));
+        if (design.LogoPath.Length > 0) rows.Set("Binary", "HeaderLogo", new StreamFile(design.LogoPath));
 
-        Dialog Page(string name, string heading, string text, bool cancel = true)
+        void Place(Dialog d, IEnumerable<SetupElement> elements)
+        {
+            foreach (var e in elements)
+            {
+                var question = e.ItemId is null ? null : project.SetupQuestions.First(q => q.Id == e.ItemId);
+                var initial = question?.InitialValue ?? "";
+                void Put(string type, string? text, int attributes, string? property = null) => d.Add(type, e.Name, e.X, e.Y, e.Width, e.Height, text, attributes, property);
+                switch (e.Kind)
+                {
+                    case SetupElementKind.Panel: Put("Bitmap", "PanelWhite", Visible); break;
+                    case SetupElementKind.Accent: Put("Bitmap", "PanelAccent", Visible); break;
+                    case SetupElementKind.SideImage: Put("Bitmap", "SideImage", Visible); break;
+                    case SetupElementKind.Logo: Put("Bitmap", "HeaderLogo", Visible); break;
+                    case SetupElementKind.Heading: Put("Text", "{\\Heading}" + e.Text, Visible | Enabled | Transparent | NoPrefix); break;
+                    case SetupElementKind.Text: Put("Text", e.Text, Visible | Enabled | Transparent | NoPrefix); break;
+                    case SetupElementKind.FeatureText: Put("Text", "", Visible | Enabled | Transparent | NoPrefix); break;
+                    case SetupElementKind.Line: Put("Line", null, Visible); break;
+                    case SetupElementKind.Button: Put("PushButton", Plain(e.Text), e.IsEnabled ? Visible | Enabled : Visible); break;
+                    case SetupElementKind.TextBox when e.Property == PackageProject.InstallDirId: Put("PathEdit", null, Visible | Enabled, e.Property); break;
+                    case SetupElementKind.TextBox: Put("Edit", null, Visible | Enabled, e.Property); break;
+                    case SetupElementKind.Password: Put("Edit", null, Visible | Enabled | 0x200000, e.Property); break;
+                    case SetupElementKind.CheckBox:
+                        Put("CheckBox", Plain(e.Text), Visible | Enabled, e.Property);
+                        rows.Set("CheckBox", e.Property, question?.CheckedValue ?? "1");
+                        break;
+                    case SetupElementKind.RadioButtons:
+                        Put("RadioButtonGroup", null, Visible | Enabled, e.Property);
+                        foreach (var (i, choice) in question!.ParseChoices().Index()) rows.Set("RadioButton", e.Property, i + 1, choice.Value, 0, i * SetupLayout.RadioHeight, e.Width, SetupLayout.RadioHeight, Plain(choice.Text), null);
+                        break;
+                    case SetupElementKind.DropDown:
+                        // A fixed list in the given order. The height covers the opened list.
+                        d.Add("ComboBox", e.Name, e.X, e.Y, e.Width, 17 + 13 * Math.Min(8, question!.ParseChoices().Count), null, Visible | Enabled | 0x10000 | 0x20000, e.Property);
+                        foreach (var (i, choice) in question.ParseChoices().Index()) rows.Set("ComboBox", e.Property, i + 1, choice.Value, choice.Text);
+                        break;
+                    case SetupElementKind.License: Put("ScrollableText", ReadLicense(project.Msi.LicensePath), Visible | Enabled | Sunken); break;
+                    case SetupElementKind.FeatureTree: Put("SelectionTree", "Tree of features", Visible | Enabled | Sunken, e.Property); break;
+                    case SetupElementKind.Progress: Put("ProgressBar", "Progress", Visible | 0x10000); break;
+                }
+            }
+        }
+        Dialog Page(string name, string heading, string text, bool full = false)
         {
             var d = new Dialog(rows, name);
-            d.Add("Bitmap", "Panel", 0, 0, 370, 234, "PanelWhite", Visible);
-            d.Add("Bitmap", "Accent", 0, 0, 6, 234, "PanelAccent", Visible);
-            d.Add("Text", "Heading", 26, 18, 320, 22, "{\\Heading}" + heading, Visible | Enabled | Transparent);
-            d.Add("Text", "Intro", 26, 44, 318, 30, text, Visible | Enabled | Transparent);
-            d.Add("Line", "Rule", 0, 234, 370, 0, null, Visible);
+            Place(d, SetupLayout.Frame(design, heading, text, full));
             return d;
         }
-        void Buttons(Dialog d, string? back, string next, bool nextEnabled = true)
+
+        // ---- The pages before the installation ----
+
+        var steps = SetupLayout.Steps(project);
+        string NameOf(SetupPage page) => page.Kind == SetupPageKind.Questions ? $"Page{steps.Index().First(s => s.Item == page).Index + 1}Dlg" : page.Id + "Dlg";
+        static string? Both(params string?[] conditions) => conditions.Where(c => !string.IsNullOrEmpty(c)).ToList() is { Count: > 0 } used ? string.Join(" AND ", used.Select(c => used.Count > 1 ? $"({c})" : c)) : null;
+
+        // Moves to the nearest page whose condition holds, so exactly one event applies.
+        void GoTo(Dialog d, string button, IEnumerable<SetupPage> candidates, string? required)
         {
-            d.Add("PushButton", "Next", 236, 243, 56, 17, next, nextEnabled ? 3 : 1);
-            d.Add("PushButton", "Cancel", 304, 243, 56, 17, "Cancel").On("Cancel", "SpawnDialog", "CancelDlg");
-            d.Add("PushButton", "Back", 180, 243, 56, 17, "&Back", back is null ? 1 : 3);
-            if (back is not null) d.On("Back", "NewDialog", back);
+            string? skipped = null;
+            foreach (var target in candidates)
+            {
+                d.On(button, "NewDialog", NameOf(target), Both(required, skipped, target.Condition));
+                if (target.Condition.Length == 0) return;
+                skipped = Both(skipped, $"NOT ({target.Condition})");
+            }
         }
 
-        List<string> pages = ["WelcomeDlg"];
-        if (hasLicense) pages.Add("LicenseDlg");
-        if (hasFeatures) pages.Add("FeaturesDlg");
-        pages.AddRange(["FolderDlg", "ReadyDlg"]);
-        string? Before(string page) => pages.IndexOf(page) is > 0 and var i ? pages[i - 1] : null;
-        string After(string page) => pages[pages.IndexOf(page) + 1];
-
-        var welcome = Page("WelcomeDlg", "Welcome to [ProductName]", "This wizard installs [ProductName] [ProductVersion] on your computer. Select Next to continue, or Cancel to leave.");
-        Buttons(welcome, null, "&Next");
-        welcome.On("Next", "NewDialog", After("WelcomeDlg")).Finish(title, "Next", "Next", "Cancel");
-
-        if (hasLicense)
+        var needsMissing = false;
+        foreach (var (index, page) in steps.Index())
         {
-            var license = Page("LicenseDlg", "Licence agreement", "Please read the agreement below before you continue.");
-            license.Add("ScrollableText", "Agreement", 26, 72, 320, 130, ReadLicense(project.Msi.LicensePath), Visible | Enabled | Sunken);
-            license.Add("CheckBox", "Accept", 26, 210, 320, 16, "I &accept the terms of the licence agreement", 3, "LicenseAccepted");
-            rows.Set("CheckBox", "LicenseAccepted", "1");
-            Buttons(license, Before("LicenseDlg"), "&Next", false);
-            license.When("Next", "Disable", "LicenseAccepted <> \"1\"").When("Next", "Enable", "LicenseAccepted = \"1\"");
-            license.On("Next", "NewDialog", After("LicenseDlg"), "LicenseAccepted = \"1\"").Finish(title, "Accept", "Next", "Cancel");
+            var d = new Dialog(rows, NameOf(page));
+            Place(d, SetupLayout.Build(project, page).Elements);
+            string? required = SetupLayout.RequiredCondition(project, page);
+            var first = "Next";
+            switch (page.Kind)
+            {
+                case SetupPageKind.License:
+                    required = "LicenseAccepted = \"1\"";
+                    d.When("Next", "Disable", "LicenseAccepted <> \"1\"").When("Next", "Enable", required);
+                    first = "Accept";
+                    break;
+                case SetupPageKind.Features:
+                    d.Map("Description", "SelectionDescription", "Text").Map("Size", "SelectionSize", "Text");
+                    first = "Tree";
+                    break;
+                case SetupPageKind.Folder:
+                    d.On("Change", "[_BrowseProperty]", PackageProject.InstallDirId).On("Change", "SpawnDialog", "BrowseDlg").On("Next", "SetTargetPath", PackageProject.InstallDirId);
+                    break;
+                case SetupPageKind.Questions:
+                    if (required is not null) { d.On("Next", "SpawnDialog", "MissingDlg", $"NOT ({required})"); needsMissing = true; }
+                    first = SetupLayout.Build(project, page).Elements.FirstOrDefault(e => e.Property.Length > 0)?.Name ?? "Next";
+                    break;
+            }
+            if (index == steps.Count - 1) d.On("Next", "EndDialog", "Return", required); else GoTo(d, "Next", steps.Skip(index + 1), required);
+            if (index > 0) GoTo(d, "Back", steps.Take(index).Reverse(), null);
+            d.On("Cancel", "SpawnDialog", "CancelDlg").Finish(title, first, "Next", "Cancel");
         }
 
-        if (hasFeatures)
-        {
-            var features = Page("FeaturesDlg", "Choose features", "Select the icons to change what is installed.");
-            features.Add("SelectionTree", "Tree", 26, 72, 186, 150, "Tree of features", Visible | Enabled | Sunken, "_BrowseProperty");
-            features.Add("Text", "Description", 222, 76, 126, 90, "", Visible | Enabled | Transparent).Map("Description", "SelectionDescription", "Text");
-            features.Add("Text", "Size", 222, 170, 126, 40, "", Visible | Enabled | Transparent).Map("Size", "SelectionSize", "Text");
-            Buttons(features, Before("FeaturesDlg"), "&Next");
-            features.On("Next", "NewDialog", After("FeaturesDlg")).Finish(title, "Tree", "Next", "Cancel");
-        }
-
-        var folder = Page("FolderDlg", "Choose where to install", "Select Next to use this folder, or Change to pick a different one.");
-        folder.Add("PathEdit", "Path", 26, 92, 248, 18, null, 3, PackageProject.InstallDirId);
-        folder.Add("PushButton", "Change", 284, 92, 60, 18, "C&hange...").On("Change", "[_BrowseProperty]", PackageProject.InstallDirId).On("Change", "SpawnDialog", "BrowseDlg");
-        Buttons(folder, Before("FolderDlg"), "&Next");
-        folder.On("Next", "SetTargetPath", PackageProject.InstallDirId).On("Next", "NewDialog", After("FolderDlg")).Finish(title, "Next", "Next", "Cancel");
+        if (needsMissing)
+            new Dialog(rows, "MissingDlg")
+                .Add("Text", "Text", 20, 16, 220, 24, "Please fill in all the required details before you continue.")
+                .Add("PushButton", "OK", 102, 52, 56, 17, "OK").On("OK", "EndDialog", "Return")
+                .Finish(title, "OK", "OK", "OK", 260, 82, 3);
 
         new Dialog(rows, "BrowseDlg")
             .Add("Text", "Label", 16, 14, 340, 14, "{\\Strong}Choose a folder")
@@ -122,35 +176,40 @@ internal static class WizardUi
             .Add("PushButton", "Cancel", 304, 243, 56, 17, "Cancel").On("Cancel", "Reset", "0").On("Cancel", "EndDialog", "Return")
             .Finish(title, "Path", "OK", "Cancel", attributes: 3);
 
-        var ready = Page("ReadyDlg", "Ready to install", "Select Install to begin. Select Back to review or change any of your settings.");
-        Buttons(ready, Before("ReadyDlg"), "&Install");
-        ready.On("Next", "EndDialog", "Return").Finish(title, "Next", "Next", "Cancel");
-
         var maintenance = Page("MaintenanceDlg", "[ProductName] is already installed", "Choose what you want to do.");
         maintenance.Add("PushButton", "Repair", 26, 88, 90, 20, "&Repair", project.Msi.DisableRepair ? 1 : 3).On("Repair", "ReinstallMode", "ecmus").On("Repair", "Reinstall", "ALL").On("Repair", "EndDialog", "Return");
         maintenance.Add("Text", "RepairText", 128, 91, 216, 24, "Fix missing files, shortcuts and settings.", Visible | Enabled | Transparent);
         maintenance.Add("PushButton", "Remove", 26, 124, 90, 20, "Re&move").On("Remove", "Remove", "ALL").On("Remove", "EndDialog", "Return");
         maintenance.Add("Text", "RemoveText", 128, 127, 216, 24, "Uninstall [ProductName] from this computer.", Visible | Enabled | Transparent);
-        maintenance.Add("PushButton", "Cancel", 304, 243, 56, 17, "Cancel").On("Cancel", "SpawnDialog", "CancelDlg");
+        maintenance.Add("PushButton", "Cancel", 304, 243, 56, 17, Plain(design.CancelText)).On("Cancel", "SpawnDialog", "CancelDlg");
         maintenance.Finish(title, project.Msi.DisableRepair ? "Remove" : "Repair", null, "Cancel");
 
-        // Modeless, so it stays up while the installation runs.
-        var progress = Page("ProgressDlg", "Working on it", "Please wait while [ProductName] is being set up. This can take a few minutes.");
-        progress.Add("Text", "ActionText", 26, 96, 318, 14, "", Visible | Enabled | Transparent).Map("ActionText", "ActionText", "Text");
-        progress.Add("ProgressBar", "Bar", 26, 114, 318, 10, "Progress", Visible | 0x10000).Map("Bar", "SetProgress", "Progress");
-        progress.Add("PushButton", "Cancel", 304, 243, 56, 17, "Cancel").On("Cancel", "SpawnDialog", "CancelDlg");
-        progress.Finish(title, "Cancel", null, "Cancel", attributes: 5);
+        SetupPage Fixed(SetupPageKind kind) => project.SetupPages.FirstOrDefault(p => p.Kind == kind) ?? SetupPage.CreateDefaults().First(p => p.Kind == kind);
 
-        foreach (var (name, heading, text, result, number) in new[]
+        // Modeless, so it stays up while the installation runs.
+        var progress = new Dialog(rows, "ProgressDlg");
+        Place(progress, SetupLayout.Build(project, Fixed(SetupPageKind.Progress)).Elements);
+        progress.Map("ActionText", "ActionText", "Text").Map("Bar", "SetProgress", "Progress").On("Cancel", "SpawnDialog", "CancelDlg").Finish(title, "Cancel", null, "Cancel", attributes: 5);
+
+        var exit = new Dialog(rows, "ExitDlg");
+        Place(exit, SetupLayout.Build(project, Fixed(SetupPageKind.Finish)).Elements);
+        if (design.RunFileId.Length > 0)
         {
-            ("ExitDlg", "All done", "[ProductName] setup finished successfully.", "Return", -1),
-            ("CancelledDlg", "Setup was cancelled", "Your computer has not been changed. Run setup again whenever you are ready.", "Exit", -2),
-            ("FailedDlg", "Setup did not finish", "Something went wrong and your computer has been put back the way it was.", "Exit", -3)
+            // Started from the wizard, so it runs as the user rather than with administrator rights. Setup does not wait for it.
+            rows.Set("CustomAction", "RunAfterSetup", 18 | 64 | 128, design.RunFileId, "");
+            if (design.RunByDefault) rows.Set("Property", "RUNAFTERSETUP", "1");
+            exit.When("Run", "Hide", "Installed").On("Finish", "DoAction", "RunAfterSetup", "RUNAFTERSETUP = \"1\" AND NOT Installed");
+        }
+        exit.On("Finish", "EndDialog", "Return").Finish(title, "Finish", "Finish", "Finish");
+        ui.AddFixed("ExitDlg", null, -1);
+
+        foreach (var (name, heading, text, number) in new[]
+        {
+            ("CancelledDlg", "Setup was cancelled", "Your computer has not been changed. Run setup again whenever you are ready.", -2),
+            ("FailedDlg", "Setup did not finish", "Something went wrong and your computer has been put back the way it was.", -3)
         })
         {
-            var end = Page(name, heading, text);
-            end.Add("PushButton", "Finish", 304, 243, 56, 17, "&Finish").On("Finish", "EndDialog", result);
-            end.Finish(title, "Finish", "Finish", "Finish");
+            Page(name, heading, text, true).Add("PushButton", "Finish", 304, 243, 56, 17, Plain(design.FinishText)).On("Finish", "EndDialog", "Exit").Finish(title, "Finish", "Finish", "Finish");
             ui.AddFixed(name, null, number);
         }
 
@@ -173,8 +232,8 @@ internal static class WizardUi
             .Add("PushButton", "Exit", 176, 243, 56, 17, "E&xit").On("Exit", "EndDialog", "Exit")
             .Finish(title, "Retry", "Retry", "Retry", attributes: 19);
 
-        ui.Add("WelcomeDlg", "NOT Installed", "MigrateFeatureStates");
-        ui.Add("MaintenanceDlg", "Installed AND NOT RESUME AND NOT Preselected", "WelcomeDlg");
+        ui.Add(NameOf(steps[0]), "NOT Installed", "MigrateFeatureStates");
+        ui.Add("MaintenanceDlg", "Installed AND NOT RESUME AND NOT Preselected", NameOf(steps[0]));
         ui.Add("ProgressDlg", null, "MaintenanceDlg");
 
         foreach (var (key, text) in new[]

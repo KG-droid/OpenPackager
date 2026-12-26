@@ -84,6 +84,7 @@ public sealed partial class PackageProject : ObservableObject
     public MsixSettings Msix { get; set; } = new();
     public SigningSettings Signing { get; set; } = new();
     public OutputSettings Output { get; set; } = new();
+    public SetupDesign SetupDesign { get; set; } = new();
 
     public ObservableCollection<DirectoryItem> Directories { get; set; } = [];
     public ObservableCollection<FeatureItem> Features { get; set; } = [];
@@ -107,6 +108,8 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<ProtocolItem> Protocols { get; set; } = [];
     public ObservableCollection<MsixApplication> Applications { get; set; } = [];
     public ObservableCollection<MsixCapability> Capabilities { get; set; } = [];
+    public ObservableCollection<SetupPage> SetupPages { get; set; } = SetupPage.CreateDefaults();
+    public ObservableCollection<SetupQuestion> SetupQuestions { get; set; } = [];
 
     /// <summary>Creates a project with sensible folders, one feature and fresh identifiers.</summary>
     public static PackageProject CreateNew(string name = "My Application", string manufacturer = "My Company", PackageFormats formats = PackageFormats.Both)
@@ -143,8 +146,8 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities
+        Applications, Capabilities, SetupPages, SetupQuestions
     ];
 
-    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output];
+    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, SetupDesign];
 }

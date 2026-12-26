@@ -30,7 +30,8 @@ public partial class App : Application
             if (desktop.Args is [var file, ..]) window.Opened += async (_, _) =>
             {
                 await viewModel.OpenAsync(Path.GetFullPath(file));
-                if (viewModel.Home.HasRecovered) window.Shell.Notify("Unsaved work from last time is waiting on the start page."); };
+                if (viewModel.Home.HasRecovered) window.Shell.Notify("Unsaved work from last time is waiting on the start page.");
+            };
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -47,7 +48,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(GeneralPage)] = () => new GeneralView(), [typeof(FeaturesPage)] = () => new FeaturesView(), [typeof(FilesPage)] = () => new FilesView(), [typeof(RegistryPage)] = () => new RegistryView(),
         [typeof(ShortcutsPage)] = () => new ShortcutsView(), [typeof(AssociationsPage)] = () => new AssociationsView(), [typeof(ServicesPage)] = () => new ServicesView(), [typeof(EnvironmentPage)] = () => new EnvironmentView(),
         [typeof(TasksPage)] = () => new TasksView(), [typeof(CertificatesPage)] = () => new CertificatesView(), [typeof(DriversPage)] = () => new DriversView(), [typeof(AccountsPage)] = () => new AccountsView(),
-        [typeof(RequirementsPage)] = () => new RequirementsView(), [typeof(PropertiesPage)] = () => new PropertiesView(), [typeof(ActionsPage)] = () => new ActionsView(), [typeof(TablesPage)] = () => new TablesView(),
+        [typeof(RequirementsPage)] = () => new RequirementsView(), [typeof(PropertiesPage)] = () => new PropertiesView(), [typeof(ActionsPage)] = () => new ActionsView(), [typeof(SetupUiPage)] = () => new SetupUiView(), [typeof(TablesPage)] = () => new TablesView(),
         [typeof(ApplicationsPage)] = () => new ApplicationsView(), [typeof(CapabilitiesPage)] = () => new CapabilitiesView(), [typeof(ManifestPage)] = () => new ManifestView(), [typeof(SigningPage)] = () => new SigningView(), [typeof(BuildPage)] = () => new BuildView()
     };
     public bool Match(object? data) => data is not null && Views.ContainsKey(data.GetType());

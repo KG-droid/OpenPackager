@@ -15,7 +15,7 @@
       <Border Classes="card" IsVisible="{Binding Workspace.ShowMsi}"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="MSI" />
         <Grid ColumnDefinitions="*,14,*"><c:Field Label="Install for"><ComboBox ItemsSource="{x:Static s:Text.Scopes}" SelectedItem="{Binding Msi.Scope}" /></c:Field><c:Field Grid.Column="2" Label="Setup window"><ComboBox ItemsSource="{x:Static s:Text.Uis}" SelectedItem="{Binding Msi.Ui}" /></c:Field></Grid>
-        <c:Field Label="Licence text" Hint="Shown in the wizard. An .rtf or .txt file." IsVisible="{Binding Msi.Ui, Converter={x:Static s:Text.Is}, ConverterParameter=Wizard}"><c:PathBox Value="{Binding Msi.LicensePath}" Kind="{x:Static s:FileKind.License}" /></c:Field>
+        <Button Content="Design the setup wizard" Command="{Binding DesignWizardCommand}" IsVisible="{Binding Msi.Ui, Converter={x:Static s:Text.Is}, ConverterParameter=Wizard}" />
         <c:Field Label="Older versions"><ComboBox ItemsSource="{x:Static s:Text.Upgrades}" SelectedItem="{Binding Msi.Upgrade}" /></c:Field>
         <StackPanel IsVisible="{Binding Msi.Upgrade, Converter={x:Static s:Text.Is}, ConverterParameter=MajorUpgrade}"><CheckBox Content="Also replace the same version" IsChecked="{Binding Msi.AllowSameVersion}" /><CheckBox Content="Allow installing an older version over a newer one" IsChecked="{Binding Msi.AllowDowngrade}" /></StackPanel>
         <c:Field Label="Upgrade code" Hint="Identifies the product across versions. Never change it after the first release."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="New" Command="{Binding NewUpgradeCodeCommand}" /><TextBox Text="{Binding Msi.UpgradeCode}" Classes="mono" /></DockPanel></c:Field>

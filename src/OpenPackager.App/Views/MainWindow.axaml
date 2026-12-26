@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.MainWindow"
         xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle, FallbackValue=OpenPackager}" Icon="/Assets/icon.ico" Width="1280" Height="820" MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
-        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="48">
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="48" WindowDrawnDecorations.TitleBarDecorations="MinimizeButton, MaximizeButton, CloseButton">
   <Window.KeyBindings>
     <KeyBinding Gesture="Ctrl+S" Command="{Binding Workspace.SaveCommand, FallbackValue={x:Null}}" />
     <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding Workspace.SaveAsCommand, FallbackValue={x:Null}}" />

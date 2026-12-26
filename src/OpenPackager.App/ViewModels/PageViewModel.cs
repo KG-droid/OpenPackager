@@ -28,6 +28,8 @@ public abstract partial class PageViewModel(WorkspaceViewModel workspace) : Obse
     public virtual void Activated() { }
     /// <summary>Called shortly after the project changed.</summary>
     public virtual void ProjectChanged() { OnPropertyChanged(nameof(Count)); OnPropertyChanged(nameof(HasCount)); }
+    /// <summary>Called at once for every change while the page is shown.</summary>
+    public virtual void Touched() { }
     /// <summary>Selects the item a diagnostic points to.</summary>
     public virtual void Reveal(string itemId) { }
 }

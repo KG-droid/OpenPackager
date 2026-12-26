@@ -1,3 +1,4 @@
+using Avalonia.Input;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
@@ -33,11 +34,15 @@ public sealed class UiTests : IDisposable
     public UiTests() => AppSettings.FilePath = Path.Combine(folder, "settings.json");
     public void Dispose() => Directory.Delete(folder, true);
 
-    private readonly List<MainWindowViewModel> opened = [];
+    private readonly List<(MainWindow Window, MainWindowViewModel Main)> opened = [];
     private Task Run(Func<Task> test) => HeadlessApp.Session.Dispatch(async () =>
     {
         try { await test(); }
-        finally { foreach (var main in opened) main.Workspace?.Dispose(); }
+        finally
+        {
+            // Open windows keep rendering, which can outlast the time the test session allows for cleaning up.
+            foreach (var (window, main) in opened) { main.Workspace?.Dispose(); window.DataContext = null; window.Close(); }
+        }
         return 0;
     }, CancellationToken.None);
 
@@ -46,7 +51,7 @@ public sealed class UiTests : IDisposable
         var window = new MainWindow { Width = 1360, Height = 860 };
         var main = new MainWindowViewModel(window.Shell, new AppSettings());
         window.DataContext = main;
-        opened.Add(main);
+        opened.Add((window, main));
         window.Show();
         return (window, main);
     }
@@ -174,6 +179,61 @@ public sealed class UiTests : IDisposable
         Assert.Single(workspace.Model.Files);
         workspace.Page<EnvironmentPage>()!.AddToPathCommand.Execute(null);
         Assert.Equal("PATH", Assert.Single(workspace.Model.Environment).Name);
+    });
+
+    [Fact]
+    public Task The_wizard_designer_adds_pages_and_questions() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        File.WriteAllText(Path.Combine(folder, "licence.txt"), "Use it well.");
+        project.Msi.LicensePath = Path.Combine(folder, "licence.txt");
+        project.Msi.Ui = InstallerUi.None;
+        main.Show(new ProjectDocument(project));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("setup-ui");
+        var page = workspace.Page<SetupUiPage>()!;
+        await Shoot(window, "60-wizard-off");
+        page.TurnOnCommand.Execute(null);
+        foreach (var step in page.Steps.ToList())
+        {
+            page.SelectedStep = step;
+            await Shoot(window, "61-wizard-" + step.Name.ToLowerInvariant());
+            Assert.NotEmpty(window.GetVisualDescendants().OfType<SetupPreview>().Single().Children);
+        }
+
+        page.SelectedStep = page.Steps.First(s => s.Name == "Folder");
+        page.AddPageCommand.Execute(null);
+        Assert.Equal(["Folder", "A few questions", "Ready"], page.Steps.Select(s => s.Name).SkipWhile(n => n != "Folder").Take(3));
+        page.AddQuestionCommand.Execute(SetupQuestionKind.CheckBox);
+        page.AddQuestionCommand.Execute(SetupQuestionKind.RadioButtons);
+        page.AddQuestionCommand.Execute(SetupQuestionKind.DropDown);
+        page.MoveQuestionUpCommand.Execute(null);
+        Assert.Equal([SetupQuestionKind.TextBox, SetupQuestionKind.CheckBox, SetupQuestionKind.DropDown, SetupQuestionKind.RadioButtons], page.Questions.Select(q => q.Kind));
+        Assert.Equal(4, page.Questions.Select(q => q.Property).Distinct().Count());
+        Assert.DoesNotContain(ProjectValidator.Validate(project, workspace.Paths), d => d is { Section: "setup-ui", Severity: Severity.Error });
+        await Shoot(window, "62-wizard-question");
+
+        // Clicking a question in the preview selects it.
+        var preview = window.GetVisualDescendants().OfType<SetupPreview>().Single();
+        var area = preview.Children.OfType<Border>().First(b => b.Name == "Hit");
+        var point = area.TranslatePoint(new(20, 10), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Assert.Same(page.Questions[0], page.SelectedQuestion);
+
+        page.BackToPageCommand.Execute(null);
+        page.MovePageUpCommand.Execute(null);
+        Assert.Equal(["A few questions", "Folder"], page.Steps.Select(s => s.Name).SkipWhile(n => n != "A few questions").Take(2));
+        page.SkipCondition = page.ConditionChoices[1].Id;
+        Assert.Equal("Sometimes shown", page.SelectedStep!.Note);
+        await Shoot(window, "63-wizard-questions");
+        page.ShowLookCommand.Execute(null);
+        page.Design.AccentColor = "#7C3AED";
+        await Shoot(window, "64-wizard-look");
+        workspace.Settle();
+        workspace.UndoCommand.Execute(null);
+        Assert.DoesNotContain(workspace.Model.SetupPages, p => p.Kind == SetupPageKind.Questions);
     });
 
     [Fact]

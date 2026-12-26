@@ -42,6 +42,19 @@ public partial class RegistryView : UserControl
     }
 }
 
+public partial class SetupUiView : UserControl
+{
+    public SetupUiView()
+    {
+        InitializeComponent();
+        Preview.PropertyChanged += (_, e) => { if (e.Property == DataContextProperty) ShowCaption(); };
+        Preview.LayoutUpdated += (_, _) => ShowCaption();
+    }
+
+    private void ShowCaption() { if (DataContext is SetupUiPage page && page.Expand(page.Design.WindowTitle) is var text && WindowCaption.Text != text) WindowCaption.Text = text; }
+    private void OnAccent(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (DataContext is SetupUiPage page && sender is Control { DataContext: string color }) page.Design.AccentColor = color; }
+}
+
 public partial class TablesView : UserControl
 {
     private TablesPage? page;

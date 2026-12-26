@@ -82,6 +82,52 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task A_designed_wizard_reaches_the_msi()
+    {
+        using var sample = new Sample(true);
+        var p = sample.Project;
+        p.Msi.Ui = InstallerUi.Wizard;
+        p.SetupDesign.RunFileId = "NotesExe";
+        p.SetupPages.Insert(3, new() { Id = "Server", Title = "Server", Text = "Where is it?" });
+        p.SetupPages.Insert(4, new() { Id = "More", Title = "More", Condition = "EDITION=\"pro\"" });
+        p.SetupQuestions.Add(new() { Id = "q1", PageId = "Server", Label = "R&D server", Property = "SERVER", IsRequired = true });
+        p.SetupQuestions.Add(new() { Id = "q2", PageId = "Server", Label = "Edition", Property = "EDITION", Kind = SetupQuestionKind.RadioButtons, Choices = "Standard | std\nProfessional | pro" });
+        p.SetupQuestions.Add(new() { Id = "q3", PageId = "More", Label = "Updates", Property = "UPDATES", Kind = SetupQuestionKind.CheckBox, IsChecked = true, CheckedValue = "yes" });
+        p.SetupQuestions.Add(new() { Id = "q4", PageId = "More", Label = "Region", Property = "REGION", Kind = SetupQuestionKind.DropDown, Choices = "Europe\nAsia", DefaultValue = "Asia" });
+        p.SetupQuestions.Add(new() { Id = "q5", PageId = "More", Label = "Secret", Property = "SECRET", Kind = SetupQuestionKind.Password });
+        Assert.DoesNotContain(ProjectValidator.Validate(p, sample.Paths), d => d.Section == "setup-ui");
+
+        using var db = MsiDatabase.Open(await Build(sample));
+        Assert.Empty(MsiChecker.Check(db).Select(x => x.Message));
+        string? Value(string name) => db.ReadTable("Property").FirstOrDefault(r => r.Text("Property") == name)?.Text("Value");
+        Assert.Equal((null, "std", "yes", "Asia"), (Value("SERVER"), Value("EDITION"), Value("UPDATES"), Value("REGION")));
+        Assert.All(["SERVER", "EDITION", "UPDATES", "REGION", "SECRET"], n => Assert.Contains(n, Value("SecureCustomProperties")!.Split(';')));
+        Assert.Contains("SECRET", Value("MsiHiddenProperties")!.Split(';'));
+
+        // Steps: Welcome, Features, Server, More (sometimes), Folder, Ready.
+        var events = db.ReadTable("ControlEvent").Where(r => r.Text("Dialog_") == "Page3Dlg" && r.Text("Control_") == "Next").OrderBy(r => r.Int("Ordering")).Select(r => $"{r.Text("Event")} {r.Text("Argument")} {r.Text("Condition")}");
+        Assert.Equal(["SpawnDialog MissingDlg NOT (SERVER)", "NewDialog Page4Dlg (SERVER) AND (EDITION=\"pro\")", "NewDialog FolderDlg (SERVER) AND (NOT (EDITION=\"pro\"))"], events);
+        var back = db.ReadTable("ControlEvent").Where(r => r.Text("Dialog_") == "FolderDlg" && r.Text("Control_") == "Back").Select(r => r.Text("Argument"));
+        Assert.Equal(["Page3Dlg", "Page4Dlg"], back.Order());
+        Assert.Contains(db.ReadTable("ControlEvent"), r => r.Text("Dialog_") == "ExitDlg" && r.Text("Argument") == "RunAfterSetup");
+    }
+
+    [Fact]
+    public void Wizard_mistakes_are_reported()
+    {
+        using var sample = new Sample();
+        var p = sample.Project;
+        p.Msi.Ui = InstallerUi.Wizard;
+        p.SetupPages.Add(new() { Id = "Q", Title = "Q" });
+        p.SetupQuestions.Add(new() { Id = "a", PageId = "Q", Label = "A", Property = "server" });
+        p.SetupQuestions.Add(new() { Id = "b", PageId = "Q", Label = "B", Property = "MODE", Kind = SetupQuestionKind.DropDown, Choices = "One" });
+        for (var i = 0; i < 8; i++) p.SetupQuestions.Add(new() { Id = "c" + i, PageId = "Q", Label = "C", Property = "SAME" });
+        p.SetupDesign.LogoPath = sample.Write("logo.png", "x");
+        var messages = ProjectValidator.Validate(p, sample.Paths).Where(d => d.Section == "setup-ui").Select(d => d.Message).ToList();
+        foreach (var part in new[] { "capitals", "two choices", "more questions than fit", "in SAME", "BMP and JPEG" }) Assert.Contains(messages, m => m.Contains(part));
+    }
+
+    [Fact]
     public async Task Component_codes_are_stable_across_builds()
     {
         using var sample = new Sample(true);

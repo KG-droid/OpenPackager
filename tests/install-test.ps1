@@ -58,6 +58,14 @@ $p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPe
 $p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.CustomActions = @(@{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "Set-Content -LiteralPath '[INSTALLDIR]marker.txt' -Value 'from script'"; Anchor = 'InstallFiles' })
+$p.SetupPages = @($p.SetupPages[0..3]) + @{ Id = 'Ask'; Kind = 'Questions'; Title = 'A few questions'; Text = 'Tell setup how to configure [ProductName].' } + @($p.SetupPages[4..6])
+$p.SetupQuestions = @(
+    @{ Id = 'q1'; PageId = 'Ask'; Kind = 'TextBox'; Label = 'Server name (R&D)'; Property = 'SERVER'; DefaultValue = 'localhost'; IsRequired = $true }
+    @{ Id = 'q2'; PageId = 'Ask'; Kind = 'CheckBox'; Label = 'Check for updates automatically'; Property = 'UPDATES'; IsChecked = $true }
+    @{ Id = 'q3'; PageId = 'Ask'; Kind = 'RadioButtons'; Label = 'Edition'; Property = 'EDITION'; Choices = "Standard | std`nProfessional | pro" }
+    @{ Id = 'q4'; PageId = 'Ask'; Kind = 'DropDown'; Label = 'Region'; Property = 'REGION'; Choices = "Europe`nAsia"; DefaultValue = 'Asia' })
+$p.SetupDesign.RunFileId = $exe
+$p.Registry += @{ Id = 'r3'; Key = 'SOFTWARE\ContosoTest'; Name = 'Answers'; Value = '[SERVER]|[UPDATES]|[EDITION]|[REGION]' }
 $p | ConvertTo-Json -Depth 20 | Set-Content test.opkg
 Opkg build test.opkg --out "$work\out"
 $msi = (Get-ChildItem out\*.msi).FullName; $msix = (Get-ChildItem out\*.msix).FullName
@@ -70,6 +78,7 @@ Write-Host 'Installing the MSI'
 Msi "/i `"$msi`" USERPASSWORD=$secret"
 Check 'files' { Test-Path "$folder\contoso.exe" }
 Check 'registry' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Path -like "$folder*" }
+Check 'wizard answers use their starting values in a silent install' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Answers -eq 'localhost|1|std|Asia' }
 Check 'environment variable' { [Environment]::GetEnvironmentVariable('CONTOSO_TEST', 'Machine') -like "$folder*" }
 Check 'shortcut' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Test.lnk" }
 Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
@@ -107,7 +116,10 @@ Check 'MSIX uninstalls' { $package | Remove-AppxPackage; -not (Get-AppxPackage |
 
 if ($Pictures) {
     $ui = Start-Process msiexec "/i `"$msi`"" -PassThru
-    Start-Sleep 8; Picture 'wizard'; Stop-Process $ui -Force
+    Start-Sleep 8; Picture 'wizard-1'
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($i in 2..4) { [void]$shell.AppActivate('Contoso Test Setup'); Start-Sleep 1; $shell.SendKeys('{ENTER}'); Start-Sleep 2; Picture "wizard-$i" }
+    Stop-Process $ui -Force
     $window = Start-Process $App "`"$work\test.opkg`"" -PassThru
     Start-Sleep 12; Picture 'app'
     Check 'app is running' { -not $window.HasExited }

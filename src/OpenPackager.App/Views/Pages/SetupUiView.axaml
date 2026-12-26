@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.SetupUiView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:SetupUiPage">
+  <Panel>
+    <!-- Wizard off -->
+    <StackPanel IsVisible="{Binding !IsOn}" Spacing="12" MaxWidth="420" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <PathIcon Width="36" Height="36" Data="{StaticResource Icon.Monitor}" Foreground="{DynamicResource Op.Muted}" />
+      <TextBlock Classes="section" Text="Setup only shows its progress" HorizontalAlignment="Center" />
+      <TextBlock Classes="muted" TextAlignment="Center" Text="Turn on the wizard to let people choose features and a folder, and to ask them your own questions." />
+      <Button Classes="accent" Content="Turn on the wizard" HorizontalAlignment="Center" Command="{Binding TurnOnCommand}" />
+    </StackPanel>
+
+    <Grid IsVisible="{Binding IsOn}" ColumnDefinitions="190,14,*,14,330">
+      <!-- Pages -->
+      <Border Classes="card flush">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Margin="8" Spacing="4">
+            <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding AddPageCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add a page" /></StackPanel></Button>
+            <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding ShowLookCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Image}" /><TextBlock Text="Look and buttons" /></StackPanel></Button>
+            <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding TurnOffCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Close}" /><TextBlock Text="Turn off the wizard" /></StackPanel></Button>
+          </StackPanel>
+          <ListBox Name="PageList" Classes="items" Margin="0,4" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:SetupUiPage+Step">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="item" Text="{Binding Name}" Opacity="{Binding IsUsed, Converter={x:Static s:Text.Dim}}" />
+                  <TextBlock Classes="detail" Text="{Binding Note}" IsVisible="{Binding Note.Length}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- Preview -->
+      <ScrollViewer Grid.Column="2">
+        <StackPanel>
+        <Viewbox MaxWidth="760">
+          <Border BorderBrush="{DynamicResource Op.Line}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Background="White">
+            <StackPanel>
+              <TextBlock Name="WindowCaption" FontSize="12" Foreground="#1A1A1A" Margin="12,8" />
+              <c:SetupPreview Name="Preview" />
+            </StackPanel>
+          </Border>
+        </Viewbox>
+        <TextBlock Foreground="{DynamicResource Op.Error}" Margin="0,10,0,0" TextWrapping="Wrap" Text="These questions do not fit. Move some to another page." IsVisible="{Binding Screen.Overflows, FallbackValue=False}" />
+        <WrapPanel Margin="0,12,0,0" IsVisible="{Binding IsQuestionPage}">
+          <WrapPanel.Styles><Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style></WrapPanel.Styles>
+          <TextBlock Classes="muted" Text="Add" VerticalAlignment="Center" Margin="0,0,10,6" />
+          <Button Content="Text box" Command="{Binding AddQuestionCommand}" CommandParameter="{x:Static m:SetupQuestionKind.TextBox}" />
+          <Button Content="Password" Command="{Binding AddQuestionCommand}" CommandParameter="{x:Static m:SetupQuestionKind.Password}" />
+          <Button Content="Check box" Command="{Binding AddQuestionCommand}" CommandParameter="{x:Static m:SetupQuestionKind.CheckBox}" />
+          <Button Content="Options" Command="{Binding AddQuestionCommand}" CommandParameter="{x:Static m:SetupQuestionKind.RadioButtons}" />
+          <Button Content="Drop-down list" Command="{Binding AddQuestionCommand}" CommandParameter="{x:Static m:SetupQuestionKind.DropDown}" />
+          <Button Content="Text" Command="{Binding AddQuestionCommand}" CommandParameter="{x:Static m:SetupQuestionKind.Text}" />
+        </WrapPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Details -->
+      <Border Grid.Column="4" Classes="card flush">
+        <ScrollViewer>
+          <Panel Margin="18">
+            <StackPanel Spacing="16" IsVisible="{Binding IsPage}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding CanMove}">
+                  <Button Classes="quiet icon" ToolTip.Tip="Show earlier" AutomationProperties.Name="Show earlier" Command="{Binding MovePageUpCommand}"><PathIcon Data="{StaticResource Icon.Up}" /></Button>
+                  <Button Classes="quiet icon" ToolTip.Tip="Show later" AutomationProperties.Name="Show later" Command="{Binding MovePageDownCommand}"><PathIcon Data="{StaticResource Icon.Down}" /></Button>
+                  <Button Classes="quiet icon" ToolTip.Tip="Remove page" AutomationProperties.Name="Remove page" IsVisible="{Binding IsQuestionPage}" Command="{Binding RemovePageCommand}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+                </StackPanel>
+                <TextBlock Classes="section" Text="Page" VerticalAlignment="Center" />
+              </DockPanel>
+              <CheckBox Content="Show this page" IsChecked="{Binding Page.IsShown}" IsVisible="{Binding CanHide}" />
+              <c:Field Label="Heading"><TextBox Text="{Binding Page.Title}" /></c:Field>
+              <c:Field Label="Text"><TextBox Text="{Binding Page.Text}" TextWrapping="Wrap" MinHeight="70" /></c:Field>
+              <c:Field Label="Licence file" Hint="An .rtf or .txt file. People must accept it to continue." IsVisible="{Binding IsLicense}"><c:PathBox Value="{Binding Msi.LicensePath}" Kind="{x:Static s:FileKind.License}" /></c:Field>
+              <StackPanel Spacing="10" IsVisible="{Binding IsFeatures}">
+                <TextBlock Classes="muted" Text="Lists the features of your package. It appears when there are at least two." />
+                <Button Content="Edit features" Command="{Binding OpenFeaturesCommand}" />
+              </StackPanel>
+              <StackPanel Spacing="16" IsVisible="{Binding IsFinish}">
+                <c:Field Label="Offer to start"><c:ChoiceBox ItemsSource="{Binding RunChoices}" Value="{Binding Design.RunFileId}" /></c:Field>
+                <c:Field Label="Check box text" IsVisible="{Binding Design.RunFileId.Length}"><TextBox Text="{Binding Design.RunText}" /></c:Field>
+                <CheckBox Content="Ticked to begin with" IsChecked="{Binding Design.RunByDefault}" IsVisible="{Binding Design.RunFileId.Length}" />
+              </StackPanel>
+              <StackPanel Spacing="16" IsVisible="{Binding IsQuestionPage}">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Questions" FontWeight="Medium" />
+                  <TextBlock Classes="muted" Text="Click one in the preview or here to change it." />
+                  <ItemsControl ItemsSource="{Binding Questions}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="m:SetupQuestion">
+                        <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding $parent[UserControl].((vm:SetupUiPage)DataContext).EditQuestionCommand}" CommandParameter="{Binding}">
+                          <StackPanel Spacing="1"><TextBlock Classes="item" Text="{Binding Label}" /><TextBlock Classes="detail" Text="{Binding Kind, Converter={x:Static s:Text.Enum}}" /></StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <c:Field Label="When to show it"><c:ChoiceBox ItemsSource="{Binding ConditionChoices}" Value="{Binding SkipCondition}" /></c:Field>
+                <Expander Header="Custom condition" HorizontalAlignment="Stretch"><c:Field Label="MSI condition" Hint="For example: SERVER AND NOT REMOTE"><TextBox Classes="mono" Text="{Binding Page.Condition}" /></c:Field></Expander>
+              </StackPanel>
+              <TextBlock Classes="muted" FontSize="12" Text="Texts can contain properties such as [ProductName]." />
+            </StackPanel>
+
+            <StackPanel Spacing="16" IsVisible="{Binding IsQuestion}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Classes="quiet icon" ToolTip.Tip="Move up" AutomationProperties.Name="Move up" Command="{Binding MoveQuestionUpCommand}"><PathIcon Data="{StaticResource Icon.Up}" /></Button>
+                  <Button Classes="quiet icon" ToolTip.Tip="Move down" AutomationProperties.Name="Move down" Command="{Binding MoveQuestionDownCommand}"><PathIcon Data="{StaticResource Icon.Down}" /></Button>
+                  <Button Classes="quiet icon" ToolTip.Tip="Remove question" AutomationProperties.Name="Remove question" Command="{Binding RemoveQuestionCommand}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+                </StackPanel>
+                <Button Classes="link" Content="Back to page" VerticalAlignment="Center" Command="{Binding BackToPageCommand}" />
+              </DockPanel>
+              <c:Field Label="Type"><ComboBox ItemsSource="{x:Static s:Text.QuestionKinds}" SelectedItem="{Binding SelectedQuestion.Kind}" /></c:Field>
+              <c:Field Label="Text"><TextBox Text="{Binding SelectedQuestion.Label}" TextWrapping="Wrap" /></c:Field>
+              <StackPanel Spacing="16" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.IsNot}, ConverterParameter=Text, FallbackValue=False}">
+                <c:Field Label="Choices" Hint="One per line. To store something other than the text, write: Text shown | value" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.Is}, ConverterParameter='RadioButtons|DropDown', FallbackValue=False}"><TextBox Text="{Binding SelectedQuestion.Choices}" AcceptsReturn="True" MinHeight="80" /></c:Field>
+                <c:Field Label="Starting value" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.IsNot}, ConverterParameter=CheckBox, FallbackValue=False}"><TextBox Text="{Binding SelectedQuestion.DefaultValue}" /></c:Field>
+                <StackPanel Spacing="16" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=CheckBox, FallbackValue=False}">
+                  <CheckBox Content="Ticked to begin with" IsChecked="{Binding SelectedQuestion.IsChecked}" />
+                  <c:Field Label="Value when ticked" Hint="Empty when not ticked."><TextBox Text="{Binding SelectedQuestion.CheckedValue}" /></c:Field>
+                </StackPanel>
+                <CheckBox Content="Must be answered to continue" IsChecked="{Binding SelectedQuestion.IsRequired}" />
+                <c:Field Label="Property" Hint="Where the answer is stored. Use capitals."><TextBox Classes="mono" Text="{Binding SelectedQuestion.Property}" /></c:Field>
+                <Border Classes="note"><TextBlock Classes="muted" FontSize="12" Text="{Binding UseText}" /></Border>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="16" IsVisible="{Binding IsLook}">
+              <DockPanel><Button DockPanel.Dock="Right" Classes="link" Content="Done" VerticalAlignment="Center" Command="{Binding HideLookCommand}" /><TextBlock Classes="section" Text="Look and buttons" /></DockPanel>
+              <c:Field Label="Colour" Hint="Such as #255FD9."><TextBox Classes="mono" Text="{Binding Design.AccentColor}" /></c:Field>
+              <ItemsControl ItemsSource="{x:Static s:Text.Accents}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate DataType="x:String"><Button Width="28" Height="28" MinHeight="28" Margin="0,0,6,0" Padding="4" CornerRadius="14" ToolTip.Tip="{Binding}" AutomationProperties.Name="{Binding}" Click="OnAccent"><Border CornerRadius="10" Background="{Binding, Converter={x:Static s:Text.Brush}}" Width="18" Height="18" /></Button></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <c:Field Label="Side picture" Hint="BMP or JPEG, about 164 x 312 pixels. Shown on the first and last page."><c:PathBox Value="{Binding Design.SideImagePath}" Kind="{x:Static s:FileKind.SetupImage}" /></c:Field>
+              <c:Field Label="Logo" Hint="Square BMP or JPEG on white. Shown at the top right of the other pages."><c:PathBox Value="{Binding Design.LogoPath}" Kind="{x:Static s:FileKind.SetupImage}" /></c:Field>
+              <c:Field Label="Font" Hint="Use one that every Windows computer has."><TextBox Text="{Binding Design.FontName}" /></c:Field>
+              <c:Field Label="Window title"><TextBox Text="{Binding Design.WindowTitle}" /></c:Field>
+              <Grid ColumnDefinitions="*,14,*" RowDefinitions="Auto,14,Auto,14,Auto">
+                <c:Field Label="Next button"><TextBox Text="{Binding Design.NextText}" /></c:Field>
+                <c:Field Grid.Column="2" Label="Back button"><TextBox Text="{Binding Design.BackText}" /></c:Field>
+                <c:Field Grid.Row="2" Label="Install button"><TextBox Text="{Binding Design.InstallText}" /></c:Field>
+                <c:Field Grid.Row="2" Grid.Column="2" Label="Cancel button"><TextBox Text="{Binding Design.CancelText}" /></c:Field>
+                <c:Field Grid.Row="4" Label="Finish button"><TextBox Text="{Binding Design.FinishText}" /></c:Field>
+              </Grid>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Panel>
+</UserControl>

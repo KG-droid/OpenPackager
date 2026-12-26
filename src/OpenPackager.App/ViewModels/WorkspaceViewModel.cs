@@ -136,7 +136,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         [
             new GeneralPage(this), new FeaturesPage(this), new FilesPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
             new ServicesPage(this), new EnvironmentPage(this), new TasksPage(this), new CertificatesPage(this), new DriversPage(this), new AccountsPage(this),
-            new RequirementsPage(this), new PropertiesPage(this), new ActionsPage(this), new TablesPage(this), new ApplicationsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
+            new RequirementsPage(this), new PropertiesPage(this), new ActionsPage(this), .. IsProject ? [new SetupUiPage(this)] : Array.Empty<PageViewModel>(), new TablesPage(this), new ApplicationsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
             new SigningPage(this), new BuildPage(this)
         ];
         ShowPages(page);
@@ -197,6 +197,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IsDirty = true;
         settle.Stop();
         settle.Start();
+        CurrentPage?.Touched();
         // The timer restarts with every key press, so long stretches of typing are copied along the way.
         if (DateTime.UtcNow - lastCopy > TimeSpan.FromSeconds(2)) WriteRecoveryCopy();
     }
@@ -332,6 +333,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         foreach (var a in Model.CustomActions.Where(a => a.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe)) a.Source = Move(a.Source);
         Model.Product.IconPath = Move(Model.Product.IconPath);
         Model.Msi.LicensePath = Move(Model.Msi.LicensePath);
+        Model.SetupDesign.SideImagePath = Move(Model.SetupDesign.SideImagePath);
+        Model.SetupDesign.LogoPath = Move(Model.SetupDesign.LogoPath);
         Model.Msix.LogoPath = Move(Model.Msix.LogoPath);
         Model.Signing.PfxPath = Move(Model.Signing.PfxPath);
     }

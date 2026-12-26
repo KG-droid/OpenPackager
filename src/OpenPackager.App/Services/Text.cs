@@ -29,6 +29,7 @@ public static class Text
         [CustomActionTiming.Deferred] = "While making changes", [CustomActionTiming.Immediate] = "While preparing", [CustomActionTiming.Rollback] = "Only if setup fails", [CustomActionTiming.Commit] = "After setup succeeds",
         [CustomActionSequence.Execute] = "Every install", [CustomActionSequence.UserInterface] = "Only when the wizard is shown", [CustomActionSequence.Both] = "Both", [CustomActionSequence.NotScheduled] = "Never (not scheduled)",
         [ActionPosition.After] = "After", [ActionPosition.Before] = "Before",
+        [SetupQuestionKind.TextBox] = "Text box", [SetupQuestionKind.Password] = "Password", [SetupQuestionKind.CheckBox] = "Check box", [SetupQuestionKind.RadioButtons] = "Options", [SetupQuestionKind.DropDown] = "Drop-down list", [SetupQuestionKind.Text] = "Text only",
         [SigningSource.None] = "Do not sign", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
         [PackageFormats.Both] = "Both", [PackageFormats.Msi] = "MSI", [PackageFormats.Msix] = "MSIX"
     };
@@ -54,6 +55,11 @@ public static class Text
     public static ActionPosition[] Positions { get; } = System.Enum.GetValues<ActionPosition>();
     public static SigningSource[] SigningSources { get; } = System.Enum.GetValues<SigningSource>();
 
+    public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();
+    public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#334155"];
+
+    public static IValueConverter Brush { get; } = new FuncValueConverter<string?, Avalonia.Media.IBrush?>(v => Avalonia.Media.Color.TryParse(v ?? "", out var color) ? new Avalonia.Media.SolidColorBrush(color) : null);
+    public static IValueConverter Dim { get; } = new FuncValueConverter<bool, double>(on => on ? 1 : 0.5);
     public static IValueConverter Enum { get; } = new FuncValueConverter<Enum?, string>(v => v is null ? "" : Of(v));
     public static IValueConverter Size { get; } = new FuncValueConverter<long, string>(v => v switch { <= 0 => "", < 1024 => $"{v} B", < 1 << 20 => $"{v / 1024.0:0.#} KB", < 1 << 30 => $"{v / 1048576.0:0.#} MB", _ => $"{v / 1073741824.0:0.##} GB" });
     public static IValueConverter FileName { get; } = new FuncValueConverter<string?, string>(v => string.IsNullOrEmpty(v) ? "Not chosen" : v[(v.LastIndexOfAny(['\\', '/']) + 1)..]);

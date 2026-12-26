@@ -588,6 +588,13 @@ public sealed class MsiGenerator
             if (p.Secure) secure.Add(p.Name);
             if (p.Hidden) hidden.Add(p.Name);
         }
+        if (existing is null && msi.Ui == InstallerUi.Wizard)
+            foreach (var q in SetupLayout.Answers(project))
+            {
+                Set(q.Property, q.InitialValue);
+                secure.Add(q.Property);
+                if (q.Kind == SetupQuestionKind.Password) hidden.Add(q.Property);
+            }
         foreach (var name in project.Users.Select(u => u.Password).Concat(project.Services.Select(s => s.Password)).Concat(project.ScheduledTasks.Select(t => t.Password)).Where(p => p.StartsWith('[') && p.EndsWith(']')).Select(p => p[1..^1])) { hidden.Add(name); if (name == name.ToUpperInvariant()) secure.Add(name); }
         Set("SecureCustomProperties", Join(secure, msi.ExtraSecureProperties));
         Set("MsiHiddenProperties", Join(hidden, msi.ExtraHiddenProperties));

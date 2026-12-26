@@ -22,7 +22,7 @@ public static class ProjectValidator
         if (!Guid.TryParse(project.Msi.UpgradeCode, out _)) Error("The upgrade code must be a GUID.", "general", null, msi);
         if (project.Msi.ProductCode.Length > 0 && !Guid.TryParse(project.Msi.ProductCode, out _)) Error("The product code must be a GUID or empty.", "general", null, msi);
         CheckSource(project.Product.IconPath, "Product icon", "general", null, PackageFormats.Both);
-        if (project.Msi.Ui == InstallerUi.Wizard) CheckSource(project.Msi.LicensePath, "Licence file", "general", null, msi);
+        if (project.Msi.Ui == InstallerUi.Wizard) CheckWizard();
 
         // References
         var features = project.Features.Select(f => f.Id).ToHashSet();
@@ -199,6 +199,46 @@ public static class ProjectValidator
         {
             foreach (var group in names.GroupBy(n => n).Where(g => g.Count() > 1)) Error($"The {noun} '{group.Key}' is used more than once.", section, null, f);
         }
+        void CheckWizard()
+        {
+            const string section = "setup-ui";
+            var design = project.SetupDesign;
+            CheckSource(project.Msi.LicensePath, "Licence file", section, "License", msi);
+            foreach (var (path, what) in new[] { (design.SideImagePath, "Side picture"), (design.LogoPath, "Logo") })
+            {
+                CheckSource(path, what, section, null, msi);
+                if (path.Length > 0 && Path.GetExtension(path).ToLowerInvariant() is not (".bmp" or ".jpg" or ".jpeg")) Error($"{what}: Windows Installer only shows BMP and JPEG pictures.", section, null, msi);
+            }
+            if (!SetupLayout.TryParseColor(design.AccentColor, out _)) Error($"'{design.AccentColor}' is not a colour such as {SetupDesign.DefaultAccent}.", section, null, msi);
+            if (design.RunFileId.Length > 0 && !project.Files.Any(f => f.Id == design.RunFileId) && !project.FolderSources.Any(s => Directory.Exists(paths.Resolve(s.SourceFolder)) && ProjectResolver.EnumerateFiles(s, paths.Resolve(s.SourceFolder)).Any(p => ProjectResolver.FolderFileId(s, p) == design.RunFileId)))
+                Error("The program to start after setup is not in the package.", section, "Finish", msi);
+            foreach (var page in project.SetupPages.Where(p => p.Kind == SetupPageKind.Questions && p.IsShown))
+            {
+                var name = page.Title.Length > 0 ? page.Title : "Questions";
+                if (!SetupLayout.IsUsed(project, page)) { Warn($"Wizard page '{name}' has no questions, so it is not shown.", section, page.Id, msi); continue; }
+                if (SetupLayout.Build(project, page).Overflows) Error($"Wizard page '{name}' has more questions than fit. Move some to another page.", section, page.Id, msi);
+                // The condition is combined with others in columns that hold 255 characters.
+                if (page.Condition.Length > 100) Error($"The condition of wizard page '{name}' is too long.", section, page.Id, msi);
+                if (SetupLayout.RequiredCondition(project, page) is { Length: > 140 }) Error($"Wizard page '{name}' has too many required questions. Move some to another page.", section, page.Id, msi);
+            }
+            foreach (var group in SetupLayout.Answers(project).GroupBy(q => q.Property))
+            {
+                var q = group.First();
+                var label = q.Label.Length > 0 ? q.Label : q.Property;
+                if (!Names.IsMsiIdentifier(q.Property) || q.Property != q.Property.ToUpperInvariant() || q.Property.Length > 72) Error($"'{label}' needs a property name in capitals, such as SERVER_NAME.", section, q.Id, msi);
+                else if (group.Count() > 1) Error($"Two questions store their answer in {q.Property}.", section, group.Last().Id, msi);
+                foreach (var item in group)
+                {
+                    var choices = item.ParseChoices();
+                    if (item.HasChoices && choices.Count < 2) Error($"'{label}' needs at least two choices.", section, item.Id, msi);
+                    if (item.HasChoices && (choices.Any(c => c.Value.Length is 0 or > 64) || choices.DistinctBy(c => c.Value).Count() != choices.Count)) Error($"The choices of '{label}' need different values of up to 64 characters.", section, item.Id, msi);
+                    if (item.HasChoices && choices.Count > 1 && choices.All(c => c.Value != item.InitialValue)) Error($"The starting value of '{label}' is not one of its choices.", section, item.Id, msi);
+                    if (item.Kind == SetupQuestionKind.CheckBox && item.CheckedValue.Length is 0 or > 64) Error($"'{label}' needs a value to store when it is ticked.", section, item.Id, msi);
+                    if (item.Kind == SetupQuestionKind.Password && item.DefaultValue.Length > 0) Warn($"The starting password for '{label}' is readable by anyone who opens the MSI.", section, item.Id, msi);
+                }
+            }
+        }
+
         void CheckSource(string path, string what, string section, string? id, PackageFormats f, bool required = false)
         {
             if (path.Length == 0) { if (required) Error($"{what} has no source file.", section, id, f); }

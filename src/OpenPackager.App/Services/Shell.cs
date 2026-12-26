@@ -6,7 +6,7 @@ namespace OpenPackager.App.Services;
 public sealed record FileKind(string Name, params string[] Patterns)
 {
     public static readonly FileKind Project = new("OpenPackager project", "*.opkg"), Msi = new("Windows Installer package", "*.msi"), Mst = new("Windows Installer transform", "*.mst"), Msix = new("MSIX package", "*.msix", "*.appx"),
-        Any = new("All files", "*"), Icon = new("Icon", "*.ico", "*.exe"), Image = new("Image", "*.png", "*.jpg", "*.jpeg", "*.ico"), Certificate = new("Certificate", "*.cer", "*.crt", "*.pfx", "*.p12"), Pfx = new("Certificate with private key", "*.pfx", "*.p12"),
+        Any = new("All files", "*"), Icon = new("Icon", "*.ico", "*.exe"), SetupImage = new("Picture", "*.bmp", "*.jpg", "*.jpeg"), Image = new("Image", "*.png", "*.jpg", "*.jpeg", "*.ico"), Certificate = new("Certificate", "*.cer", "*.crt", "*.pfx", "*.p12"), Pfx = new("Certificate with private key", "*.pfx", "*.p12"),
         Inf = new("Driver information", "*.inf"), Reg = new("Registry export", "*.reg"), License = new("Licence text", "*.rtf", "*.txt"), Program = new("Program", "*.exe"), Library = new("Library", "*.dll");
 }
 

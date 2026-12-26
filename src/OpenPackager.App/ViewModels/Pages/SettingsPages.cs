@@ -40,6 +40,7 @@ public sealed partial class GeneralPage : PageViewModel
         if (parent is "ProgramFilesFolder" or "ProgramFiles64Folder" || item is { ParentId: "LocalAppDataFolder", Name: "Programs" }) Model.ResetInstallFolder();
     }
 
+    [RelayCommand] private void DesignWizard() => Workspace.NavigateTo("setup-ui");
     [RelayCommand] private void NewUpgradeCode() => Msi.UpgradeCode = PackageProject.NewGuid();
     [RelayCommand] private void NewProductCode() => Msi.ProductCode = PackageProject.NewGuid();
     [RelayCommand] private void ClearProductCode() => Msi.ProductCode = "";
