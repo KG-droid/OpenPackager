@@ -235,7 +235,7 @@ $download = @{ Id = 'download'; Name = 'Visual C++'; Check = 'Registry'; Locatio
 function Setup([string]$name, $prerequisites) {
     $s.Prerequisites = @($prerequisites); $s.Output = @{ Folder = "$work\$name" }
     ConvertTo-Json $s -Depth 20 | Set-Content "$name.opkg"
-    Opkg build "$name.opkg" --format msi --sign
+    Opkg build "$name.opkg" --msi
     (Get-ChildItem "$work\$name" -Filter *.exe).FullName
 }
 function Start-Setup([string]$path, [string]$arguments) { (Start-Process $path $arguments -PassThru -Wait).ExitCode }
