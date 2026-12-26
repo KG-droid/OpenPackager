@@ -87,6 +87,25 @@ public sealed class AssistantTests
         Assert.Empty(session.Plan.Shortcuts);
     }
 
+    [Fact]
+    public async Task First_download_makes_its_folder()
+    {
+        using var sample = new Sample();
+        using var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        server.Start();
+        var answer = Task.Run(async () =>
+        {
+            using var client = await server.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+            var stream = client.GetStream();
+            _ = await stream.ReadAsync(new byte[4096], TestContext.Current.CancellationToken);
+            await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"u8.ToArray(), TestContext.Current.CancellationToken);
+        }, TestContext.Current.CancellationToken);
+        var path = Path.Combine(sample.Folder, "not", "there", "file.bin");
+        await ModelStore.FetchAsync($"http://127.0.0.1:{((System.Net.IPEndPoint)server.LocalEndpoint).Port}/", path, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("hello"u8)), "File", null, TestContext.Current.CancellationToken);
+        await answer;
+        Assert.Equal("hello", File.ReadAllText(path));
+    }
+
     private static string Folder(Sample sample)
     {
         var folder = Directory.CreateDirectory(Path.Combine(sample.Folder, "words")).FullName;

@@ -54,7 +54,6 @@ public static class ModelStore
 
     public static async Task DownloadAsync(LanguageModel model, IProgress<BuildProgress>? progress, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(Folder);
         await DownloadRuntimeAsync(progress, cancellationToken);
         if (HasModel(model)) return;
         var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!).AvailableFreeSpace;
@@ -87,6 +86,7 @@ public static class ModelStore
     /// <summary>Downloads a file, goes on where an earlier try stopped, and only accepts exactly the expected contents.</summary>
     public static async Task FetchAsync(string url, string path, string sha256, string what, IProgress<BuildProgress>? progress, CancellationToken cancellationToken)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var part = path + ".part";
         using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         try
