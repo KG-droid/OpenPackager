@@ -43,6 +43,29 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task A_file_that_is_never_replaced_stays_during_upgrades_only()
+    {
+        using var sample = new Sample();
+        var file = sample.Project.Files[0];
+        file.NeverOverwrite = true;
+        var path = await Build(sample);
+        using (var db = MsiDatabase.Open(path))
+        {
+            var component = db.ReadTable("File").Single(r => r.Text("File") == file.Id).Text("Component_");
+            Assert.Equal(0x90, db.ReadTable("Component").Single(r => r.Text("Component") == component).Int("Attributes") & 0x90);
+            var row = db.ReadTable("RemoveFile").Single(r => r.Text("DirProperty").StartsWith("UninstallFolder_"));
+            Assert.NotEqual(component, row.Text("Component_"));
+            var sequence = db.ReadTable("InstallExecuteSequence").ToDictionary(r => r.Text("Action"));
+            Assert.Contains("NOT UPGRADINGPRODUCTCODE", sequence[row.Text("DirProperty")].Text("Condition"));
+            Assert.InRange(sequence[row.Text("DirProperty")].Int("Sequence"), sequence["CostFinalize"].Int("Sequence") + 1, sequence["RemoveFiles"].Int("Sequence") - 1);
+        }
+        using var document = MsiDocument.Open(path);
+        var project = document.ConvertToProject(Path.Combine(sample.Folder, "imported"), Token);
+        Assert.Equal((true, false), project.Files.Where(f => f.Name == file.Name).Select(f => (f.NeverOverwrite, f.KeepOnUninstall)).Single());
+        Assert.DoesNotContain(project.CustomActions, a => a.Name.StartsWith("UninstallFolder_"));
+    }
+
+    [Fact]
     public async Task Every_item_type_reaches_its_table()
     {
         using var sample = new Sample(true);

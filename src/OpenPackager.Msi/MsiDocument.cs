@@ -363,6 +363,16 @@ public sealed class MsiDocument : PackageDocument
     public PackageProject ConvertToProject(string folder, CancellationToken cancellationToken = default, ICollection<string>? notes = null)
     {
         var project = ProjectSerializer.Clone(Model);
+        var componentFlags = database.ReadTable("Component").ToDictionary(r => r.Text("Component"), r => r.Int("Attributes"));
+        // Files that only stay during upgrades have a row that removes them, see MsiGenerator.
+        var removed = database.HasTable("RemoveFile") ? database.ReadTable("RemoveFile").Select(r => r.Text("DirProperty")).ToHashSet() : [];
+        foreach (var file in project.Files)
+        {
+            var flags = componentFlags.GetValueOrDefault(file.ComponentId ?? "");
+            file.NeverOverwrite = (flags & 0x80) != 0;
+            file.KeepOnUninstall = (flags & 0x10) != 0 && !removed.Contains(Names.MsiIdentifier(MsiGenerator.UninstallFolderPrefix + file.Id));
+        }
+        foreach (var value in project.Registry) value.KeepOnUninstall = (componentFlags.GetValueOrDefault(value.ComponentId ?? "") & 0x10) != 0;
         MergeDuplicateFiles(project, notes);
         var paths = project.Files.ToDictionary(f => f.Id, f => Path.Combine("files", Path.Combine([.. project.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])));
         ExtractFiles(f => paths.TryGetValue(f.Id, out var path) ? Path.Combine(folder, path) : null, cancellationToken);
@@ -412,7 +422,7 @@ public sealed class MsiDocument : PackageDocument
         foreach (var action in project.CustomActions.ToList())
         {
             // Script and other legacy types have no project equivalent, and unscheduled ones only served the old dialogs.
-            if (action.Kind == CustomActionKind.Other || action.Sequence == CustomActionSequence.NotScheduled || action.Name == "SetArpInstallLocation") 
+            if (action.Kind == CustomActionKind.Other || action.Sequence == CustomActionSequence.NotScheduled || action.Name == "SetArpInstallLocation" || action.Name.StartsWith(MsiGenerator.UninstallFolderPrefix, StringComparison.Ordinal))
             {
                 project.CustomActions.Remove(action);
                 if (action.Kind == CustomActionKind.Other) notes?.Add($"The custom action '{action.Name}' was left out, because it uses a script or another method that projects do not support.");

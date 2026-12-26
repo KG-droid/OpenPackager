@@ -191,7 +191,8 @@ public sealed partial class MsiGenerator
         foreach (var f in project.Files.OrderBy(f => f.DirectoryId, StringComparer.Ordinal).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
         {
             var directory = f.DirectoryId;
-            var component = Component(f, "c_", directory, f.Id, (f.KeepOnUninstall ? 0x10 : 0) | (f.NeverOverwrite ? 0x80 : 0), project.GetDisplayPath(directory) + "\\" + f.Name);
+            var component = Component(f, "c_", directory, f.Id, (f.KeepOnUninstall || f.NeverOverwrite ? 0x10 : 0) | (f.NeverOverwrite ? 0x80 : 0), project.GetDisplayPath(directory) + "\\" + f.Name);
+            if (f is { NeverOverwrite: true, KeepOnUninstall: false, ComponentId: null }) RemoveOnlyWhenUninstalling(f);
             var attributes = f.ExtraAttributes | (f.ReadOnly ? 1 : 0) | (f.Hidden ? 2 : 0) | (f.Vital ? 0x200 : 0);
             var name = shortNames.Format("F|" + directory, f.Name);
             if (f.SourcePath.Length == 0)
@@ -207,6 +208,24 @@ public sealed partial class MsiGenerator
             Payloads.Add(new(f.Id, f.SourcePath));
         }
         if (Payloads.Count > 0) EnsureStandardAction("InstallFiles");
+    }
+
+    internal const string UninstallFolderPrefix = "UninstallFolder_";
+
+    /// <summary>
+    /// An upgrade decides that a file which is never replaced is already there, and only then removes the old version together with that file.
+    /// So the file is permanent, and a row of its own removes it. That row does nothing without its folder, which is only filled in when the user uninstalls.
+    /// </summary>
+    private void RemoveOnlyWhenUninstalling(FileItem f)
+    {
+        var folder = Names.MsiIdentifier(UninstallFolderPrefix + f.Id);
+        var component = Names.MsiIdentifier("cu_" + f.Id);
+        Rows.Set("Component", component, Names.StableGuid(scope, "uninstall:" + project.GetDisplayPath(f.DirectoryId) + "\\" + f.Name), f.DirectoryId, BitnessFlag, null, null);
+        Rows.Set("FeatureComponents", f.FeatureId.Length > 0 ? f.FeatureId : DefaultFeature, component);
+        Rows.Set("RemoveFile", Names.MsiIdentifier("rmu_" + f.Id), component, shortNames.Format("F|" + f.DirectoryId, f.Name), folder, 2);
+        Rows.Set("CustomAction", folder, 51, folder, $"[{f.DirectoryId}]");
+        EnsureStandardAction("RemoveFiles");
+        execute.Add(folder, "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", "CostFinalize");
     }
 
     private void WriteEmptyFolders()

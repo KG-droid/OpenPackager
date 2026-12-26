@@ -169,7 +169,9 @@ async Task<int> Run(string[] args)
 
         case "check":
         {
-            using var database = MsiDatabase.Open(line.Next("MSI file"));
+            var file = line.Next("MSI file");
+            if (!Path.GetExtension(file).Equals(".msi", StringComparison.OrdinalIgnoreCase)) throw new BuildException("This command reads MSI files. An MSIX is checked while it is built.");
+            using var database = MsiDatabase.Open(file);
             var problems = MsiChecker.Check(database);
             foreach (var d in problems) Print(d);
             Console.WriteLine(problems.Count == 0 ? "No problems found." : $"{problems.Count} problem(s) found.");

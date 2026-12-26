@@ -55,7 +55,7 @@ public sealed class TourLayer : Panel, ICustomHitTest
             target = tour.Target.Length == 0 ? null : window.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => GetId(c) == tour.Target && c.IsEffectivelyVisible);
         }
         // Once is not enough: the list may still be moving, or the user scrolls away.
-        if (target is not null && IsScrolledAway(target)) target.BringIntoView();
+        if (target is not null && IsScrolledAway(target)) target.BringIntoView(new Rect(target.Bounds.Size).Inflate(Room));
         var hole = target?.TranslatePoint(default, this) is { } corner ? new Rect(corner, target.Bounds.Size).Inflate(5).Intersect(new(Bounds.Size)) : default;
         if (hole == Hole) return;
         Hole = dim.Hole = hole;
@@ -63,8 +63,16 @@ public sealed class TourLayer : Panel, ICustomHitTest
         dim.InvalidateVisual();
     }
 
-    private static bool IsScrolledAway(Control control) =>
-        control.FindAncestorOfType<ScrollViewer>() is { } scroll && control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), scroll) is { } middle && !new Rect(scroll.Bounds.Size).Contains(middle);
+    /// <summary>Space around the target, so that its frame is never cut off.</summary>
+    private const double Room = 12;
+
+    private static bool IsScrolledAway(Control control)
+    {
+        if (control.FindAncestorOfType<ScrollViewer>() is not { } scroll || control.TranslatePoint(default, scroll) is not { } corner) return false;
+        // Something larger than the page can only be shown in part.
+        return control.Bounds.Height + 2 * Room > scroll.Bounds.Height ? !new Rect(scroll.Bounds.Size).Contains(corner + new Point(control.Bounds.Width / 2, control.Bounds.Height / 2))
+            : corner.Y < Room / 2 || corner.Y + control.Bounds.Height > scroll.Bounds.Height - Room / 2;
+    }
 
     public bool HitTest(Point point) => point.Y > TitleBar && !Hole.Contains(point);
 

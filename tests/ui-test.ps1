@@ -36,6 +36,14 @@ function Find([string]$name, [scriptblock]$where = { $true }, [int]$seconds = 20
         if ($found) { return $found[0].BoundingRectangle }
     }
     Picture
+    # The pictures cannot always be downloaded, so put a small one in the log.
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $stream = [System.IO.MemoryStream]::new(); $image.Save($stream, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    $text = [Convert]::ToBase64String($stream.ToArray())
+    for ($i = 0; $i -lt $text.Length; $i += 4000) { Write-Host "PICTURE $($text.Substring($i, [Math]::Min(4000, $text.Length - $i)))" }
+    Write-Host "Last click at $([System.Windows.Forms.Cursor]::Position)"
     Write-Host "What the app shows: $((Texts | ForEach-Object Name | Select-Object -Unique | Select-Object -First 80) -join ' | ')"
     throw "'$name' is not on the screen."
 }

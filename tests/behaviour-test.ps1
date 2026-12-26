@@ -171,6 +171,7 @@ Write-Host 'Removing'
 Forget
 Msi "/x `"$two`""
 Check 'action runs before the removal' { Said 'started|from-removal|*' 1 }
+Check 'file that is never replaced is gone' { -not (Test-Path "$folder\config.txt") }
 Check 'service is gone' { -not (Get-Service OpProbeSvc -ErrorAction Ignore) }
 Check 'PATH is as before' { [Environment]::GetEnvironmentVariable('PATH', 'Machine').TrimEnd(';') -eq $path.TrimEnd(';') }
 Check 'variable of the user is gone' { -not [Environment]::GetEnvironmentVariable('OPPROBE_USER', 'User') }
@@ -185,12 +186,17 @@ Write-Host 'Installing for one user'
 Opkg new user.opkg --name 'Op User' --manufacturer Contoso --from app --exe opprobe.exe
 $u = Get-Content user.opkg -Raw | ConvertFrom-Json -AsHashtable
 $u.Msi.Scope = 'PerUser'
+# What the app does when this is chosen on the General page.
+$u.Directories = @(
+    @{ Id = 'LocalAppDataFolder' }, @{ Id = 'programs'; ParentId = 'LocalAppDataFolder'; Name = 'Programs' }
+    @{ Id = 'INSTALLDIR'; ParentId = 'programs'; Name = 'Op User' }) + @($u.Directories | Where-Object { $_.Id -notin 'INSTALLDIR', 'LocalAppDataFolder', 'ProgramFiles64Folder', 'ProgramFilesFolder' })
 $u | ConvertTo-Json -Depth 20 | Set-Content user.opkg
 Opkg build user.opkg --msi --out "$work\user"
 $user = (Get-ChildItem user\*.msi).FullName
 Msi "/i `"$user`""
 $entry = Get-ItemProperty HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction Ignore | Where-Object DisplayName -eq 'Op User'
 Check 'entry of the user' { $entry }
+if (-not $entry) { foreach ($at in 'HKCU:\SOFTWARE', 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node') { Get-ItemProperty "$at\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction Ignore | Where-Object DisplayName -like 'Op*' | ForEach-Object { Write-Host "$($_.DisplayName) $($_.PSPath)" } }; Select-String -Path "$work\msi.log" -Pattern 'ALLUSERS', 'INSTALLPERUSER', 'Assignment' | Select-Object -First 12 | Out-Host }
 Check 'files of the user' { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter opprobe.exe }
 Check 'shortcut of the user' { Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter 'Op User*' }
 Msi "/x `"$user`""
@@ -216,7 +222,6 @@ $m.Services = @(@{ Id = 'svc'; Name = 'OpModernSvc'; DisplayName = 'Op Modern Se
 $m | ConvertTo-Json -Depth 20 | Set-Content modern.opkg
 Opkg build modern.opkg --msix --out "$work\modern"
 $msix = (Get-ChildItem modern\*.msix).FullName
-Opkg check $msix
 Forget
 Check 'installs' { Add-AppxPackage -Path $msix -ErrorAction Stop; $true }
 $package = Get-AppxPackage | Where-Object Name -like '*OpModern*'
