@@ -215,16 +215,18 @@ try {
     New-Item -ItemType Directory $public -Force | Out-Null
     Copy-Item $user "$public\user.msi"
     icacls $public /grant 'opplain:(OI)(CI)M' | Out-Null
+    # The profile is named in full, because the account starts with the variables of the one that runs this test.
     $steps = @'
+@echo off
 msiexec /i C:\Users\Public\opplain\user.msi /qn /l*v C:\Users\Public\opplain\install.log
 echo installed %errorlevel%
-if exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files there
-if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Op User*" echo shortcut there
+if exist "C:\Users\opplain\AppData\Local\Programs\Op User\opprobe.exe" echo files there
+if exist "C:\Users\opplain\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Op User*" echo shortcut there
 reg query HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall /s
 reg query HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall /s /f "Op User" /d
 msiexec /x C:\Users\Public\opplain\user.msi /qn
 echo removed %errorlevel%
-if not exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files gone
+if not exist "C:\Users\opplain\AppData\Local\Programs\Op User\opprobe.exe" echo files gone
 '@
     $steps | Set-Content "$public\run.cmd"
     $p = Start-Process cmd.exe "/c $public\run.cmd > $public\out.txt 2>&1" -Credential ([pscredential]::new('opplain', $secretText)) -LoadUserProfile -WorkingDirectory $public -PassThru
