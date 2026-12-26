@@ -82,6 +82,8 @@ $p.SetupQuestions = @(
     @{ Id = 'q3'; PageId = 'Ask'; Kind = 'RadioButtons'; Label = 'Edition'; Property = 'EDITION'; Choices = "Standard | std`nProfessional | pro" }
     @{ Id = 'q4'; PageId = 'Ask'; Kind = 'DropDown'; Label = 'Region'; Property = 'REGION'; Choices = "Europe`nAsia"; DefaultValue = 'Asia' })
 $p.SetupDesign.RunFileId = $exe
+$p.Directories += @{ Id = 'StartupFolder'; ParentId = 'TARGETDIR'; Name = '.' }
+$p.Shortcuts += @{ Id = 'startup'; Name = 'Contoso Test at sign-in'; DirectoryId = 'StartupFolder'; TargetFileId = $exe }
 $p.Shortcuts += @{ Id = 'web'; Name = 'Contoso Web'; DirectoryId = $p.Shortcuts[0].DirectoryId; CustomTarget = 'https://example.com/help' }
 $logo = [System.Drawing.Bitmap]::new(512, 512)
 [System.Drawing.Graphics]::FromImage($logo).Clear([System.Drawing.Color]::OrangeRed)
@@ -103,6 +105,7 @@ Check 'registry' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Path -like "$fo
 Check 'wizard answers use their starting values in a silent install' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Answers -eq 'localhost|1|std|Asia' }
 Check 'environment variable' { [Environment]::GetEnvironmentVariable('CONTOSO_TEST', 'Machine') -like "$folder*" }
 Check 'shortcut' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Test.lnk" }
+Check 'starts at sign-in' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\Contoso Test at sign-in.lnk" }
 Check 'icon made from the logo' { $icon = (Get-ItemProperty HKLM:\SOFTWARE\Classes\Installer\Products\* | Where-Object ProductName -eq 'Contoso Test').ProductIcon; [System.Drawing.Icon]::new([string]$icon, 32, 32).ToBitmap().GetPixel(16, 16).R -eq 255 }
 Check 'shortcut to a web address' { [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")) + [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")[1..100000]) -match 'example\.com/help' }
 Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
@@ -138,6 +141,7 @@ Write-Host 'Removing the MSI'
 Msi "/x `"$msi`""
 Check 'files are gone' { -not (Test-Path "$folder\contoso.exe") }
 Check 'registry is gone' { -not (Test-Path HKLM:\SOFTWARE\ContosoTest) }
+Check 'startup item is gone' { -not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\Contoso Test at sign-in.lnk") }
 Check 'service is gone' { -not (Get-Service ContosoTestSvc -ErrorAction Ignore) }
 Check 'firewall rules are gone' { -not (Get-NetFirewallRule -DisplayName 'Contoso Test *' -ErrorAction Ignore) }
 Check 'task is gone' { -not (Get-ScheduledTask 'Contoso Test Task' -ErrorAction Ignore) }

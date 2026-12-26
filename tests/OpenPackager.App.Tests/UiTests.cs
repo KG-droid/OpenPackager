@@ -108,6 +108,22 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Programs_can_start_at_sign_in() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var page = main.Workspace!.Page<ShortcutsPage>()!;
+        main.Workspace.NavigateTo("shortcuts");
+        var before = main.Workspace.Model.Shortcuts.Count;
+        page.StartAtSignInCommand.Execute(null);
+        page.StartAtSignInCommand.Execute(null);
+        Assert.Equal(before + 1, main.Workspace.Model.Shortcuts.Count);
+        Assert.Equal("StartupFolder", page.FolderId);
+        Assert.NotEmpty(page.Editor.Selected!.TargetFileId);
+        await Shoot(window, "startup-item");
+    });
+
+    [Fact]
     public Task Problems_lead_to_the_box_that_fixes_them() => Run(async () =>
     {
         var (window, main) = Open();

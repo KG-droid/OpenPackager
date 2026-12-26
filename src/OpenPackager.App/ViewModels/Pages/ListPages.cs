@@ -75,6 +75,20 @@ public sealed partial class ShortcutsPage : PageViewModel
         }
     }
 
+    /// <summary>Windows opens everything in the Startup folder when someone signs in.</summary>
+    [RelayCommand]
+    private void StartAtSignIn()
+    {
+        var item = Model.Shortcuts.FirstOrDefault(s => s.DirectoryId == "StartupFolder");
+        if (item is null)
+        {
+            // The program that the Start menu opens is the one people know.
+            var program = Model.Shortcuts.FirstOrDefault(s => s.TargetFileId.Length > 0)?.TargetFileId ?? Workspace.ProgramChoices.FirstOrDefault()?.Id ?? "";
+            Model.Shortcuts.Add(item = new() { Id = Names.UniqueId("startup", Model.Shortcuts.Select(s => s.Id)), Name = Model.Product.Name, Description = "Starts when someone signs in", DirectoryId = Model.GetOrAddDirectory("StartupFolder").Id, TargetFileId = program });
+        }
+        Editor.Selected = item;
+    }
+
     /// <summary>Moves the shortcut into a subfolder of the chosen place.</summary>
     [RelayCommand]
     private async Task NewSubfolder()

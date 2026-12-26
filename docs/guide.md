@@ -124,6 +124,8 @@ Choose a root and a key on the left, then press **Add value**. If you already ha
 
 Press **Add shortcut**, choose where it goes under **Place** and what it starts under **Opens**. To open a web page or a file that is not in the package, type it under **Or opens this instead**.
 
+To start your program when people sign in, press **Start when people sign in**. It adds a shortcut to the Startup folder. People can turn it off in Task Manager. If the program needs administrator rights, or should start without anyone signed in, use **Scheduled tasks** or **Services** instead.
+
 These are for the MSI. An MSIX gets its Start menu entry from the **Applications** page.
 
 ## File types and links <!-- associations -->
@@ -244,7 +246,7 @@ The database inside the MSI, for those who know it. You rarely need it. In a pro
 
 ## Applications <!-- applications -->
 
-The programs people can start from the MSIX. Each gets an entry in the Start menu. **Add from shortcuts** makes them from the shortcuts of the MSI. With a **Command name**, people can also start the program from a terminal.
+The programs people can start from the MSIX. Each gets an entry in the Start menu. **Add from shortcuts** makes them from the shortcuts of the MSI. **Start when the user signs in** does what it says. With a **Command name**, people can also start the program from a terminal.
 
 ## Capabilities <!-- capabilities -->
 
