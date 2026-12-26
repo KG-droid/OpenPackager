@@ -21,6 +21,22 @@ public sealed class AssistantTests
         }
     }
 
+    [Fact]
+    public async Task Skipped_wishes_are_named()
+    {
+        using var sample = new Sample();
+        var facts = FolderFacts.Read(Folder(sample));
+        var model = new StandIn(
+            """{"topic":"change","changes":{"name":"Desk","publisher":"Contoso","format":"both","addFileTypes":[{"extension":"dsk","program":"desk.exe"}],"done":true},"unclear":""}""",
+            """{"topic":"change","changes":{"installFor":"me","done":true},"unclear":""}""",
+            """{"topic":"change","changes":{"format":"msi","removeFileTypes":["dsk"],"done":true},"unclear":""}""");
+        var session = new AssistantSession(model, facts);
+        session.Begin();
+        Assert.DoesNotContain("You also mentioned", await session.SayAsync("Desk by Contoso, both. desk.exe opens .dsk files and needs .NET", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("You also mentioned MSI and .abc and port 4100,", await session.SayAsync("Only an MSI, for me only, with .abc files on port 4100", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("You also mentioned", await session.SayAsync("An MSI, and it does not open .dsk files", cancellationToken: TestContext.Current.CancellationToken));
+    }
+
     private static string Folder(Sample sample)
     {
         var folder = Directory.CreateDirectory(Path.Combine(sample.Folder, "words")).FullName;
@@ -69,6 +85,7 @@ public sealed class AssistantTests
         var answer = await session.SayAsync("yes, port 8080. both", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains("Service: Desk Sync runs sync/worker.exe and starts with Windows", answer);
         Assert.DoesNotContain("I took", answer);
+        Assert.DoesNotContain("You also mentioned", answer);
         Assert.Equal("Contoso", session.Plan.Publisher);
         var before = session.Plan;
         Assert.Contains("other words", await session.SayAsync("?", cancellationToken: TestContext.Current.CancellationToken));

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
@@ -105,6 +106,22 @@ public sealed class AssistantSession
         };
     }
 
+    /// <summary>What the user named and the plan does not have. A small model can skip one of two wishes in a sentence, and nobody should find that out after the build.</summary>
+    private static List<string> Missed(string text, AssistantPlan before, AssistantPlan after)
+    {
+        const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        bool Has(string word) => Regex.IsMatch(text, $@"\b{word}\b", Any);
+        var missed = new List<string>();
+        var wanted = Has("both") || Has("msi") == Has("msix") ? "" : Has("msi") ? "msi" : "msix";
+        if (wanted.Length > 0 && after.Format != wanted && after.Format == before.Format) missed.Add(wanted.ToUpperInvariant());
+        // What was there before counts too: the user may have asked to remove it.
+        var extensions = before.FileTypes.Concat(after.FileTypes).Select(t => t.Extension).Concat(["net", "exe", "dll", "msi", "msix"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        missed.AddRange(Regex.Matches(text, @"(?<![\w.])\.([a-z][a-z0-9]{0,11})\b", Any).Select(m => m.Groups[1].Value).Where(e => !extensions.Contains(e)).Distinct(StringComparer.OrdinalIgnoreCase).Select(e => "." + e));
+        var ports = before.Firewall.Concat(after.Firewall).SelectMany(f => f.Ports.Split(',', '-')).Select(p => p.Trim()).ToHashSet();
+        missed.AddRange(Regex.Matches(text, @"\bports?\s+(\d{1,5})\b", Any).Select(m => m.Groups[1].Value).Where(p => !ports.Contains(p)).Distinct().Select(p => "port " + p));
+        return missed;
+    }
+
     /// <summary>What is still open. These come from the program, because a small model forgets to ask.</summary>
     private string NextQuestion()
     {
@@ -141,6 +158,7 @@ public sealed class AssistantSession
         if (read?.Changes is null) return "I could not work that out. Please say it in other words.";
         var plan = Plan.With(OnlySaid(read.Changes, text)).Checked(Facts);
         var (before, after) = (Plan.Describe(), plan.Describe());
+        var missed = Missed(text, Plan, plan);
         if (plan.ToJson() != Plan.ToJson()) earlier.Push(Plan);
         Plan = plan;
         lastQuestion = read.Unclear.Trim() is { Length: > 0 } own ? own : NextQuestion();
@@ -151,6 +169,7 @@ public sealed class AssistantSession
         if (added.Count > 0) parts.Add("This is in the plan now:\n" + Lines(added));
         if (gone.Count > 0) parts.Add("I took this out:\n" + Lines(gone));
         if (parts.Count == 0) parts.Add("That changes nothing in the plan.");
+        if (missed.Count > 0) parts.Add($"You also mentioned {string.Join(" and ", missed)}, but I did nothing with that. Please say it again on its own.");
         if (lastQuestion.Length > 0) parts.Add(lastQuestion);
         return string.Join("\n", parts);
     }
