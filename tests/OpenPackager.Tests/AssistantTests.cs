@@ -1,0 +1,102 @@
+using System.Runtime.CompilerServices;
+using OpenPackager.Assistant;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using Xunit;
+
+namespace OpenPackager.Tests;
+
+public sealed class AssistantTests
+{
+    private sealed class StandIn(params string[] answers) : ITextModel
+    {
+        private int next;
+        public List<string> Asked { get; } = [];
+        public async IAsyncEnumerable<string> WriteAsync(string system, string user, string grammar, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Asked.Add(user);
+            await Task.Yield();
+            // It arrives in pieces.
+            foreach (var part in answers[next++].Chunk(7)) yield return new(part);
+        }
+    }
+
+    private static string Folder(Sample sample)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(sample.Folder, "words")).FullName;
+        foreach (var file in new[] { "desk.exe", "sync/worker.exe", "createdump.exe", "data.json" }) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, file))!); File.WriteAllText(Path.Combine(folder, file), file); }
+        File.WriteAllText(Path.Combine(folder, "sync", "worker.deps.json"), """{"libraries":{"Microsoft.Extensions.Hosting.WindowsServices/10.0.0":{}}}""");
+        File.WriteAllText(Path.Combine(folder, "desk.runtimeconfig.json"), """{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.0"},{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}]}}""");
+        File.WriteAllText(Path.Combine(folder, "LICENSE.txt"), "Be nice.");
+        return folder;
+    }
+
+    [Fact]
+    public void Facts_come_from_the_files()
+    {
+        using var sample = new Sample();
+        var facts = FolderFacts.Read(Folder(sample));
+        Assert.Equal(["desk.exe", "sync/worker.exe"], facts.Programs.Select(p => p.Path));
+        Assert.True(facts.Programs[1].LooksLikeService);
+        Assert.Equal(["LICENSE.txt"], facts.Licenses);
+        Assert.Equal(["WindowsDesktop10"], facts.Needs);
+        var plan = AssistantPlan.From(facts);
+        Assert.Equal(("desk.exe", "LICENSE.txt", true), (plan.MainProgram, plan.License, plan.Wizard));
+        Assert.Equal(["WindowsDesktop10"], plan.Needs);
+    }
+
+    [Fact]
+    public async Task Conversation_becomes_a_project()
+    {
+        using var sample = new Sample();
+        var facts = FolderFacts.Read(Folder(sample));
+        var model = new StandIn(
+            // Names a program and a runtime that do not exist, and forgets the publisher later on.
+            """{"plan":{"name":"Desk","publisher":"Contoso","version":"1.2","format":"","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"},{"program":"other.exe","name":"X","place":"desktop"}],"services":[],"fileTypes":[{"extension":".DSK","program":"desk.exe"}],"firewall":[],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10","Java"]},"reply":"Done.","question":""}""",
+            """{"plan":{"name":"Desk","publisher":"","version":"1.2","format":"both","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"}],"services":[{"program":"sync/worker.exe","name":"Desk Sync","start":"automatic"}],"fileTypes":[{"extension":"dsk","program":"desk.exe"}],"firewall":[{"program":"sync/worker.exe","protocol":"tcp","ports":"8080"}],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10"]},"reply":"The service is in.","question":""}""",
+            "not json");
+        var session = new AssistantSession(model, facts);
+        Assert.Contains("What is the program called?", session.Begin());
+        Assert.False(session.IsReady);
+
+        // The code asks about the service, whatever the model thinks.
+        Assert.Contains("sync/worker.exe looks like a Windows service", await session.SayAsync("Desk by Contoso", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("What is the program called?", model.Asked[0]);
+        Assert.Single(session.Plan.Shortcuts);
+        Assert.Equal(["WindowsDesktop10"], session.Plan.Needs);
+        Assert.Equal("dsk", session.Plan.FileTypes.Single().Extension);
+        Assert.Equal("The service is in.", await session.SayAsync("yes, port 8080. both", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("Contoso", session.Plan.Publisher);
+        var before = session.Plan;
+        Assert.Contains("other words", await session.SayAsync("?", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(before, session.Plan);
+
+        var project = session.Plan.ToProject(facts);
+        Assert.Equal(PackageFormats.Both, project.Formats);
+        Assert.Equal(ServiceStart.Automatic, project.Services.Single().Start);
+        Assert.Equal("8080", project.FirewallRules.Single().Ports);
+        Assert.Equal(".NET 10 Desktop Runtime (x64)", project.Prerequisites.Single().Name);
+        Assert.DoesNotContain(ProjectValidator.Validate(project, new PathResolver(sample.Folder)), d => d.Severity == Severity.Error);
+        // Every program it points at is in the package.
+        var files = ProjectResolver.Resolve(project, new PathResolver(sample.Folder)).Files.Select(f => f.Id).ToHashSet();
+        Assert.All(project.Shortcuts.Select(s => s.TargetFileId).Append(project.Services[0].FileId).Append(project.FirewallRules[0].FileId).Append(project.FileAssociations[0].FileId), id => Assert.Contains(id, files));
+
+        session.Undo();
+        Assert.Empty(session.Plan.Services);
+    }
+
+    [Fact]
+    public void Grammar_names_only_real_files()
+    {
+        using var sample = new Sample();
+        var folder = Folder(sample);
+        File.WriteAllText(Path.Combine(folder, "it's [a] tool.exe"), "x");
+        var grammar = AssistantPlan.Grammar(FolderFacts.Read(folder));
+        Assert.Contains("""program ::= "\"desk.exe\"" | "\"it's [a] tool.exe\"" | "\"sync/worker.exe\"" """.Trim(), grammar);
+        // Every rule that is used is there.
+        var rules = grammar.Split('\n').Select(l => l.Split(" ::= ")).Where(l => l.Length == 2).ToDictionary(l => l[0].Trim(), l => l[1]);
+        foreach (var body in rules.Values)
+            foreach (System.Text.RegularExpressions.Match word in System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(body, """("(\\.|[^"\\])*"|\[(\\.|[^\]\\])*\])""", " "), "[a-zA-Z]+"))
+                Assert.Contains(word.Value, rules.Keys);
+    }
+}

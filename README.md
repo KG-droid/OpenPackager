@@ -13,6 +13,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI.
 - **Distribute.** Create the `.intunewin` file for Intune with the commands and the detection rule to fill in, a winget manifest, or an `.appinstaller` file that keeps an MSIX up to date from a web address or a share.
 - **Start quickly.** Templates for a desktop app, a Windows service, a command-line tool or a driver, and any project can be saved as a template of your own.
+- **Describe it in your own words.** An assistant looks at the files, asks what it needs to know and fills in a project. It is a small language model that runs on your computer, so nothing you type leaves it. It is optional and downloaded only when you want it.
 - **Capture an installer.** Compare the computer before and after any setup program and turn the difference into a project: files, registry, shortcuts, services and variables. Runs in Windows Sandbox, in your own Hyper-V machine or on this computer.
 - **Setup in several languages.** One MSI holds them all, and Windows shows the one the user has. The standard texts come translated into German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Japanese and Chinese.
 - **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards.
@@ -40,6 +41,7 @@ To test with real packages from other tools, put some MSI files in a folder and 
 | `OpenPackager.Core` | The project model, `.opkg` files, validation and signing |
 | `OpenPackager.Msi` | Reads, builds and edits MSI files and transforms through Windows Installer (`msi.dll`) |
 | `OpenPackager.Msix` | Reads, builds and edits MSIX files |
+| `OpenPackager.Assistant` | Turns a description into a project with a local language model |
 | `OpenPackager.Cli` | `opkg`, the command line |
 | `OpenPackager.App` | The Avalonia desktop app |
 
@@ -53,7 +55,7 @@ opkg test artifacts/Contoso-2.4.msi
 opkg set Contoso.msi MODE=quiet --out Contoso.mst
 ```
 
-Run `opkg help` for all commands. From code:
+[The command line guide](docs/cli.md) explains every command with examples. From code:
 
 ```csharp
 var project = ProjectSerializer.Load("Contoso.opkg");
@@ -73,4 +75,4 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 
 ## Licence
 
-MIT. Built with [Avalonia](https://avaloniaui.net), [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) and the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet), all MIT.
+MIT. Built with [Avalonia](https://avaloniaui.net), [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) and [LLamaSharp](https://github.com/SciSharp/LLamaSharp), all MIT.

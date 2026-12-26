@@ -48,6 +48,8 @@ public sealed class AppSettings
     public List<RecentFile> Recent { get; set; } = [];
     public string Theme { get; set; } = "System";
     public string Manufacturer { get; set; } = "";
+    /// <summary>The user's own model for the assistant. Empty for one of the known ones.</summary>
+    public string AssistantModel { get; set; } = "";
 
     /// <summary>Tests redirect this so they never touch the user's profile.</summary>
     public static string FilePath { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "settings.json");

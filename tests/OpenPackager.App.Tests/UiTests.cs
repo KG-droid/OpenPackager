@@ -206,6 +206,38 @@ public sealed class UiTests : IDisposable
         Assert.True(tool.IsStarting);
     });
 
+    /// <summary>Answers with what the test prepared.</summary>
+    private sealed class StandInModel(string answer) : OpenPackager.Assistant.ITextModel
+    {
+        public TaskCompletionSource Gate { get; } = new();
+        public async IAsyncEnumerable<string> WriteAsync(string system, string user, string grammar, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken) { await Gate.Task.WaitAsync(cancellationToken); yield return answer; }
+    }
+
+    [Fact]
+    public Task Assistant_turns_words_into_a_plan() => Run(async () =>
+    {
+        var (window, main) = Open();
+        Sample();
+        var model = new StandInModel("""{"plan":{"name":"Contoso Desk","publisher":"Contoso","version":"2.4.0","format":"both","installFor":"everyone","mainProgram":"Contoso.exe","shortcuts":[{"program":"Contoso.exe","name":"Contoso Desk","place":"startmenu"},{"program":"Contoso.exe","name":"Contoso Desk","place":"desktop"}],"services":[{"program":"ContosoSync.exe","name":"Contoso Sync","start":"automatic"}],"fileTypes":[{"extension":"cdoc","program":"Contoso.exe"}],"firewall":[],"addToPath":false,"wizard":true,"license":"","needs":["WebView2"]},"reply":"I added a desktop shortcut and set up ContosoSync.exe as a service.","question":""}""");
+        var tool = main.ShowTool(new AssistantViewModel(main) { Models = [new("test", "Test model 4B", "Good answers on most computers.", "https://example.com/x", 2_500_000_000, "", 8, "Apache 2.0")] });
+        tool.Choice = tool.Models[0];
+        await Shoot(window, "76-assistant");
+        tool = main.ShowTool(new AssistantViewModel(main, model) { Folder = Path.Combine(folder, "publish") });
+        await tool.StartCommand.ExecuteAsync(null);
+        Assert.True(tool.IsTalking);
+        Assert.False(tool.CreateProjectCommand.CanExecute(null));
+        tool.Input = "It's Contoso Desk by Contoso. Contoso.exe is the app, the sync one runs in the background. Also on the desktop please, and it opens .cdoc files.";
+        var answer = tool.SendCommand.ExecuteAsync(null);
+        await Shoot(window, "77-assistant-thinking");
+        model.Gate.SetResult();
+        await answer;
+        await Shoot(window, "78-assistant-plan");
+        Assert.Contains(tool.Plan, l => l.Value == ".cdoc opens with Contoso.exe");
+        Assert.True(tool.CreateProjectCommand.CanExecute(null));
+        tool.UndoCommand.Execute(null);
+        Assert.DoesNotContain(tool.Plan, l => l.What == "Service");
+    });
+
     [Fact]
     public Task Languages_are_added_and_translated() => Run(async () =>
     {

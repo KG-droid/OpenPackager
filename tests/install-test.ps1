@@ -328,7 +328,7 @@ function Version([string]$name, [string]$version, [string]$folder, [string]$pack
     $u.Product.Version = $version; $u.Msi.FileReplacement = $package
     $u.Files = @('lib', 'same' | ForEach-Object { @{ Id = $_; SourcePath = "$folder\$_.dll"; DirectoryId = 'INSTALLDIR'; Name = "$_.dll"; AlwaysOverwrite = $file } })
     $u | ConvertTo-Json -Depth 20 | Set-Content upgrade.opkg
-    & $Opkg build upgrade.opkg --out "$work\$name" --format msi | Tee-Object -Variable script:buildOutput | Out-Host
+    & $Opkg build upgrade.opkg --out "$work\$name" --msi | Tee-Object -Variable script:buildOutput | Out-Host
     (Get-ChildItem "$work\$name\*.msi").FullName
 }
 $v1 = Version v1 1.0.0 one | Select-Object -Last 1

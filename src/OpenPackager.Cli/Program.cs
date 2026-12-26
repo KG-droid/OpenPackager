@@ -1,3 +1,4 @@
+using OpenPackager.Assistant;
 using System.Runtime.Versioning;
 using OpenPackager.Core.Capture;
 using OpenPackager.Core.Distribution;
@@ -20,6 +21,8 @@ const string help = """
       opkg validate <file.opkg>
 
     Capture an installer
+      opkg assist <folder> <file.opkg> [--say "text"] [--model <name or .gguf>] [--download]
+                                                  Describe the program in your own words
       opkg capture run <setup.exe> <folder> [--args "/quiet"] [--sandbox | --vm <name> [--checkpoint <name>]]
                        [--whole-folder]           Compare before and after, and create a project from that.
                                                   Installs on this computer without --sandbox or --vm.
@@ -74,6 +77,7 @@ catch (Exception ex) when (ex is IOException or MsiException or UnauthorizedAcce
 
 async Task<int> Run(string[] args)
 {
+    if (args is ["--help" or "-h", ..]) args = ["help"];
     var line = new Arguments(args);
     switch (line.Command)
     {
@@ -177,6 +181,46 @@ async Task<int> Run(string[] args)
             Console.WriteLine("Windows Sandbox is starting.");
             if (await test.WaitAsync(cancel.Token) is not { } result) throw new BuildException("The sandbox was closed before the installation finished.");
             return PrintLog(File.Exists(result.LogPath) ? InstallLog.Load(result.LogPath, result.ExitCode) : InstallLog.Parse("", result.ExitCode), result.LogPath);
+        }
+
+        case "assist":
+        {
+            var facts = FolderFacts.Read(Path.GetFullPath(line.Next("folder")));
+            var path = Path.GetFullPath(line.Next("project file"));
+            if (File.Exists(path)) throw new BuildException($"{path} already exists.");
+            var wanted = line.Option("model") ?? LanguageModels.All.FirstOrDefault(ModelStore.Has)?.Id ?? LanguageModels.All.FirstOrDefault(m => m.MemoryGigabytes <= ModelStore.Memory)?.Id ?? LanguageModels.All.LastOrDefault()?.Id ?? "";
+            var known = LanguageModels.All.FirstOrDefault(m => m.Id.Equals(wanted, StringComparison.OrdinalIgnoreCase));
+            if (known is null && !File.Exists(wanted)) throw new BuildException($"There is no model named {wanted}. Give a .gguf file or one of: {string.Join(", ", LanguageModels.All.Select(m => m.Id))}.");
+            if (known is not null && !ModelStore.Has(known))
+            {
+                if (!line.Flag("download")) throw new BuildException($"The model {known.Name} is not on this computer yet. Add --download to get it ({known.Size / 1e9:0.0} GB, {known.License} license).");
+                await ModelStore.DownloadAsync(known, progress, cancel.Token);
+            }
+            using var model = await LocalModel.LoadAsync(known is null ? Path.GetFullPath(wanted) : ModelStore.PathOf(known), known?.Prefix ?? "", null, cancel.Token);
+            var session = new AssistantSession(model, facts);
+            if (line.Option("say") is { } said) Console.WriteLine(await session.SayAsync(said, null, cancel.Token));
+            else
+            {
+                Console.WriteLine(session.Begin());
+                Console.WriteLine("An empty line creates the project.");
+                for (;;)
+                {
+                    Console.Write("> ");
+                    if (Console.ReadLine() is not { } text) break;
+                    if (text.Trim().Length > 0) Console.WriteLine(await session.SayAsync(text, null, cancel.Token));
+                    else if (session.IsReady) break;
+                    else Console.WriteLine("The package needs a name and a publisher first.");
+                }
+            }
+            Console.WriteLine();
+            foreach (var (what, value) in session.Plan.Describe()) Console.WriteLine($"{what + ":",-14}{(value.Length > 0 ? value : "not known")}");
+            if (!session.IsReady) throw new BuildException("The package needs a name and a publisher. Nothing was created.");
+            var project = session.Plan.ToProject(facts);
+            ProjectPaths.Map(project, p => PathResolver.Relativize(Path.GetDirectoryName(path), p));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            ProjectSerializer.Save(project, path);
+            Console.WriteLine($"Created {path}");
+            return 0;
         }
 
         case "capture":
@@ -389,14 +433,25 @@ static void Print(Diagnostic diagnostic) => (diagnostic.Severity == Severity.Err
 /// <summary>Prints progress in order; the built-in Progress class would reorder messages in a console app.</summary>
 sealed class Reporter : IProgress<BuildProgress>
 {
-    public void Report(BuildProgress value) { lock (this) Console.WriteLine(value.Message); }
+    private int tenth = -1;
+    public void Report(BuildProgress value)
+    {
+        lock (this)
+        {
+            // A download reports every few megabytes. One line for each tenth is enough.
+            var now = value.Fraction is { } f && value.Message.StartsWith("Downloading", StringComparison.Ordinal) ? (int)(f * 10) : -1;
+            if (now < 0 || now != tenth) Console.WriteLine(value.Message);
+            tenth = now;
+        }
+    }
 }
 
 sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download"];
+    private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];
 
@@ -407,6 +462,7 @@ sealed class Arguments
         {
             if (!args[i].StartsWith("--")) { positional.Enqueue(args[i]); continue; }
             var name = args[i][2..];
+            if (!Known.Contains(name)) throw new UsageException($"Unknown option --{name}.");
             options.Add((name, Flags.Contains(name) ? "" : ++i < args.Length ? args[i] : throw new UsageException($"--{name} needs a value.")));
         }
     }

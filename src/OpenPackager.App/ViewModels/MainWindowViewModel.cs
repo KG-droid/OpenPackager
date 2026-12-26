@@ -45,6 +45,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (path is not null) await tool.LoadAsync(path); else await tool.OpenCommand.ExecuteAsync(null);
     }
     [RelayCommand] private Task ReadLog() => ShowLogAsync();
+    [RelayCommand] private void Assistant() => ShowTool(new AssistantViewModel(this));
     [RelayCommand] private void Capture() => ShowTool(new CaptureViewModel(this));
     [RelayCommand] private void Compare() => ShowTool(new CompareViewModel(this));
 

@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.AssistantView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" xmlns:a="using:OpenPackager.Assistant" x:DataType="vm:AssistantViewModel">
+  <Panel>
+    <ScrollViewer IsVisible="{Binding IsStarting}">
+      <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680"><StackPanel Spacing="16">
+        <c:Field Label="Folder with the program's files" Hint="Everything in it is packaged."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFolderCommand}" /><TextBox Text="{Binding Folder}" PlaceholderText="Not chosen" /></DockPanel></c:Field>
+        <StackPanel Spacing="8">
+          <TextBlock Classes="section" Text="Language model" />
+          <RadioButton GroupName="Model" IsVisible="{Binding Models.Count}" IsChecked="{Binding !UseOwnModel}">
+            <ComboBox MinWidth="260" ItemsSource="{Binding Models}" SelectedItem="{Binding Choice}"><ComboBox.ItemTemplate><DataTemplate x:DataType="a:LanguageModel"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+          </RadioButton>
+          <RadioButton GroupName="Model" Content="A model file I already have" IsChecked="{Binding UseOwnModel}" />
+          <DockPanel Margin="28,0,0,0" IsVisible="{Binding UseOwnModel}"><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseModelCommand}" /><TextBox Text="{Binding OwnModel}" PlaceholderText="Not chosen" /></DockPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ModelHint}" />
+        </StackPanel>
+        <Button Classes="accent" HorizontalAlignment="Left" Content="{Binding StartText}" Command="{Binding StartCommand}" />
+      </StackPanel></Border>
+    </ScrollViewer>
+
+    <Grid ColumnDefinitions="*,16,340" IsVisible="{Binding IsTalking}">
+      <Border Classes="card flush"><DockPanel>
+        <Border DockPanel.Dock="Bottom" Padding="16,12" BorderBrush="{DynamicResource Op.Line}" BorderThickness="0,1,0,0"><DockPanel>
+          <Panel DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Bottom">
+            <Button Classes="accent" Content="Send" IsVisible="{Binding !IsThinking}" Command="{Binding SendCommand}" />
+            <Button Content="Stop" IsVisible="{Binding IsThinking}" Command="{Binding StopCommand}" />
+          </Panel>
+          <TextBox x:Name="Box" Text="{Binding Input}" PlaceholderText="For example: put it on the desktop too, and open .csv files with it" TextWrapping="Wrap" MaxHeight="140"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendCommand}" /></TextBox.KeyBindings></TextBox>
+        </DockPanel></Border>
+        <ScrollViewer x:Name="Scroll"><StackPanel Margin="16" Spacing="10">
+          <ItemsControl ItemsSource="{Binding Messages}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ChatMessage"><Panel>
+              <SelectableTextBlock IsVisible="{Binding !IsOwn}" Margin="0,4,80,4" TextWrapping="Wrap" Text="{Binding Text}" />
+              <Border Classes="note" IsVisible="{Binding IsOwn}" HorizontalAlignment="Right" Margin="80,0,0,0"><SelectableTextBlock TextWrapping="Wrap" Text="{Binding Text}" /></Border>
+            </Panel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <StackPanel Spacing="8" IsVisible="{Binding IsThinking}"><TextBlock Classes="muted" Text="Working on it. This can take a minute." /><ProgressBar IsIndeterminate="{Binding IsThinking}" HorizontalAlignment="Left" Width="160" /></StackPanel>
+        </StackPanel></ScrollViewer>
+      </DockPanel></Border>
+
+      <Border Grid.Column="2" Classes="card flush"><DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="16" Spacing="8">
+          <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Create project" ToolTip.Tip="Needs a name and a publisher" ToolTip.ShowOnDisabled="True" Command="{Binding CreateProjectCommand}" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="You can check and change everything before you build." />
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="16,12,8,4">
+          <Button DockPanel.Dock="Right" Classes="quiet icon" ToolTip.Tip="Start over" Command="{Binding RestartCommand}"><PathIcon Width="14" Height="14" Data="{StaticResource Icon.Refresh}" /></Button>
+          <Button DockPanel.Dock="Right" Classes="quiet icon" ToolTip.Tip="Take back the last change" Command="{Binding UndoCommand}"><PathIcon Width="14" Height="14" Data="{StaticResource Icon.Undo}" /></Button>
+          <TextBlock Classes="section" VerticalAlignment="Center" Text="The package so far" />
+        </DockPanel>
+        <ScrollViewer><ItemsControl Margin="16,4,16,8" ItemsSource="{Binding Plan}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PlanLine">
+          <Grid ColumnDefinitions="104,*" Margin="0,5"><TextBlock Classes="muted" Text="{Binding What}" /><Panel Grid.Column="1"><TextBlock TextWrapping="Wrap" Text="{Binding Value}" /><TextBlock Classes="muted" FontStyle="Italic" Text="Not known yet" IsVisible="{Binding IsOpen}" /></Panel></Grid>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+      </DockPanel></Border>
+    </Grid>
+  </Panel>
+</UserControl>

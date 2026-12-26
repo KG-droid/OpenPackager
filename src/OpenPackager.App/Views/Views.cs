@@ -43,6 +43,16 @@ namespace OpenPackager.App.Views
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
     public partial class CompareView : UserControl { public CompareView() => InitializeComponent(); }
+    public partial class AssistantView : UserControl
+    {
+        public AssistantView()
+        {
+            InitializeComponent();
+            // The newest message is the one to read.
+            Scroll.ScrollChanged += (_, e) => { if (e.ExtentDelta.Y > 0) Scroll.ScrollToEnd(); };
+            PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) Box.Focus(); };
+        }
+    }
     public partial class CaptureView : UserControl { public CaptureView() => InitializeComponent(); }
 
     public partial class ConditionBuilderView : UserControl { public ConditionBuilderView() => InitializeComponent(); }
