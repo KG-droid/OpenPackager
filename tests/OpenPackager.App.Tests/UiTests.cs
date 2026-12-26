@@ -85,6 +85,18 @@ public sealed class UiTests : IDisposable
             await Shoot(window, $"tour-{tour.Number:00}");
             layer.Follow();
             await Shoot(window, $"tour-{tour.Number:00}");
+            // The app looks again all the time, which a slow computer needs.
+            for (var i = 0; i < 40 && layer.Hole.Width <= 20; i++) { await Task.Delay(50); Dispatcher.UIThread.RunJobs(); layer.Follow(); }
+            // Scrolling away does not lose the button.
+            if (tour.Target == "page:setup-ui")
+            {
+                var list = window.GetVisualDescendants().OfType<Control>().First(c => TourLayer.GetId(c) == tour.Target).FindAncestorOfType<ScrollViewer>()!;
+                list.Offset = default;
+                Dispatcher.UIThread.RunJobs();
+                for (var i = 0; i < 40 && list.Offset.Y == 0; i++) { layer.Follow(); await Task.Delay(50); Dispatcher.UIThread.RunJobs(); }
+                Assert.True(list.Offset.Y > 0);
+                layer.Follow();
+            }
             Assert.True(layer.Hole is { Width: > 20, Height: > 10 }, $"Nothing to point to at \"{tour.Title}\".");
             // The control stays usable, the rest does not.
             Assert.False(layer.HitTest(layer.Hole.Center));

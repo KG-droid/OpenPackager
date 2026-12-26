@@ -53,14 +53,18 @@ public sealed class TourLayer : Panel, ICustomHitTest
         if (target is null || !target.IsEffectivelyVisible || !target.IsAttachedToVisualTree() || GetId(target) != tour.Target)
         {
             target = tour.Target.Length == 0 ? null : window.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => GetId(c) == tour.Target && c.IsEffectivelyVisible);
-            target?.BringIntoView();
         }
+        // Once is not enough: the list may still be moving, or the user scrolls away.
+        if (target is not null && IsScrolledAway(target)) target.BringIntoView();
         var hole = target?.TranslatePoint(default, this) is { } corner ? new Rect(corner, target.Bounds.Size).Inflate(5).Intersect(new(Bounds.Size)) : default;
         if (hole == Hole) return;
         Hole = dim.Hole = hole;
         InvalidateArrange();
         dim.InvalidateVisual();
     }
+
+    private static bool IsScrolledAway(Control control) =>
+        control.FindAncestorOfType<ScrollViewer>() is { } scroll && control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), scroll) is { } middle && !new Rect(scroll.Bounds.Size).Contains(middle);
 
     public bool HitTest(Point point) => point.Y > TitleBar && !Hole.Contains(point);
 
