@@ -145,6 +145,7 @@ public static class ProjectPaths
         project.Msi.PreviousPackage = Move(project.Msi.PreviousPackage);
         project.Product.IconPath = Move(project.Product.IconPath);
         project.Msi.LicensePath = Move(project.Msi.LicensePath);
+        foreach (var item in project.SetupLanguages) item.LicensePath = Move(item.LicensePath);
         project.SetupDesign.SideImagePath = Move(project.SetupDesign.SideImagePath);
         project.SetupDesign.LogoPath = Move(project.SetupDesign.LogoPath);
         project.Msix.LogoPath = Move(project.Msix.LogoPath);

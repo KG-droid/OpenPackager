@@ -173,9 +173,9 @@ Check 'Intune file' { (Get-Item "$work\test.intunewin").Length -gt 100kb }
 foreach ($file in $msi, $msix) {
     $manifest = "$work\winget" + [IO.Path]::GetExtension($file).Trim('.')
     Opkg winget $file --url 'https://example.com/${Version}/${File}' --license Proprietary --description 'A test' --out $manifest
-    if (Get-Command winget -ErrorAction Ignore) { $said = winget validate $manifest | Out-String; Check "winget accepts $(Split-Path $manifest -Leaf)" { $LASTEXITCODE -eq 0 }; Write-Host $said } else { Write-Host '  winget is not here, so it did not check the manifest.' }
+    if (Get-Command winget -ErrorAction Ignore) { $said = winget validate $manifest | Out-String; Check "winget accepts $(Split-Path $manifest -Leaf)" { $said -match 'validation succeeded' }; Write-Host $said } else { Write-Host '  winget is not here, so it did not check the manifest.' }
 }
-$place = '\\localhost\' + (Split-Path $msix).Replace(':', '$')
+$place = "\\$env:COMPUTERNAME\" + (Split-Path $msix).Replace(':', '$')
 Opkg appinstaller $msix --location $place
 Check 'app installs through the update file' { Add-AppxPackage -AppInstallerFile (Get-ChildItem out\*.appinstaller).FullName -ErrorAction Stop; [bool](Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
 Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage
@@ -274,6 +274,19 @@ $again = (Get-ChildItem "$work\recaptured\*.msi").FullName
 Msi "/i `"$again`""
 Check 'captured package installs' { (Test-Path 'C:\Program Files\Contoso Setup\contoso.exe') -and (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'captured' }
 Msi "/x `"$again`""
+
+Write-Host 'Several languages in one MSI'
+$c.Msi.Language = 1031; $c.Msi.Ui = 'Wizard'; $c.SetupLanguages = @(@{ Id = 'en'; Code = 1033 }, @{ Id = 'fr'; Code = 1036 })
+$c | ConvertTo-Json -Depth 20 | Set-Content "$work\captured\languages.opkg"
+Opkg build "$work\captured\languages.opkg" --msi --out "$work\languages" --no-sign
+$many = (Get-ChildItem "$work\languages\*.msi").FullName
+function Language { (Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'Contoso Setup').Language }
+Msi "/i `"$many`""
+Check "Windows picks the user's language" { (Get-UICulture).LCID -ne 1033 -or (Language) -eq 1033 }
+Msi "/x `"$many`""
+Msi "/i `"$many`" TRANSFORMS=:1036"
+Check 'another language can be chosen' { (Language) -eq 1036 }
+Msi "/x `"$many`""
 $download.Signer = 'Somebody Else'
 $setup = Setup 'untrusted' $download
 Check 'download with another signature is refused' { (Start-Setup $setup '/quiet') -eq 1603 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }

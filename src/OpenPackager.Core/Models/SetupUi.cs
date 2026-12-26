@@ -82,3 +82,21 @@ public sealed partial class SetupQuestion : PackageItem
         _ => DefaultValue
     };
 }
+
+/// <summary>Another language that setup speaks. The main one is in the MSI settings.</summary>
+public sealed partial class SetupLanguage : PackageItem
+{
+    /// <summary>Windows' number for the language, such as 1031 for German.</summary>
+    [ObservableProperty] public partial int Code { get; set; } = 1031;
+    /// <summary>The licence in this language. Empty to use the main one.</summary>
+    [ObservableProperty] public partial string LicensePath { get; set; } = "";
+}
+
+/// <summary>A text of the project in another language.</summary>
+public sealed partial class SetupTranslation : PackageItem
+{
+    [ObservableProperty] public partial int Language { get; set; }
+    /// <summary>The text as it is written in the project.</summary>
+    [ObservableProperty] public partial string Source { get; set; } = "";
+    [ObservableProperty] public partial string Text { get; set; } = "";
+}

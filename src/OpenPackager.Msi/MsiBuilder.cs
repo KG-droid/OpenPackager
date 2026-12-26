@@ -62,27 +62,42 @@ public sealed class MsiBuilder : IPackageBuilder
         try
         {
             LogoImages.PrepareIcon(project, work);
+            var languages = project.SetupLanguages.Select(l => l.Code).Where(c => c != project.Msi.Language).Distinct().ToDictionary(c => c, c =>
+            {
+                var copy = ProjectSerializer.Clone(project);
+                SetupTexts.Localize(copy, c);
+                return copy;
+            });
+            SetupTexts.Localize(project, project.Msi.Language);
             var generator = MsiGenerator.Generate(project);
             var rows = generator.Rows;
             using (var database = MsiDatabase.Open(path, MsiOpenMode.Create))
             {
                 SetCodepage(database, work);
                 var cabinets = PlanCabinets(generator.Payloads, project.Msi.Compression);
+                var media = new List<object?[]>();
                 foreach (var (index, cabinet) in cabinets.Index())
-                    rows.Set("Media", index + 1, cabinet.LastSequence, null, (project.Msi.EmbedCabinets ? "#" : "") + CabinetName(path, index, project.Msi.EmbedCabinets));
-                if (cabinets.Count == 0) rows.Set("Media", 1, 0);
+                    media.Add([index + 1, cabinet.LastSequence, null, (project.Msi.EmbedCabinets ? "#" : "") + CabinetName(path, index, project.Msi.EmbedCabinets)]);
+                if (cabinets.Count == 0) media.Add([1, 0]);
+                foreach (var row in media) rows.Set("Media", row);
 
-                foreach (var table in rows.Tables.Where(t => t != "_Validation").ToList())
-                    foreach (var row in MsiSchema.ValidationRows(table)) rows.Set("_Validation", row);
-                foreach (var row in MsiSchema.ValidationRows("_Validation")) rows.Set("_Validation", row);
-                foreach (var table in rows.Tables.Order(StringComparer.Ordinal))
+                WriteTables(database, rows, project, cancellation);
+                WriteSummary(database, project, languages.Keys);
+                foreach (var (code, translated) in languages)
                 {
-                    cancellation.ThrowIfCancellationRequested();
-                    database.CreateTable(table, MsiSchema.Tables[table]);
-                    database.Insert(table, MsiSchema.Tables[table], rows.Rows(table));
+                    progress?.Report(new($"Adding {SetupTexts.NameOf(code)}", 0.07));
+                    var translatedRows = MsiGenerator.Generate(translated).Rows;
+                    foreach (var row in media) translatedRows.Set("Media", row);
+                    var transform = Path.Combine(work, $"{code}.mst");
+                    using (var other = MsiDatabase.Open(Path.Combine(work, $"{code}.msi"), MsiOpenMode.Create))
+                    {
+                        SetCodepage(other, work);
+                        WriteTables(other, translatedRows, translated, cancellation);
+                        WriteSummary(other, translated, []);
+                        other.GenerateTransform(database, transform, TransformValidation.None);
+                    }
+                    database.AddStorage(code.ToString(), transform);
                 }
-                TableEdits.Apply(database, project.TableEdits);
-                WriteSummary(database, project);
 
                 if (compress)
                 {
@@ -105,6 +120,20 @@ public sealed class MsiBuilder : IPackageBuilder
             return generator.Diagnostics;
         }
         finally { Directory.Delete(work, true); }
+    }
+
+    private static void WriteTables(MsiDatabase database, RowSet rows, PackageProject project, CancellationToken cancellation)
+    {
+        foreach (var table in rows.Tables.Where(t => t != "_Validation").ToList())
+            foreach (var row in MsiSchema.ValidationRows(table)) rows.Set("_Validation", row);
+        foreach (var row in MsiSchema.ValidationRows("_Validation")) rows.Set("_Validation", row);
+        foreach (var table in rows.Tables.Order(StringComparer.Ordinal))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            database.CreateTable(table, MsiSchema.Tables[table]);
+            database.Insert(table, MsiSchema.Tables[table], rows.Rows(table));
+        }
+        TableEdits.Apply(database, project.TableEdits);
     }
 
     private static string CabinetName(string path, int index, bool embedded) =>
@@ -151,7 +180,7 @@ public sealed class MsiBuilder : IPackageBuilder
         database.ImportTable(path);
     }
 
-    private static void WriteSummary(MsiDatabase database, PackageProject project)
+    private static void WriteSummary(MsiDatabase database, PackageProject project, IEnumerable<int> languages)
     {
         var platform = project.Product.Architecture switch { PackageArchitecture.X86 => "Intel", PackageArchitecture.Arm64 => "Arm64", _ => "x64" };
         database.SetSummary(new Dictionary<SummaryProperty, object?>
@@ -162,7 +191,7 @@ public sealed class MsiBuilder : IPackageBuilder
             [SummaryProperty.Author] = project.Product.Manufacturer,
             [SummaryProperty.Keywords] = "Installer",
             [SummaryProperty.Comments] = $"This installer database contains the logic and data required to install {project.Product.Name}.",
-            [SummaryProperty.Template] = $"{platform};{project.Msi.Language}",
+            [SummaryProperty.Template] = $"{platform};{string.Join(',', languages.Prepend(project.Msi.Language))}",
             [SummaryProperty.PackageCode] = PackageProject.NewGuid(),
             [SummaryProperty.Created] = DateTime.UtcNow,
             [SummaryProperty.LastSaved] = DateTime.UtcNow,

@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.LanguagesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:LanguagesPage">
+  <Grid ColumnDefinitions="270,14,*">
+    <Border Classes="card flush">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="14" Spacing="12">
+          <c:Field Label="Main language"><ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Main}" IsTextSearchEnabled="True" /></c:Field>
+          <c:Field Label="Add a language"><ComboBox ItemsSource="{Binding Additions}" SelectedItem="{Binding Adding}" PlaceholderText="Choose" IsTextSearchEnabled="True" /></c:Field>
+        </StackPanel>
+        <ListBox Classes="items" ItemsSource="{Binding Languages}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate><DataTemplate DataType="vm:LanguagesPage+Language"><StackPanel Spacing="1"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Note}" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Classes="card flush">
+      <ScrollViewer><StackPanel Margin="18" Spacing="16">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="quiet icon" VerticalAlignment="Top" ToolTip.Tip="Remove language" AutomationProperties.Name="Remove language" IsVisible="{Binding IsExtra}" Command="{Binding RemoveCommand}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+          <StackPanel Spacing="3"><TextBlock Classes="section" Text="{Binding Selected.Name}" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Hint}" /></StackPanel>
+        </DockPanel>
+        <c:Field Label="Licence in this language" Hint="Leave it empty to show the main one." IsVisible="{Binding IsExtra}"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseLicenseCommand}" /><TextBox Text="{Binding Selected.Item.LicensePath}" /></DockPanel></c:Field>
+        <CheckBox Content="Show the standard texts too" IsChecked="{Binding ShowAll}" />
+        <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:LanguagesPage+Row">
+          <StackPanel Spacing="5" Margin="0,0,0,14"><SelectableTextBlock TextWrapping="Wrap" Text="{Binding Source}" /><TextBox TextWrapping="Wrap" Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" AutomationProperties.Name="{Binding Source}" /></StackPanel>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

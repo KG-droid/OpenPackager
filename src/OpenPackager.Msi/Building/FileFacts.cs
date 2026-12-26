@@ -7,9 +7,17 @@ namespace OpenPackager.Msi.Building;
 [SupportedOSPlatform("windows")]
 public sealed record FileFacts(long Size, string? Version, string? Language, int[]? Hash)
 {
-    public static unsafe FileFacts Read(string path)
+    // Hashing takes long for large files, and a build with several languages looks at each file once per language.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, long, DateTime), FileFacts> Known = new();
+
+    public static FileFacts Read(string path)
     {
-        var size = new FileInfo(path).Length;
+        var info = new FileInfo(path);
+        return Known.GetOrAdd((info.FullName, info.Length, info.LastWriteTimeUtc), static k => Find(k.Item1, k.Item2));
+    }
+
+    private static unsafe FileFacts Find(string path, long size)
+    {
         uint versionLength = 128, languageLength = 128;
         var version = stackalloc char[128];
         var language = stackalloc char[128];

@@ -48,6 +48,7 @@ public static class PackageComparer
         Of<GroupItem>("users", "Users and groups", p => p.Groups, (_, i) => i.Name),
         Of<PermissionItem>("permissions", "Permissions", p => p.Permissions, (p, i) => Target(p, i.TargetId)),
         Of<PermissionEntry>("permissions", "Permissions", p => p.PermissionEntries, (p, i) => $"{Target(p, p.Permissions.FirstOrDefault(x => x.Id == i.PermissionId)?.TargetId ?? "")}: {i.Account}"),
+        Of<SetupLanguage>("languages", "Languages", p => p.SetupLanguages, (_, i) => SetupTexts.NameOf(i.Code)),
         Of<PrerequisiteItem>("prerequisites", "Prerequisites", p => p.Prerequisites, (_, i) => i.Name),
         Of<LaunchConditionItem>("requirements", "Requirements", p => p.LaunchConditions, (_, i) => i.Condition),
         Of<RegistrySearchItem>("requirements", "Requirements", p => p.Searches, (_, i) => i.Property),

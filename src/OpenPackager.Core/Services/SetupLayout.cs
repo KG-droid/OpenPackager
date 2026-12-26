@@ -49,13 +49,14 @@ public static class SetupLayout
     {
         var design = project.SetupDesign;
         var full = IsFull(page.Kind);
+        string T(string text) => SetupTexts.Get(project, project.Msi.Language, text);
         var e = Frame(design, page.Title, page.Text, full);
         var overflows = false;
         switch (page.Kind)
         {
             case SetupPageKind.License:
                 e.Add(new("Agreement", SetupElementKind.License, Left, BodyTop, Wide, 146));
-                e.Add(new("Accept", SetupElementKind.CheckBox, Left, 210, Wide, 16, "I accept the terms of the licence agreement", "LicenseAccepted"));
+                e.Add(new("Accept", SetupElementKind.CheckBox, Left, 210, Wide, 16, T("I accept the terms of the licence agreement"), "LicenseAccepted"));
                 break;
             case SetupPageKind.Features:
                 e.Add(new("Tree", SetupElementKind.FeatureTree, Left, BodyTop, 194, 170, "", "_BrowseProperty"));
@@ -63,9 +64,9 @@ public static class SetupLayout
                 e.Add(new("Size", SetupElementKind.FeatureText, 224, 172, 126, 50));
                 break;
             case SetupPageKind.Folder:
-                e.Add(new("FolderLabel", SetupElementKind.Text, Left, 72, Wide, 12, "Install to:"));
+                e.Add(new("FolderLabel", SetupElementKind.Text, Left, 72, Wide, 12, T("Install to:")));
                 e.Add(new("Path", SetupElementKind.TextBox, Left, 86, 262, 18, "", PackageProject.InstallDirId));
-                e.Add(new("Change", SetupElementKind.Button, 290, 86, 60, 18, "Change..."));
+                e.Add(new("Change", SetupElementKind.Button, 290, 86, 60, 18, T("Change...")));
                 break;
             case SetupPageKind.Questions:
                 var y = BodyTop;
@@ -90,7 +91,7 @@ public static class SetupLayout
                 overflows = y - 8 > BodyBottom;
                 break;
             case SetupPageKind.Progress:
-                e.Add(new("ActionText", SetupElementKind.Text, Left, 96, Wide, 12, "Copying files"));
+                e.Add(new("ActionText", SetupElementKind.Text, Left, 96, Wide, 12, T("Copying files")));
                 e.Add(new("Bar", SetupElementKind.Progress, Left, 112, Wide, 10));
                 break;
             case SetupPageKind.Finish when design.RunFileId.Length > 0:

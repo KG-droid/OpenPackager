@@ -1,0 +1,958 @@
+# What setup says. Every language has the same lines in the same order. Lines that start with # are ignored.
+[1033]
+[ProductName] Setup
+Next
+Back
+Cancel
+Install
+Finish
+Start [ProductName]
+Welcome to [ProductName]
+This wizard installs [ProductName] [ProductVersion] on your computer. Select Next to continue, or Cancel to leave.
+Licence agreement
+Please read the agreement below before you continue.
+Choose features
+Select the icons to change what is installed.
+Choose where to install
+Use this folder, or change it to a different one.
+Ready to install
+Select Install to begin. Select Back to review or change any of your settings.
+Working on it
+Please wait while [ProductName] is being set up.
+All done
+[ProductName] setup finished successfully.
+A newer version of [ProductName] is already installed.
+I accept the terms of the licence agreement
+Install to:
+Change...
+Copying files
+Please fill in all the required details before you continue.
+OK
+Choose a folder
+&Up
+Ne&w
+[ProductName] is already installed
+Choose what you want to do.
+&Repair
+Fix missing files, shortcuts and settings.
+Re&move
+Uninstall [ProductName] from this computer.
+Setup was cancelled
+Your computer has not been changed. Run setup again whenever you are ready.
+Setup did not finish
+Something went wrong and your computer has been put back the way it was.
+Do you want to cancel the setup of [ProductName]?
+&No
+&Yes
+&Ignore
+&Retry
+These applications are using files that setup needs to update. Close them, then select Retry.
+E&xit
+New Folder
+Do not install
+Install on this computer
+Install with all parts
+Will not be installed
+Will be installed
+Will stay installed
+Will be removed
+Needs [1] on your drive.
+Needs [1] on your drive. [2] of [3] parts are selected and need [4].
+Checking the installation
+Calculating disk space
+Removing the previous version
+Stopping services
+Removing services
+Removing files
+Creating shortcuts
+Writing settings
+Installing services
+Starting services
+Registering the product
+Finishing up
+Undoing changes
+{0} Setup
+Before {0}, setup installs what it needs:
+Close
+Downloading {0}
+Installing {0}
+{0} is installed.
+{0} is installed. Restart Windows to finish.
+{0} could not be installed. Code {1}.
+{0} could not be downloaded. Check the internet connection, then try again.||{1}
+The download of {0} is not the expected file, so setup did not run it.
+This setup file is damaged. Download or copy it again.
+{0} is for computers with another type of processor ({1}).
+Removing {0}
+{0} was removed.
+Setup was cancelled.
+[1031]
+[ProductName] Setup
+Weiter
+Zurück
+Abbrechen
+Installieren
+Fertig
+[ProductName] starten
+Willkommen bei [ProductName]
+Dieser Assistent installiert [ProductName] [ProductVersion] auf Ihrem Computer. Wählen Sie „Weiter“, um fortzufahren, oder „Abbrechen“, um das Setup zu verlassen.
+Lizenzvereinbarung
+Bitte lesen Sie die folgende Vereinbarung, bevor Sie fortfahren.
+Funktionen auswählen
+Wählen Sie die Symbole aus, um zu ändern, was installiert wird.
+Installationsordner auswählen
+Verwenden Sie diesen Ordner oder wählen Sie einen anderen.
+Bereit zur Installation
+Wählen Sie „Installieren“, um zu beginnen. Mit „Zurück“ können Sie Ihre Einstellungen prüfen oder ändern.
+Installation läuft
+Bitte warten Sie, während [ProductName] eingerichtet wird.
+Fertig
+Das Setup von [ProductName] wurde erfolgreich abgeschlossen.
+Eine neuere Version von [ProductName] ist bereits installiert.
+Ich stimme den Bedingungen der Lizenzvereinbarung zu
+Installieren in:
+Ändern...
+Dateien werden kopiert
+Bitte füllen Sie alle erforderlichen Angaben aus, bevor Sie fortfahren.
+OK
+Ordner auswählen
+Nach &oben
+&Neu
+[ProductName] ist bereits installiert
+Wählen Sie aus, was Sie tun möchten.
+&Reparieren
+Fehlende Dateien, Verknüpfungen und Einstellungen wiederherstellen.
+&Entfernen
+[ProductName] von diesem Computer deinstallieren.
+Das Setup wurde abgebrochen
+Ihr Computer wurde nicht verändert. Sie können das Setup jederzeit erneut starten.
+Das Setup wurde nicht abgeschlossen
+Es ist ein Fehler aufgetreten. Ihr Computer wurde in den vorherigen Zustand zurückversetzt.
+Möchten Sie das Setup von [ProductName] abbrechen?
+&Nein
+&Ja
+&Ignorieren
+&Wiederholen
+Diese Anwendungen verwenden Dateien, die das Setup aktualisieren muss. Schließen Sie sie und wählen Sie dann „Wiederholen“.
+&Beenden
+Neuer Ordner
+Nicht installieren
+Auf diesem Computer installieren
+Mit allen Teilen installieren
+Wird nicht installiert
+Wird installiert
+Bleibt installiert
+Wird entfernt
+Benötigt [1] auf Ihrem Laufwerk.
+Benötigt [1] auf Ihrem Laufwerk. [2] von [3] Teilen sind ausgewählt und benötigen [4].
+Installation wird überprüft
+Speicherplatz wird berechnet
+Vorherige Version wird entfernt
+Dienste werden beendet
+Dienste werden entfernt
+Dateien werden entfernt
+Verknüpfungen werden erstellt
+Einstellungen werden geschrieben
+Dienste werden installiert
+Dienste werden gestartet
+Produkt wird registriert
+Installation wird abgeschlossen
+Änderungen werden rückgängig gemacht
+{0} Setup
+Vor {0} installiert das Setup, was dafür benötigt wird:
+Schließen
+{0} wird heruntergeladen
+{0} wird installiert
+{0} wurde installiert.
+{0} wurde installiert. Starten Sie Windows neu, um den Vorgang abzuschließen.
+{0} konnte nicht installiert werden. Code {1}.
+{0} konnte nicht heruntergeladen werden. Prüfen Sie die Internetverbindung und versuchen Sie es erneut.||{1}
+Der Download von {0} ist nicht die erwartete Datei. Das Setup hat ihn deshalb nicht ausgeführt.
+Diese Setupdatei ist beschädigt. Laden Sie sie erneut herunter oder kopieren Sie sie erneut.
+{0} ist für Computer mit einem anderen Prozessortyp ({1}) bestimmt.
+{0} wird entfernt
+{0} wurde entfernt.
+Das Setup wurde abgebrochen.
+[1036]
+Installation de [ProductName]
+Suivant
+Retour
+Annuler
+Installer
+Terminer
+Démarrer [ProductName]
+Bienvenue dans [ProductName]
+Cet assistant installe [ProductName] [ProductVersion] sur votre ordinateur. Sélectionnez Suivant pour continuer ou Annuler pour quitter.
+Contrat de licence
+Veuillez lire le contrat ci-dessous avant de continuer.
+Choisir les fonctionnalités
+Sélectionnez les icônes pour modifier ce qui est installé.
+Choisir l'emplacement d'installation
+Utilisez ce dossier ou choisissez-en un autre.
+Prêt à installer
+Sélectionnez Installer pour commencer. Sélectionnez Retour pour vérifier ou modifier vos paramètres.
+Installation en cours
+Veuillez patienter pendant l'installation de [ProductName].
+Terminé
+L'installation de [ProductName] a réussi.
+Une version plus récente de [ProductName] est déjà installée.
+J'accepte les termes du contrat de licence
+Installer dans :
+Modifier...
+Copie des fichiers
+Veuillez renseigner toutes les informations obligatoires avant de continuer.
+OK
+Choisir un dossier
+&Monter
+&Nouveau
+[ProductName] est déjà installé
+Choisissez ce que vous voulez faire.
+&Réparer
+Rétablir les fichiers, raccourcis et paramètres manquants.
+&Supprimer
+Désinstaller [ProductName] de cet ordinateur.
+L'installation a été annulée
+Votre ordinateur n'a pas été modifié. Relancez l'installation quand vous le souhaitez.
+L'installation n'a pas abouti
+Un problème est survenu et votre ordinateur a été remis dans son état précédent.
+Voulez-vous annuler l'installation de [ProductName] ?
+&Non
+&Oui
+&Ignorer
+&Réessayer
+Ces applications utilisent des fichiers que l'installation doit mettre à jour. Fermez-les, puis sélectionnez Réessayer.
+&Quitter
+Nouveau dossier
+Ne pas installer
+Installer sur cet ordinateur
+Installer avec tous les éléments
+Ne sera pas installé
+Sera installé
+Restera installé
+Sera supprimé
+Nécessite [1] sur votre disque.
+Nécessite [1] sur votre disque. [2] éléments sur [3] sont sélectionnés et nécessitent [4].
+Vérification de l'installation
+Calcul de l'espace disque
+Suppression de la version précédente
+Arrêt des services
+Suppression des services
+Suppression des fichiers
+Création des raccourcis
+Écriture des paramètres
+Installation des services
+Démarrage des services
+Enregistrement du produit
+Finalisation
+Annulation des modifications
+Installation de {0}
+Avant {0}, le programme installe ce qui est nécessaire :
+Fermer
+Téléchargement de {0}
+Installation de {0}
+{0} est installé.
+{0} est installé. Redémarrez Windows pour terminer.
+Impossible d'installer {0}. Code {1}.
+Impossible de télécharger {0}. Vérifiez la connexion Internet, puis réessayez.||{1}
+Le fichier téléchargé pour {0} n'est pas celui attendu. Il n'a donc pas été exécuté.
+Ce fichier d'installation est endommagé. Téléchargez-le ou copiez-le à nouveau.
+{0} est destiné aux ordinateurs dotés d'un autre type de processeur ({1}).
+Suppression de {0}
+{0} a été supprimé.
+L'installation a été annulée.
+[3082]
+Instalación de [ProductName]
+Siguiente
+Atrás
+Cancelar
+Instalar
+Finalizar
+Iniciar [ProductName]
+Bienvenido a [ProductName]
+Este asistente instala [ProductName] [ProductVersion] en el equipo. Seleccione Siguiente para continuar o Cancelar para salir.
+Contrato de licencia
+Lea el contrato siguiente antes de continuar.
+Elegir características
+Seleccione los iconos para cambiar lo que se instala.
+Elegir dónde instalar
+Use esta carpeta o cámbiela por otra.
+Listo para instalar
+Seleccione Instalar para comenzar. Seleccione Atrás para revisar o cambiar la configuración.
+Instalando
+Espere mientras se instala [ProductName].
+Listo
+La instalación de [ProductName] finalizó correctamente.
+Ya hay instalada una versión más reciente de [ProductName].
+Acepto los términos del contrato de licencia
+Instalar en:
+Cambiar...
+Copiando archivos
+Rellene todos los datos obligatorios antes de continuar.
+Aceptar
+Elegir una carpeta
+&Subir
+&Nueva
+[ProductName] ya está instalado
+Elija lo que quiere hacer.
+&Reparar
+Restaurar los archivos, accesos directos y ajustes que falten.
+&Quitar
+Desinstalar [ProductName] de este equipo.
+Se canceló la instalación
+No se ha modificado el equipo. Vuelva a ejecutar la instalación cuando quiera.
+La instalación no se completó
+Se produjo un error y el equipo ha vuelto a su estado anterior.
+¿Quiere cancelar la instalación de [ProductName]?
+&No
+&Sí
+&Omitir
+&Reintentar
+Estas aplicaciones usan archivos que la instalación debe actualizar. Ciérrelas y seleccione Reintentar.
+Sa&lir
+Nueva carpeta
+No instalar
+Instalar en este equipo
+Instalar con todos los componentes
+No se instalará
+Se instalará
+Seguirá instalado
+Se quitará
+Necesita [1] en la unidad.
+Necesita [1] en la unidad. Hay [2] de [3] componentes seleccionados, que necesitan [4].
+Comprobando la instalación
+Calculando el espacio en disco
+Quitando la versión anterior
+Deteniendo servicios
+Quitando servicios
+Quitando archivos
+Creando accesos directos
+Escribiendo la configuración
+Instalando servicios
+Iniciando servicios
+Registrando el producto
+Finalizando
+Deshaciendo los cambios
+Instalación de {0}
+Antes de {0}, se instala lo que necesita:
+Cerrar
+Descargando {0}
+Instalando {0}
+{0} se ha instalado.
+{0} se ha instalado. Reinicie Windows para terminar.
+No se pudo instalar {0}. Código {1}.
+No se pudo descargar {0}. Compruebe la conexión a Internet y vuelva a intentarlo.||{1}
+La descarga de {0} no es el archivo esperado, así que no se ejecutó.
+Este archivo de instalación está dañado. Descárguelo o cópielo de nuevo.
+{0} es para equipos con otro tipo de procesador ({1}).
+Quitando {0}
+{0} se ha quitado.
+Se canceló la instalación.
+[1040]
+Installazione di [ProductName]
+Avanti
+Indietro
+Annulla
+Installa
+Fine
+Avvia [ProductName]
+Benvenuto in [ProductName]
+Questa procedura guidata installa [ProductName] [ProductVersion] nel computer. Selezionare Avanti per continuare o Annulla per uscire.
+Contratto di licenza
+Leggere il contratto seguente prima di continuare.
+Scegliere le funzionalità
+Selezionare le icone per modificare ciò che viene installato.
+Scegliere dove installare
+Usare questa cartella o sceglierne un'altra.
+Pronto per l'installazione
+Selezionare Installa per iniziare. Selezionare Indietro per rivedere o modificare le impostazioni.
+Installazione in corso
+Attendere l'installazione di [ProductName].
+Operazione completata
+L'installazione di [ProductName] è stata completata.
+È già installata una versione più recente di [ProductName].
+Accetto le condizioni del contratto di licenza
+Installa in:
+Cambia...
+Copia dei file
+Compilare tutti i dati obbligatori prima di continuare.
+OK
+Scegliere una cartella
+&Su
+&Nuova
+[ProductName] è già installato
+Scegliere l'operazione da eseguire.
+&Ripristina
+Ripristina i file, i collegamenti e le impostazioni mancanti.
+&Rimuovi
+Disinstalla [ProductName] da questo computer.
+L'installazione è stata annullata
+Il computer non è stato modificato. È possibile eseguire di nuovo l'installazione in qualsiasi momento.
+L'installazione non è stata completata
+Si è verificato un problema e il computer è stato riportato allo stato precedente.
+Annullare l'installazione di [ProductName]?
+&No
+&Sì
+&Ignora
+&Riprova
+Queste applicazioni usano file che devono essere aggiornati. Chiuderle, quindi selezionare Riprova.
+&Esci
+Nuova cartella
+Non installare
+Installa in questo computer
+Installa con tutti i componenti
+Non verrà installato
+Verrà installato
+Rimarrà installato
+Verrà rimosso
+Richiede [1] nell'unità.
+Richiede [1] nell'unità. Sono selezionati [2] componenti su [3], che richiedono [4].
+Controllo dell'installazione
+Calcolo dello spazio su disco
+Rimozione della versione precedente
+Arresto dei servizi
+Rimozione dei servizi
+Rimozione dei file
+Creazione dei collegamenti
+Scrittura delle impostazioni
+Installazione dei servizi
+Avvio dei servizi
+Registrazione del prodotto
+Completamento
+Annullamento delle modifiche
+Installazione di {0}
+Prima di {0} viene installato ciò che serve:
+Chiudi
+Download di {0}
+Installazione di {0}
+{0} è stato installato.
+{0} è stato installato. Riavviare Windows per completare l'operazione.
+Impossibile installare {0}. Codice {1}.
+Impossibile scaricare {0}. Controllare la connessione Internet, quindi riprovare.||{1}
+Il file scaricato per {0} non è quello previsto, quindi non è stato eseguito.
+Questo file di installazione è danneggiato. Scaricarlo o copiarlo di nuovo.
+{0} è destinato a computer con un altro tipo di processore ({1}).
+Rimozione di {0}
+{0} è stato rimosso.
+L'installazione è stata annullata.
+[1043]
+[ProductName] installeren
+Volgende
+Vorige
+Annuleren
+Installeren
+Voltooien
+[ProductName] starten
+Welkom bij [ProductName]
+Deze wizard installeert [ProductName] [ProductVersion] op uw computer. Selecteer Volgende om door te gaan of Annuleren om te stoppen.
+Licentieovereenkomst
+Lees de onderstaande overeenkomst voordat u doorgaat.
+Onderdelen kiezen
+Selecteer de pictogrammen om te wijzigen wat er wordt geïnstalleerd.
+Installatiemap kiezen
+Gebruik deze map of kies een andere.
+Klaar om te installeren
+Selecteer Installeren om te beginnen. Selecteer Vorige om uw instellingen te bekijken of te wijzigen.
+Bezig met installeren
+Even geduld terwijl [ProductName] wordt geïnstalleerd.
+Klaar
+De installatie van [ProductName] is voltooid.
+Er is al een nieuwere versie van [ProductName] geïnstalleerd.
+Ik ga akkoord met de voorwaarden van de licentieovereenkomst
+Installeren in:
+Wijzigen...
+Bestanden kopiëren
+Vul alle verplichte gegevens in voordat u doorgaat.
+OK
+Kies een map
+&Omhoog
+&Nieuw
+[ProductName] is al geïnstalleerd
+Kies wat u wilt doen.
+&Herstellen
+Ontbrekende bestanden, snelkoppelingen en instellingen herstellen.
+&Verwijderen
+[ProductName] van deze computer verwijderen.
+De installatie is geannuleerd
+Er is niets gewijzigd op uw computer. U kunt de installatie op elk moment opnieuw starten.
+De installatie is niet voltooid
+Er is iets misgegaan en uw computer is teruggezet in de vorige staat.
+Wilt u de installatie van [ProductName] annuleren?
+&Nee
+&Ja
+Ne&geren
+&Opnieuw
+Deze toepassingen gebruiken bestanden die moeten worden bijgewerkt. Sluit ze en selecteer Opnieuw.
+&Afsluiten
+Nieuwe map
+Niet installeren
+Op deze computer installeren
+Met alle onderdelen installeren
+Wordt niet geïnstalleerd
+Wordt geïnstalleerd
+Blijft geïnstalleerd
+Wordt verwijderd
+Vereist [1] op uw schijf.
+Vereist [1] op uw schijf. [2] van [3] onderdelen zijn geselecteerd en vereisen [4].
+Installatie controleren
+Schijfruimte berekenen
+Vorige versie verwijderen
+Services stoppen
+Services verwijderen
+Bestanden verwijderen
+Snelkoppelingen maken
+Instellingen schrijven
+Services installeren
+Services starten
+Product registreren
+Afronden
+Wijzigingen ongedaan maken
+{0} installeren
+Vóór {0} wordt geïnstalleerd wat ervoor nodig is:
+Sluiten
+{0} downloaden
+{0} installeren
+{0} is geïnstalleerd.
+{0} is geïnstalleerd. Start Windows opnieuw op om te voltooien.
+{0} kan niet worden geïnstalleerd. Code {1}.
+{0} kan niet worden gedownload. Controleer de internetverbinding en probeer het opnieuw.||{1}
+De download van {0} is niet het verwachte bestand en is daarom niet uitgevoerd.
+Dit installatiebestand is beschadigd. Download of kopieer het opnieuw.
+{0} is voor computers met een ander type processor ({1}).
+{0} verwijderen
+{0} is verwijderd.
+De installatie is geannuleerd.
+[1046]
+Instalação do [ProductName]
+Avançar
+Voltar
+Cancelar
+Instalar
+Concluir
+Iniciar [ProductName]
+Bem-vindo ao [ProductName]
+Este assistente instala o [ProductName] [ProductVersion] no computador. Selecione Avançar para continuar ou Cancelar para sair.
+Contrato de licença
+Leia o contrato abaixo antes de continuar.
+Escolher recursos
+Selecione os ícones para alterar o que será instalado.
+Escolher onde instalar
+Use esta pasta ou escolha outra.
+Pronto para instalar
+Selecione Instalar para começar. Selecione Voltar para revisar ou alterar as configurações.
+Instalando
+Aguarde enquanto o [ProductName] é instalado.
+Tudo pronto
+A instalação do [ProductName] foi concluída com êxito.
+Uma versão mais recente do [ProductName] já está instalada.
+Aceito os termos do contrato de licença
+Instalar em:
+Alterar...
+Copiando arquivos
+Preencha todas as informações obrigatórias antes de continuar.
+OK
+Escolher uma pasta
+&Acima
+&Nova
+O [ProductName] já está instalado
+Escolha o que deseja fazer.
+&Reparar
+Restaurar arquivos, atalhos e configurações ausentes.
+Re&mover
+Desinstalar o [ProductName] deste computador.
+A instalação foi cancelada
+O computador não foi alterado. Execute a instalação novamente quando quiser.
+A instalação não foi concluída
+Ocorreu um problema e o computador voltou ao estado anterior.
+Deseja cancelar a instalação do [ProductName]?
+&Não
+&Sim
+&Ignorar
+&Repetir
+Estes aplicativos estão usando arquivos que precisam ser atualizados. Feche-os e selecione Repetir.
+Sai&r
+Nova pasta
+Não instalar
+Instalar neste computador
+Instalar com todos os componentes
+Não será instalado
+Será instalado
+Continuará instalado
+Será removido
+Requer [1] na unidade.
+Requer [1] na unidade. [2] de [3] componentes estão selecionados e requerem [4].
+Verificando a instalação
+Calculando o espaço em disco
+Removendo a versão anterior
+Parando serviços
+Removendo serviços
+Removendo arquivos
+Criando atalhos
+Gravando configurações
+Instalando serviços
+Iniciando serviços
+Registrando o produto
+Finalizando
+Desfazendo alterações
+Instalação do {0}
+Antes do {0}, será instalado o que ele precisa:
+Fechar
+Baixando {0}
+Instalando {0}
+{0} foi instalado.
+{0} foi instalado. Reinicie o Windows para concluir.
+Não foi possível instalar {0}. Código {1}.
+Não foi possível baixar {0}. Verifique a conexão com a Internet e tente novamente.||{1}
+O download de {0} não é o arquivo esperado, por isso não foi executado.
+Este arquivo de instalação está danificado. Baixe-o ou copie-o novamente.
+{0} é para computadores com outro tipo de processador ({1}).
+Removendo {0}
+{0} foi removido.
+A instalação foi cancelada.
+[1045]
+Instalator [ProductName]
+Dalej
+Wstecz
+Anuluj
+Zainstaluj
+Zakończ
+Uruchom [ProductName]
+[ProductName] – Zapraszamy
+Ten kreator zainstaluje [ProductName] [ProductVersion] na komputerze. Wybierz Dalej, aby kontynuować, lub Anuluj, aby zakończyć.
+Umowa licencyjna
+Przed kontynuowaniem przeczytaj poniższą umowę.
+Wybierz funkcje
+Wybierz ikony, aby zmienić, co zostanie zainstalowane.
+Wybierz miejsce instalacji
+Użyj tego folderu lub wybierz inny.
+Gotowe do instalacji
+Wybierz Zainstaluj, aby rozpocząć. Wybierz Wstecz, aby sprawdzić lub zmienić ustawienia.
+Trwa instalacja
+Poczekaj, aż [ProductName] zostanie zainstalowany.
+Gotowe
+Instalacja [ProductName] zakończyła się pomyślnie.
+Nowsza wersja [ProductName] jest już zainstalowana.
+Akceptuję warunki umowy licencyjnej
+Zainstaluj w:
+Zmień...
+Kopiowanie plików
+Przed kontynuowaniem wypełnij wszystkie wymagane pola.
+OK
+Wybierz folder
+W &górę
+&Nowy
+[ProductName] jest już zainstalowany
+Wybierz, co chcesz zrobić.
+&Napraw
+Przywróć brakujące pliki, skróty i ustawienia.
+&Usuń
+Odinstaluj [ProductName] z tego komputera.
+Instalacja została anulowana
+Komputer nie został zmieniony. Instalację można uruchomić ponownie w dowolnej chwili.
+Instalacja nie została ukończona
+Wystąpił problem i przywrócono poprzedni stan komputera.
+Czy chcesz anulować instalację [ProductName]?
+&Nie
+&Tak
+&Ignoruj
+&Ponów
+Te aplikacje używają plików, które instalator musi zaktualizować. Zamknij je, a następnie wybierz Ponów.
+&Zakończ
+Nowy folder
+Nie instaluj
+Zainstaluj na tym komputerze
+Zainstaluj ze wszystkimi składnikami
+Nie zostanie zainstalowane
+Zostanie zainstalowane
+Pozostanie zainstalowane
+Zostanie usunięte
+Wymaga [1] na dysku.
+Wymaga [1] na dysku. Wybrane składniki: [2] z [3], wymagają [4].
+Sprawdzanie instalacji
+Obliczanie miejsca na dysku
+Usuwanie poprzedniej wersji
+Zatrzymywanie usług
+Usuwanie usług
+Usuwanie plików
+Tworzenie skrótów
+Zapisywanie ustawień
+Instalowanie usług
+Uruchamianie usług
+Rejestrowanie produktu
+Kończenie
+Cofanie zmian
+Instalator {0}
+Przed {0} instalator zainstaluje wymagane składniki:
+Zamknij
+Pobieranie: {0}
+Instalowanie: {0}
+Zainstalowano: {0}.
+Zainstalowano: {0}. Uruchom ponownie system Windows, aby zakończyć.
+Nie można zainstalować: {0}. Kod {1}.
+Nie można pobrać: {0}. Sprawdź połączenie z Internetem i spróbuj ponownie.||{1}
+Pobrany plik {0} jest inny niż oczekiwany, dlatego nie został uruchomiony.
+Ten plik instalacyjny jest uszkodzony. Pobierz go lub skopiuj ponownie.
+{0} jest przeznaczony dla komputerów z procesorem innego typu ({1}).
+Usuwanie: {0}
+Usunięto: {0}.
+Instalacja została anulowana.
+[1053]
+Installation av [ProductName]
+Nästa
+Tillbaka
+Avbryt
+Installera
+Slutför
+Starta [ProductName]
+Välkommen till [ProductName]
+Den här guiden installerar [ProductName] [ProductVersion] på datorn. Välj Nästa för att fortsätta eller Avbryt för att avsluta.
+Licensavtal
+Läs avtalet nedan innan du fortsätter.
+Välj funktioner
+Välj ikonerna för att ändra vad som installeras.
+Välj installationsplats
+Använd den här mappen eller välj en annan.
+Klart att installera
+Välj Installera för att börja. Välj Tillbaka för att granska eller ändra inställningarna.
+Installation pågår
+Vänta medan [ProductName] installeras.
+Klart
+Installationen av [ProductName] har slutförts.
+En nyare version av [ProductName] är redan installerad.
+Jag godkänner villkoren i licensavtalet
+Installera i:
+Ändra...
+Kopierar filer
+Fyll i alla obligatoriska uppgifter innan du fortsätter.
+OK
+Välj en mapp
+&Upp
+&Ny
+[ProductName] är redan installerat
+Välj vad du vill göra.
+&Reparera
+Återställ filer, genvägar och inställningar som saknas.
+&Ta bort
+Avinstallera [ProductName] från datorn.
+Installationen avbröts
+Datorn har inte ändrats. Du kan köra installationen igen när du vill.
+Installationen slutfördes inte
+Något gick fel och datorn har återställts till hur den var tidigare.
+Vill du avbryta installationen av [ProductName]?
+&Nej
+&Ja
+&Ignorera
+&Försök igen
+De här programmen använder filer som behöver uppdateras. Stäng dem och välj sedan Försök igen.
+&Avsluta
+Ny mapp
+Installera inte
+Installera på den här datorn
+Installera med alla delar
+Installeras inte
+Installeras
+Förblir installerad
+Tas bort
+Kräver [1] på enheten.
+Kräver [1] på enheten. [2] av [3] delar är valda och kräver [4].
+Kontrollerar installationen
+Beräknar diskutrymme
+Tar bort den tidigare versionen
+Stoppar tjänster
+Tar bort tjänster
+Tar bort filer
+Skapar genvägar
+Skriver inställningar
+Installerar tjänster
+Startar tjänster
+Registrerar produkten
+Slutför
+Ångrar ändringar
+Installation av {0}
+Innan {0} installeras det som behövs:
+Stäng
+Hämtar {0}
+Installerar {0}
+{0} har installerats.
+{0} har installerats. Starta om Windows för att slutföra.
+Det gick inte att installera {0}. Kod {1}.
+Det gick inte att hämta {0}. Kontrollera internetanslutningen och försök igen.||{1}
+Den hämtade filen för {0} är inte den förväntade och kördes därför inte.
+Installationsfilen är skadad. Hämta eller kopiera den igen.
+{0} är för datorer med en annan typ av processor ({1}).
+Tar bort {0}
+{0} har tagits bort.
+Installationen avbröts.
+[1041]
+[ProductName] セットアップ
+次へ
+戻る
+キャンセル
+インストール
+完了
+[ProductName] を起動する
+[ProductName] へようこそ
+このウィザードは [ProductName] [ProductVersion] をコンピューターにインストールします。続行するには 「次へ」、中止するには 「キャンセル」 を選択してください。
+使用許諾契約
+続行する前に、以下の契約をお読みください。
+機能の選択
+アイコンを選択すると、インストールする内容を変更できます。
+インストール先の選択
+このフォルダーを使用するか、別のフォルダーに変更してください。
+インストールの準備完了
+開始するには 「インストール」 を選択してください。設定を確認または変更するには 「戻る」 を選択してください。
+インストール中
+[ProductName] をインストールしています。お待ちください。
+完了しました
+[ProductName] のセットアップが正常に完了しました。
+新しいバージョンの [ProductName] が既にインストールされています。
+使用許諾契約の条項に同意します
+インストール先:
+変更...
+ファイルをコピーしています
+続行する前に、必須項目をすべて入力してください。
+OK
+フォルダーの選択
+上へ(&U)
+新規(&W)
+[ProductName] は既にインストールされています
+実行する操作を選択してください。
+修復(&R)
+不足しているファイル、ショートカット、設定を修復します。
+削除(&M)
+このコンピューターから [ProductName] をアンインストールします。
+セットアップはキャンセルされました
+コンピューターは変更されていません。セットアップはいつでも再実行できます。
+セットアップは完了しませんでした
+問題が発生したため、コンピューターを元の状態に戻しました。
+[ProductName] のセットアップをキャンセルしますか?
+いいえ(&N)
+はい(&Y)
+無視(&I)
+再試行(&R)
+これらのアプリケーションは、更新が必要なファイルを使用しています。アプリケーションを閉じてから、「再試行」 を選択してください。
+終了(&X)
+新しいフォルダー
+インストールしない
+このコンピューターにインストール
+すべての項目をインストール
+インストールされません
+インストールされます
+インストールされたままになります
+削除されます
+ドライブに [1] の空き領域が必要です。
+ドライブに [1] の空き領域が必要です。[3] 項目中 [2] 項目が選択され、[4] が必要です。
+インストールを確認しています
+ディスク領域を計算しています
+以前のバージョンを削除しています
+サービスを停止しています
+サービスを削除しています
+ファイルを削除しています
+ショートカットを作成しています
+設定を書き込んでいます
+サービスをインストールしています
+サービスを開始しています
+製品を登録しています
+仕上げを行っています
+変更を元に戻しています
+{0} セットアップ
+{0} の前に、必要なものをインストールします:
+閉じる
+{0} をダウンロードしています
+{0} をインストールしています
+{0} をインストールしました。
+{0} をインストールしました。完了するには Windows を再起動してください。
+{0} をインストールできませんでした。コード {1}。
+{0} をダウンロードできませんでした。インターネット接続を確認してから、もう一度お試しください。||{1}
+{0} のダウンロードが想定されたファイルではないため、実行しませんでした。
+このセットアップ ファイルは破損しています。もう一度ダウンロードまたはコピーしてください。
+{0} は別の種類のプロセッサ ({1}) を搭載したコンピューター用です。
+{0} を削除しています
+{0} を削除しました。
+セットアップはキャンセルされました。
+[2052]
+[ProductName] 安装程序
+下一步
+上一步
+取消
+安装
+完成
+启动 [ProductName]
+欢迎使用 [ProductName]
+此向导将在你的计算机上安装 [ProductName] [ProductVersion]。选择“下一步”继续，或选择“取消”退出。
+许可协议
+继续之前，请阅读以下协议。
+选择功能
+选择图标可更改要安装的内容。
+选择安装位置
+使用此文件夹，或更改为其他文件夹。
+准备安装
+选择“安装”开始。选择“上一步”可查看或更改设置。
+正在安装
+正在安装 [ProductName]，请稍候。
+全部完成
+[ProductName] 安装成功。
+已安装更高版本的 [ProductName]。
+我接受许可协议中的条款
+安装到:
+更改...
+正在复制文件
+继续之前，请填写所有必填信息。
+确定
+选择文件夹
+向上(&U)
+新建(&W)
+[ProductName] 已安装
+选择要执行的操作。
+修复(&R)
+修复缺少的文件、快捷方式和设置。
+删除(&M)
+从此计算机卸载 [ProductName]。
+安装已取消
+你的计算机未被更改。你可以随时重新运行安装程序。
+安装未完成
+出现问题，你的计算机已恢复到之前的状态。
+是否要取消安装 [ProductName]?
+否(&N)
+是(&Y)
+忽略(&I)
+重试(&R)
+这些应用程序正在使用安装程序需要更新的文件。请关闭它们，然后选择“重试”。
+退出(&X)
+新建文件夹
+不安装
+安装到此计算机
+安装所有部分
+将不安装
+将安装
+将保持安装
+将删除
+需要 [1] 磁盘空间。
+需要 [1] 磁盘空间。已选择 [3] 个部分中的 [2] 个，需要 [4]。
+正在检查安装
+正在计算磁盘空间
+正在删除以前的版本
+正在停止服务
+正在删除服务
+正在删除文件
+正在创建快捷方式
+正在写入设置
+正在安装服务
+正在启动服务
+正在注册产品
+正在完成
+正在撤消更改
+{0} 安装程序
+在安装 {0} 之前，安装程序将先安装所需的组件:
+关闭
+正在下载 {0}
+正在安装 {0}
+{0} 已安装。
+{0} 已安装。重新启动 Windows 以完成安装。
+无法安装 {0}。代码 {1}。
+无法下载 {0}。请检查 Internet 连接，然后重试。||{1}
+下载的 {0} 不是预期的文件，因此安装程序没有运行它。
+此安装文件已损坏。请重新下载或复制。
+{0} 适用于使用其他类型处理器 ({1}) 的计算机。
+正在删除 {0}
+{0} 已删除。
+安装已取消。

@@ -20,6 +20,7 @@ public static class ProjectResolver
         foreach (var item in project.CustomActions)
             if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe && item.ImportedBinary is null) item.Source = paths.Resolve(item.Source);
         foreach (var item in project.LogoImages) item.SourcePath = paths.Resolve(item.SourcePath);
+        foreach (var item in project.SetupLanguages) item.LicensePath = paths.Resolve(item.LicensePath);
         project.Msi.PreviousPackage = paths.Resolve(project.Msi.PreviousPackage);
         project.Product.IconPath = paths.Resolve(project.Product.IconPath);
         project.Msi.LicensePath = paths.Resolve(project.Msi.LicensePath);

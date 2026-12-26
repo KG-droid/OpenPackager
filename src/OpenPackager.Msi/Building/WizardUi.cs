@@ -49,6 +49,7 @@ internal static class WizardUi
     {
         var design = project.SetupDesign;
         var title = design.WindowTitle;
+        string T(string text) => SetupTexts.Get(project, project.Msi.Language, text);
 
         rows.Set("TextStyle", "Body", design.FontName, 9, null, null);
         rows.Set("TextStyle", "Heading", design.FontName, 13, null, null);
@@ -160,27 +161,27 @@ internal static class WizardUi
 
         if (needsMissing)
             new Dialog(rows, "MissingDlg")
-                .Add("Text", "Text", 20, 16, 220, 24, "Please fill in all the required details before you continue.")
-                .Add("PushButton", "OK", 102, 52, 56, 17, "OK").On("OK", "EndDialog", "Return")
+                .Add("Text", "Text", 20, 16, 220, 24, T("Please fill in all the required details before you continue."))
+                .Add("PushButton", "OK", 102, 52, 56, 17, T("OK")).On("OK", "EndDialog", "Return")
                 .Finish(title, "OK", "OK", "OK", 260, 82, 3);
 
         new Dialog(rows, "BrowseDlg")
-            .Add("Text", "Label", 16, 14, 340, 14, "{\\Strong}Choose a folder")
-            .Add("DirectoryCombo", "Combo", 16, 34, 250, 80, null, 393227, "_BrowseProperty")
-            .Add("PushButton", "Up", 272, 34, 40, 17, "&Up").On("Up", "DirectoryListUp", "0")
-            .Add("PushButton", "New", 316, 34, 40, 17, "Ne&w").On("New", "DirectoryListNew", "0")
+            .Add("Text", "Label", 16, 14, 340, 14, "{\\Strong}" + T("Choose a folder"))
+            .Add("DirectoryCombo", "Combo", 16, 34, 200, 80, null, 393227, "_BrowseProperty")
+            .Add("PushButton", "Up", 224, 34, 62, 17, T("&Up")).On("Up", "DirectoryListUp", "0")
+            .Add("PushButton", "New", 294, 34, 62, 17, T("Ne&w")).On("New", "DirectoryListNew", "0")
             .Add("DirectoryList", "List", 16, 56, 340, 130, null, Visible | Enabled | Sunken | 8, "_BrowseProperty")
             .Add("PathEdit", "Path", 16, 196, 340, 18, null, 11, "_BrowseProperty")
             .Add("Line", "Rule", 0, 234, 370, 0, null, Visible)
-            .Add("PushButton", "OK", 236, 243, 56, 17, "OK").On("OK", "SetTargetPath", "[_BrowseProperty]").On("OK", "EndDialog", "Return")
-            .Add("PushButton", "Cancel", 304, 243, 56, 17, "Cancel").On("Cancel", "Reset", "0").On("Cancel", "EndDialog", "Return")
+            .Add("PushButton", "OK", 236, 243, 56, 17, T("OK")).On("OK", "SetTargetPath", "[_BrowseProperty]").On("OK", "EndDialog", "Return")
+            .Add("PushButton", "Cancel", 304, 243, 56, 17, T("Cancel")).On("Cancel", "Reset", "0").On("Cancel", "EndDialog", "Return")
             .Finish(title, "Path", "OK", "Cancel", attributes: 3);
 
-        var maintenance = Page("MaintenanceDlg", "[ProductName] is already installed", "Choose what you want to do.");
-        maintenance.Add("PushButton", "Repair", 26, 88, 90, 20, "&Repair", project.Msi.DisableRepair ? 1 : 3).On("Repair", "ReinstallMode", "ecmus").On("Repair", "Reinstall", "ALL").On("Repair", "EndDialog", "Return");
-        maintenance.Add("Text", "RepairText", 128, 91, 216, 24, "Fix missing files, shortcuts and settings.", Visible | Enabled | Transparent);
-        maintenance.Add("PushButton", "Remove", 26, 124, 90, 20, "Re&move").On("Remove", "Remove", "ALL").On("Remove", "EndDialog", "Return");
-        maintenance.Add("Text", "RemoveText", 128, 127, 216, 24, "Uninstall [ProductName] from this computer.", Visible | Enabled | Transparent);
+        var maintenance = Page("MaintenanceDlg", T("[ProductName] is already installed"), T("Choose what you want to do."));
+        maintenance.Add("PushButton", "Repair", 26, 88, 90, 20, T("&Repair"), project.Msi.DisableRepair ? 1 : 3).On("Repair", "ReinstallMode", "ecmus").On("Repair", "Reinstall", "ALL").On("Repair", "EndDialog", "Return");
+        maintenance.Add("Text", "RepairText", 128, 91, 216, 24, T("Fix missing files, shortcuts and settings."), Visible | Enabled | Transparent);
+        maintenance.Add("PushButton", "Remove", 26, 124, 90, 20, T("Re&move")).On("Remove", "Remove", "ALL").On("Remove", "EndDialog", "Return");
+        maintenance.Add("Text", "RemoveText", 128, 127, 216, 24, T("Uninstall [ProductName] from this computer."), Visible | Enabled | Transparent);
         maintenance.Add("PushButton", "Cancel", 304, 243, 56, 17, Plain(design.CancelText)).On("Cancel", "SpawnDialog", "CancelDlg");
         maintenance.Finish(title, project.Msi.DisableRepair ? "Remove" : "Repair", null, "Cancel");
 
@@ -205,8 +206,8 @@ internal static class WizardUi
 
         foreach (var (name, heading, text, number) in new[]
         {
-            ("CancelledDlg", "Setup was cancelled", "Your computer has not been changed. Run setup again whenever you are ready.", -2),
-            ("FailedDlg", "Setup did not finish", "Something went wrong and your computer has been put back the way it was.", -3)
+            ("CancelledDlg", T("Setup was cancelled"), T("Your computer has not been changed. Run setup again whenever you are ready."), -2),
+            ("FailedDlg", T("Setup did not finish"), T("Something went wrong and your computer has been put back the way it was."), -3)
         })
         {
             Page(name, heading, text, true).Add("PushButton", "Finish", 304, 243, 56, 17, Plain(design.FinishText)).On("Finish", "EndDialog", "Exit").Finish(title, "Finish", "Finish", "Finish");
@@ -214,22 +215,22 @@ internal static class WizardUi
         }
 
         new Dialog(rows, "CancelDlg")
-            .Add("Text", "Text", 20, 16, 220, 24, "Do you want to cancel the setup of [ProductName]?")
-            .Add("PushButton", "No", 132, 52, 56, 17, "&No").On("No", "EndDialog", "Return")
-            .Add("PushButton", "Yes", 72, 52, 56, 17, "&Yes").On("Yes", "EndDialog", "Exit")
+            .Add("Text", "Text", 20, 16, 220, 24, T("Do you want to cancel the setup of [ProductName]?"))
+            .Add("PushButton", "No", 132, 52, 56, 17, T("&No")).On("No", "EndDialog", "Return")
+            .Add("PushButton", "Yes", 72, 52, 56, 17, T("&Yes")).On("Yes", "EndDialog", "Exit")
             .Finish(title, "No", "No", "No", 260, 82, 3);
 
         var error = new Dialog(rows, "ErrorDlg").Add("Text", "ErrorText", 16, 14, 238, 60, "", Visible | Enabled | 0x20000);
-        foreach (var (button, text, argument) in new[] { ("Y", "&Yes", "ErrorYes"), ("A", "Cancel", "ErrorAbort"), ("C", "Cancel", "ErrorCancel"), ("I", "&Ignore", "ErrorIgnore"), ("N", "&No", "ErrorNo"), ("O", "OK", "ErrorOk"), ("R", "&Retry", "ErrorRetry") })
+        foreach (var (button, text, argument) in new[] { ("Y", T("&Yes"), "ErrorYes"), ("A", T("Cancel"), "ErrorAbort"), ("C", T("Cancel"), "ErrorCancel"), ("I", T("&Ignore"), "ErrorIgnore"), ("N", T("&No"), "ErrorNo"), ("O", T("OK"), "ErrorOk"), ("R", T("&Retry"), "ErrorRetry") })
             error.Add("PushButton", button, 100, 80, 56, 17, text).On(button, "EndDialog", argument);
         error.Finish(title, "ErrorText", null, null, 270, 105, 65539);
 
         new Dialog(rows, "FilesInUse")
-            .Add("Text", "Text", 16, 14, 338, 30, "These applications are using files that setup needs to update. Close them, then select Retry.")
+            .Add("Text", "Text", 16, 14, 338, 30, T("These applications are using files that setup needs to update. Close them, then select Retry."))
             .Add("ListBox", "List", 16, 50, 338, 170, null, Visible | Enabled | Sunken, "FileInUseProcess")
-            .Add("PushButton", "Retry", 304, 243, 56, 17, "&Retry").On("Retry", "EndDialog", "Retry")
-            .Add("PushButton", "Ignore", 240, 243, 56, 17, "&Ignore").On("Ignore", "EndDialog", "Ignore")
-            .Add("PushButton", "Exit", 176, 243, 56, 17, "E&xit").On("Exit", "EndDialog", "Exit")
+            .Add("PushButton", "Retry", 304, 243, 56, 17, T("&Retry")).On("Retry", "EndDialog", "Retry")
+            .Add("PushButton", "Ignore", 240, 243, 56, 17, T("&Ignore")).On("Ignore", "EndDialog", "Ignore")
+            .Add("PushButton", "Exit", 176, 243, 56, 17, T("E&xit")).On("Exit", "EndDialog", "Exit")
             .Finish(title, "Retry", "Retry", "Retry", attributes: 19);
 
         ui.Add(NameOf(steps[0]), "NOT Installed", "MigrateFeatureStates");
@@ -238,16 +239,16 @@ internal static class WizardUi
 
         foreach (var (key, text) in new[]
         {
-            ("bytes", "bytes"), ("KB", "KB"), ("MB", "MB"), ("GB", "GB"), ("NewFolder", "New|New Folder"), ("AbsentPath", null), ("MenuAbsent", "Do not install"), ("MenuLocal", "Install on this computer"),
+            ("bytes", "bytes"), ("KB", "KB"), ("MB", "MB"), ("GB", "GB"), ("NewFolder", "New|" + T("New Folder")), ("AbsentPath", null), ("MenuAbsent", "Do not install"), ("MenuLocal", "Install on this computer"),
             ("MenuAllLocal", "Install with all parts"), ("SelAbsentAbsent", "Will not be installed"), ("SelAbsentLocal", "Will be installed"), ("SelLocalLocal", "Will stay installed"), ("SelLocalAbsent", "Will be removed"),
             ("SelChildCostPos", "Needs [1] on your drive."), ("SelParentCostPosPos", "Needs [1] on your drive. [2] of [3] parts are selected and need [4].")
-        }) rows.Set("UIText", key, text);
+        }) rows.Set("UIText", key, text is null ? null : T(text));
         foreach (var (action, text) in new[]
         {
             ("InstallValidate", "Checking the installation"), ("CostFinalize", "Calculating disk space"), ("RemoveExistingProducts", "Removing the previous version"), ("StopServices", "Stopping services"),
             ("DeleteServices", "Removing services"), ("RemoveFiles", "Removing files"), ("InstallFiles", "Copying files"), ("CreateShortcuts", "Creating shortcuts"), ("WriteRegistryValues", "Writing settings"),
             ("InstallServices", "Installing services"), ("StartServices", "Starting services"), ("RegisterProduct", "Registering the product"), ("InstallFinalize", "Finishing up"), ("Rollback", "Undoing changes")
-        }) rows.Set("ActionText", action, text, null);
+        }) rows.Set("ActionText", action, T(text), null);
     }
 
     /// <summary>Writes a small solid-colour bitmap to a temporary file and returns its path.</summary>

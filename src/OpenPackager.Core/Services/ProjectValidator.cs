@@ -22,6 +22,7 @@ public static class ProjectValidator
         if (!Guid.TryParse(project.Msi.UpgradeCode, out _)) Error("The upgrade code must be a GUID.", "general", null, msi);
         if (project.Msi.ProductCode.Length > 0 && !Guid.TryParse(project.Msi.ProductCode, out _)) Error("The product code must be a GUID or empty.", "general", null, msi);
         CheckSource(project.Product.IconPath, "Product icon", "logo", null, PackageFormats.Both);
+        CheckLanguages();
         if (project.Msi.Ui == InstallerUi.Wizard) CheckWizard();
 
         // References
@@ -266,6 +267,16 @@ public static class ProjectValidator
         void Duplicates(IEnumerable<string> names, string noun, string section, PackageFormats f)
         {
             foreach (var group in names.GroupBy(n => n).Where(g => g.Count() > 1)) Error($"The {noun} '{group.Key}' is used more than once.", section, null, f);
+        }
+        void CheckLanguages()
+        {
+            const string section = "languages";
+            foreach (var group in project.SetupLanguages.GroupBy(l => l.Code).Where(g => g.Count() > 1 || g.Key == project.Msi.Language)) Error($"{SetupTexts.NameOf(group.Key)} is there twice.", section, group.Last().Id, msi);
+            foreach (var language in project.SetupLanguages)
+            {
+                CheckSource(language.LicensePath, $"Licence in {SetupTexts.NameOf(language.Code)}", section, language.Id, msi);
+                if (SetupTexts.Missing(project, language.Code) is { Count: > 0 } missing) Warn($"{missing.Count} {(missing.Count == 1 ? "text has" : "texts have")} no translation in {SetupTexts.NameOf(language.Code)}: {missing[0].Split('\n')[0]}{(missing.Count > 1 ? " and others" : "")}", section, language.Id, msi);
+            }
         }
         void CheckWizard()
         {

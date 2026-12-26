@@ -56,12 +56,14 @@ static WCHAR *Next(WCHAR **at, WCHAR end)
     return start;
 }
 
-/* P: a prerequisite. T: a text, by number. M: the package. */
+/* P: a prerequisite. T: a text, by number. N: the main language. L: a text in another language. M: the package. */
 static BOOL Load(void)
 {
     WCHAR path[MAX_PATH], *text, *at;
     LARGE_INTEGER start;
+    LANGID user = GetUserDefaultUILanguage();
     DWORD length;
+    static BOOL exact[COUNT(texts)], mainLanguage;
     GetModuleFileNameW(NULL, path, COUNT(path));
     self = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     start.QuadPart = (LONGLONG)contents.offset;
@@ -72,8 +74,17 @@ static BOOL Load(void)
     {
         WCHAR *line = Next(&at, L'\n'), *field = line, *kind = Next(&field, SEPARATOR);
         int i;
-        if (*kind == 'P' && itemCount < MAXITEMS) { for (i = 1; i < 13; i++) items[itemCount].f[i] = Next(&field, SEPARATOR); itemCount++; }
+        if (*kind == 'N') mainLanguage = PRIMARYLANGID(_wtoi(field)) == PRIMARYLANGID(user);
+        else if (*kind == 'P' && itemCount < MAXITEMS) { for (i = 1; i < 13; i++) items[itemCount].f[i] = Next(&field, SEPARATOR); itemCount++; }
         else if (*kind == 'T') { i = _wtoi(Next(&field, SEPARATOR)); if (i >= 0 && i < (int)COUNT(texts)) texts[i] = field; }
+        else if (*kind == 'L')
+        {
+            /* Austrian German can use German, but the ways of writing Chinese differ. */
+            int language;
+            i = _wtoi(Next(&field, SEPARATOR));
+            language = _wtoi(Next(&field, SEPARATOR));
+            if (i >= 0 && i < (int)COUNT(texts) && (language == user || (!exact[i] && !mainLanguage && PRIMARYLANGID(language) == PRIMARYLANGID(user) && PRIMARYLANGID(user) != LANG_CHINESE))) { texts[i] = field; exact[i] = language == user; }
+        }
         else if (*kind == 'M') for (i = 0; i < (int)COUNT(package); i++) package[i] = Next(&field, SEPARATOR);
     }
     return package[0] != NULL;

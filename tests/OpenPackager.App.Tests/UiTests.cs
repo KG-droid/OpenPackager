@@ -198,6 +198,33 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Languages_are_added_and_translated() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.Model.Msi.Ui = InstallerUi.Wizard;
+        workspace.NavigateTo("languages");
+        var page = (LanguagesPage)workspace.CurrentPage!;
+        page.Adding = page.Additions.First(l => l.Code == 1031);
+        Assert.Equal(1031, page.Selected!.Code);
+        var before = page.Selected.Note;
+        var row = page.Rows[0];
+        row.Text = "Übersetzt";
+        Assert.NotEqual(before, page.Selected.Note);
+        Assert.Contains(workspace.Model.SetupTranslations, t => t.Source == row.Source && t.Text == "Übersetzt");
+        await Shoot(window, "73-languages");
+        workspace.NavigateTo("setup-ui");
+        var wizard = (SetupUiPage)workspace.CurrentPage!;
+        wizard.PreviewLanguage = wizard.PreviewLanguages[1];
+        Assert.Contains(wizard.Screen!.Elements, e => e.Text == "Weiter");
+        await Shoot(window, "74-wizard-german");
+        workspace.NavigateTo("languages");
+        page.RemoveCommand.Execute(null);
+        Assert.Empty(workspace.Model.SetupTranslations);
+    });
+
+    [Fact]
     public Task Every_page_opens_and_shows_its_items() => Run(async () =>
     {
         var (window, main) = Open();

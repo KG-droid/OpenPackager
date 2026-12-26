@@ -35,6 +35,7 @@
       <!-- Preview -->
       <ScrollViewer Grid.Column="2">
         <StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10" IsVisible="{Binding HasLanguages}"><TextBlock Classes="muted" Text="Preview in" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding PreviewLanguages}" SelectedItem="{Binding PreviewLanguage}" AutomationProperties.Name="Preview in" /></StackPanel>
         <Viewbox MaxWidth="760">
           <Border BorderBrush="{DynamicResource Op.Line}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Background="White">
             <StackPanel>

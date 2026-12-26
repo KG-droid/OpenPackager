@@ -183,6 +183,9 @@ public sealed class MsiDatabase : IDisposable
     // ---- Streams -------------------------------------------------------------------------------------------------
 
     /// <summary>Stores a file, such as a cabinet, as a named stream inside the MSI.</summary>
+    /// <summary>Puts a transform into the package. Windows applies one whose name is the number of the user's language by itself.</summary>
+    public void AddStorage(string name, string path) => Execute("INSERT INTO `_Storages` (`Name`, `Data`) VALUES (?, ?)", name, new StreamFile(path));
+
     public void AddStream(string name, string path)
     {
         if (Query("SELECT `Name` FROM `_Streams` WHERE `Name` = ?", name).Count > 0) Execute("DELETE FROM `_Streams` WHERE `Name` = ?", name);

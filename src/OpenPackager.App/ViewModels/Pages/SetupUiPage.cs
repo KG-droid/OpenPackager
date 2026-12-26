@@ -215,6 +215,13 @@ public sealed partial class SetupUiPage : PageViewModel
     // ---- Preview ----
 
     [ObservableProperty] public partial SetupScreen? Screen { get; set; }
+    [ObservableProperty] public partial string Caption { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLanguages))]
+    public partial IReadOnlyList<LanguageChoice> PreviewLanguages { get; set; } = [];
+    public bool HasLanguages => PreviewLanguages.Count > 1;
+    [ObservableProperty] public partial LanguageChoice? PreviewLanguage { get; set; }
+    partial void OnPreviewLanguageChanged(LanguageChoice? value) { if (value is not null) Refresh(); }
     /// <summary>What [Property] texts show in the preview.</summary>
     public string Expand(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\[(\w+)\]", m => m.Groups[1].Value switch
     {
@@ -230,7 +237,15 @@ public sealed partial class SetupUiPage : PageViewModel
         var wanted = Page is null ? [] : SetupLayout.Questions(Model, Page).ToList();
         for (var i = Questions.Count - 1; i >= 0; i--) if (!wanted.Contains(Questions[i])) Questions.RemoveAt(i);
         for (var i = 0; i < wanted.Count; i++) { var at = Questions.IndexOf(wanted[i]); if (at < 0) Questions.Insert(i, wanted[i]); else if (at != i) Questions.Move(at, i); }
-        Screen = Page is null ? null : SetupLayout.Build(Model, Page);
+        var codes = Model.SetupLanguages.Select(l => l.Code).Prepend(Model.Msi.Language).Distinct().ToList();
+        if (!codes.SequenceEqual(PreviewLanguages.Select(l => l.Code)))
+        {
+            PreviewLanguages = [.. codes.Select(c => new LanguageChoice(c, SetupTexts.NameOf(c)))];
+            PreviewLanguage = PreviewLanguages[0];
+        }
+        var shown = codes.Count == 1 && codes[0] == 1033 && Model.SetupTranslations.Count == 0 ? Model : SetupTexts.LocalizedWizard(Model, PreviewLanguage?.Code ?? codes[0]);
+        Screen = Page is null ? null : SetupLayout.Build(shown, shown.SetupPages.First(p => p.Id == Page.Id)) with { Page = Page };
+        Caption = shown.SetupDesign.WindowTitle;
     }
 
     private void Notify()

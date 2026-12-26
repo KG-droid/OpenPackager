@@ -22,7 +22,7 @@ public static partial class SetupBuilder
     ];
 
     /// <param name="project">A resolved project.</param>
-    public static void Build(PackageProject project, string msiPath, string output, IReadOnlyList<string>? texts = null)
+    public static void Build(PackageProject project, string msiPath, string output)
     {
         using (var template = typeof(SetupBuilder).Assembly.GetManifestResourceStream("Setup.exe")!)
         using (var file = File.Create(output)) template.CopyTo(file);
@@ -41,7 +41,12 @@ public static partial class SetupBuilder
                 Line("P", p.Name, p.Check switch { PrerequisiteCheck.VersionFolder => "V", PrerequisiteCheck.File => "F", _ => "R" }, p.Root == RegistryRoot.CurrentUser ? "HKCU" : "HKLM", p.Location.Trim('\\'), p.ValueName, p.MinVersion,
                     p.Source == PrerequisiteSource.Include ? "I" : "D", p.Source == PrerequisiteSource.Include ? included : p.Url, p.Sha256, p.Signer, p.Arguments, p.SuccessCodes);
             }
-            foreach (var (i, t) in (texts ?? Texts).Index()) Line("T", i.ToString(), t);
+            Line("N", project.Msi.Language.ToString());
+            foreach (var (i, t) in Texts.Index())
+            {
+                Line("T", i.ToString(), SetupTexts.Get(project, project.Msi.Language, t));
+                foreach (var language in project.SetupLanguages) Line("L", i.ToString(), language.Code.ToString(), SetupTexts.Get(project, language.Code, t));
+            }
             Line("M", "package.msi", project.Product.Name, project.Msi.Ui == InstallerUi.Wizard ? "1" : "0", properties["ProductCode"], perUser ? "1" : "0", project.Product.Architecture.ToString(), "", "");
             void Line(params string[] fields) => text.Append(string.Join(Separator, fields.Select(f => f.Replace('\n', ' ').Replace(Separator, ' ')))).Append('\n');
 
