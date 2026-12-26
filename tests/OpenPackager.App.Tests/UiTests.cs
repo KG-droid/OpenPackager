@@ -366,14 +366,14 @@ public sealed class UiTests : IDisposable
         var programs = Directory.CreateDirectory(Path.Combine(folder, "programs")).FullName;
         var tool = main.ShowTool(new CaptureViewModel(main, new([programs], [], [], []), Path.Combine(folder, "before.bin")));
         await Shoot(window, "70-capture");
-        tool.Machines = [new("Windows 11 test", "Off", ["Clean", "With Office"])];
-        tool.Machine = tool.Machines[0];
+        tool.Picker.Machines = [new("Windows 11 test", "Off", ["Clean", "With Office"])];
+        tool.Picker.Machine = tool.Picker.Machines[0];
         tool.IsHyperV = true;
         await Shoot(window, "75-capture-hyperv");
-        tool.Machines = [new("Windows 11 test", "Off", ["Clean", "With Office"]), new("Other", "Off", ["Fresh"])];
-        tool.Machine = tool.Machines[1];
+        tool.Picker.Machines = [new("Windows 11 test", "Off", ["Clean", "With Office"]), new("Other", "Off", ["Fresh"])];
+        tool.Picker.Machine = tool.Picker.Machines[1];
         await Shoot(window, "75-capture-hyperv");
-        Assert.Equal("Fresh", tool.Checkpoint);
+        Assert.Equal("Fresh", tool.Picker.Checkpoint);
         tool.IsComputer = true;
         await tool.StartCommand.ExecuteAsync(null);
         Assert.True(tool.IsInstalling);
@@ -387,6 +387,54 @@ public sealed class UiTests : IDisposable
         await Shoot(window, "72-capture-review");
         tool.RestartCommand.Execute(null);
         Assert.True(tool.IsStarting);
+    });
+
+    [Fact]
+    public Task A_test_can_run_in_a_virtual_machine() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Looks for Hyper-V.");
+        var (window, main) = Open();
+        var setup = new TestSetup(main.Shell, main.Settings, @"C:\Packages\Contoso Notes-1.0.0-x64.msi", sandbox: true, hyperV: true);
+        var answer = main.Shell.ShowAsync("Test Contoso Notes-1.0.0-x64.msi", setup, "Test");
+        await Shoot(window, "76-test");
+        Assert.True(setup.CanConfirm);
+        setup.IsHyperV = true;
+        Assert.False(setup.CanConfirm);
+        setup.Picker.NeedsRights = true;
+        await Shoot(window, "77-test-rights");
+        setup.Picker.NeedsRights = false;
+        setup.Picker.Machines = [new("Windows 10", "Off", []), new("Windows 11 test", "Off", ["With Office", "Clean"])];
+        setup.Picker.Machine = setup.Picker.Machines[1];
+        setup.Picker.Checkpoint = "Clean";
+        await Shoot(window, "78-test-hyperv");
+        Assert.True(setup.CanConfirm);
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Test" && b.IsDefault).Command!.Execute(null);
+        Assert.True(await answer);
+
+        // The next test starts with the same choice.
+        setup.Picker.Remember();
+        var next = new MachinePicker(main.Shell, main.Settings) { Machines = setup.Picker.Machines };
+        next.Machine = next.Machines[1];
+        Assert.Equal("Clean", next.CheckpointName);
+        next.Checkpoint = MachinePicker.AsItIs;
+        Assert.Equal(("", ""), (next.CheckpointName, next.Warning));
+
+        // Afterwards the program stays there until the user is done.
+        main.Show(new ProjectDocument(Sample()));
+        main.Workspace!.NavigateTo("build");
+        var kept = new List<bool>();
+        OpenMachineTest Finished(bool failed) => new(main, "Contoso Notes-1.0.0-x64.msi", "Windows 11 test", "Clean", failed, (keep, _) => { kept.Add(keep); return Task.CompletedTask; });
+        main.MachineTest = Finished(false);
+        await Shoot(window, "79-test-open");
+        Button Find(string text) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text && b.IsEffectivelyVisible);
+        Find("Put the machine back").Command!.Execute(null);
+        await Task.Delay(50);
+        Assert.False(main.HasMachineTest);
+        main.MachineTest = Finished(true);
+        await Shoot(window, "80-test-failed");
+        Find("Keep it").Command!.Execute(null);
+        await Task.Delay(50);
+        Assert.Equal([false, true], kept);
     });
 
     /// <summary>Answers with what the test prepared.</summary>

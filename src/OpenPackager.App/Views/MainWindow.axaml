@@ -32,6 +32,13 @@
           </StackPanel>
         </DockPanel>
       </Panel>
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource Op.Surface}" BorderBrush="{DynamicResource Op.Line}" BorderThickness="0,1,0,0" Padding="16,9" IsVisible="{Binding HasMachineTest}">
+        <DockPanel DataContext="{Binding MachineTest}" x:DataType="vm:OpenMachineTest">
+          <Button DockPanel.Dock="Right" Classes="quiet" Content="Keep it" ToolTip.Tip="Leaves the program installed in the machine" Command="{Binding KeepCommand}" />
+          <Button DockPanel.Dock="Right" Margin="12,0,6,0" Content="Put the machine back" ToolTip.Tip="{Binding PutBackTip}" Command="{Binding PutBackCommand}" />
+          <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+      </Border>
       <ContentControl Content="{Binding Current}" />
     </DockPanel>
 

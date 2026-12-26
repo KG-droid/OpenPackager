@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.MachinePickerView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:MachinePicker">
+  <StackPanel Spacing="12">
+    <Button HorizontalAlignment="Left" Content="Show my virtual machines" ToolTip.Tip="Windows asks for administrator rights" IsVisible="{Binding NeedsRights}" Command="{Binding FindCommand}" />
+    <StackPanel Spacing="12" IsVisible="{Binding Machines.Count}">
+      <Grid ColumnDefinitions="*,14,*">
+        <c:Field Label="Virtual machine"><ComboBox ItemsSource="{Binding Machines}" SelectedItem="{Binding Machine}" /></c:Field>
+        <c:Field Grid.Column="2" Label="Start from checkpoint"><ComboBox ItemsSource="{Binding Checkpoints}" SelectedItem="{Binding Checkpoint}" /></c:Field>
+      </Grid>
+      <Button Classes="quiet" Margin="-10,-6,0,-4" HorizontalAlignment="Left" Content="Look again" ToolTip.Tip="Finds new machines and checkpoints" Command="{Binding FindCommand}" IsVisible="{Binding !NeedsRights}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

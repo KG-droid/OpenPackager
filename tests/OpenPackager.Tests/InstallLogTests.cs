@@ -101,6 +101,11 @@ public sealed class InstallLogTests
         Assert.Null(test.TryGetResult());
         File.WriteAllText(Path.Combine(folder, "Results", "result.json"), "{ \"ExitCode\": 1603 }");
         Assert.Equal(1603, test.TryGetResult()!.ExitCode);
+        // The same files go to a virtual machine.
+        MachineTest.WriteFiles(test, "Windows \"11\"", "Clean", new(), false);
+        var machine = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "machine.json"))).RootElement;
+        Assert.Equal(("Test", "Windows \"11\"", "Clean", true, false), (machine.GetProperty("Kind").GetString(), machine.GetProperty("Name").GetString(), machine.GetProperty("Checkpoint").GetString(), machine.GetProperty("Quiet").GetBoolean(), machine.GetProperty("Window").GetBoolean()));
+        Assert.Contains("Test-Package", File.ReadAllText(Path.Combine(folder, "HyperV.ps1")));
         // An unsigned MSIX could never install there.
         var msix = (await new Msix.MsixBuilder().BuildAsync(sample.Project, sample.Paths, new BuildOptions(), cancellationToken: TestContext.Current.CancellationToken)).Path;
         Assert.Contains("not signed", Assert.Throws<BuildException>(() => SandboxTest.Prepare(msix, new(), folder)).Message);

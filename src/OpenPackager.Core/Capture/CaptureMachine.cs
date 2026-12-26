@@ -145,14 +145,20 @@ public sealed class CaptureMachine
     internal string WriteHyperVFiles(string name, string checkpoint, bool quiet)
     {
         var parts = command.Split(' ', 2);
-        CaptureState.Write(Path.Combine(Folder, "machine.json"), new { Name = name, Checkpoint = checkpoint, Quiet = quiet, Program = parts[0], Arguments = parts[1] });
-        var script = Path.Combine(Folder, "HyperV.ps1");
+        return WriteScript(Folder, new { Kind = "Capture", Name = name, Checkpoint = checkpoint, Quiet = quiet, Window = !quiet, App = Environment.ProcessId, Program = parts[0], Arguments = parts[1] });
+    }
+
+    /// <summary>Writes the script that controls a virtual machine, and what it has to do.</summary>
+    internal static string WriteScript(string folder, object settings)
+    {
+        CaptureState.Write(Path.Combine(folder, "machine.json"), settings);
+        var script = Path.Combine(folder, "HyperV.ps1");
         using var source = new StreamReader(typeof(CaptureMachine).Assembly.GetManifestResourceStream("HyperV.ps1")!);
         File.WriteAllText(script, source.ReadToEnd(), new UTF8Encoding(true));
         return script;
     }
 
-    private static Process StartPowerShell(string script, bool elevate) =>
+    internal static Process StartPowerShell(string script, bool elevate) =>
         Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"") { UseShellExecute = elevate, Verb = elevate ? "runas" : "", CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden })!;
 
     // ---- The capture ----

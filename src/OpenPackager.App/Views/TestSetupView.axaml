@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.TestSetupView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:v="using:OpenPackager.App.Views" x:DataType="vm:TestSetup">
+  <StackPanel Spacing="14">
+    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Nothing is installed on this computer." />
+    <StackPanel Spacing="8">
+      <RadioButton GroupName="TestPlace" IsChecked="{Binding IsSandbox}"><StackPanel><TextBlock Text="Windows Sandbox" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="A clean Windows that is thrown away when you close it." /></StackPanel></RadioButton>
+      <Button Margin="28,0,0,4" HorizontalAlignment="Left" Content="Turn on Windows Sandbox" ToolTip.Tip="Needs administrator rights and a restart" IsVisible="{Binding !IsSandboxAvailable}" Command="{Binding TurnOnSandboxCommand}" />
+      <RadioButton GroupName="TestPlace" IsChecked="{Binding IsHyperV}" IsEnabled="{Binding HasHyperV}"><StackPanel><TextBlock Text="My Hyper-V virtual machine" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="For another version of Windows, or one that is set up like your users' computers." IsVisible="{Binding HasHyperV}" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Hyper-V is not turned on in Windows on this computer." IsVisible="{Binding !HasHyperV}" /></StackPanel></RadioButton>
+    </StackPanel>
+    <StackPanel Margin="28,0,0,0" Spacing="12" IsVisible="{Binding IsHyperV}">
+      <v:MachinePickerView DataContext="{Binding Picker}" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Picker.Warning}" IsVisible="{Binding Picker.Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Windows asks for the user name and password of an administrator in the machine. It needs Windows 10 or later, but no network." />
+    </StackPanel>
+    <CheckBox Content="Show the setup windows" IsChecked="{Binding ShowSetup}" IsVisible="{Binding CanShowSetup}" />
+    <TextBlock Text="{Binding Missing}" IsVisible="{Binding Missing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>

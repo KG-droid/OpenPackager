@@ -66,49 +66,58 @@ public sealed partial class LogViewModel(MainWindowViewModel main) : ToolViewMod
     }
 }
 
-/// <summary>Waits for a test in Windows Sandbox and then shows its log.</summary>
-public sealed partial class SandboxViewModel(MainWindowViewModel main, SandboxTest test) : ToolViewModel(main)
+/// <summary>Waits for a test in Windows Sandbox or in a virtual machine and then shows its log.</summary>
+public sealed partial class SandboxViewModel(MainWindowViewModel main, SandboxTest test, MachineTest? machine = null) : ToolViewModel(main)
 {
     private readonly CancellationTokenSource stop = new();
-    public override string Title => "Test in Windows Sandbox";
+    public override string Title => machine is null ? "Test in Windows Sandbox" : $"Test in {machine.MachineName}";
     public override string GuideKey => "sandbox";
     public override string Description => test.PackageName;
-    [ObservableProperty] public partial string Status { get; set; } = "Windows Sandbox is starting. The result appears here when the installation has finished.";
+    public string Hint => machine is null ? "The sandbox stays open so you can try the program. Uninstall.cmd on its desktop removes an MSI again. Everything in it is deleted when you close its window."
+        : "The program stays installed in the machine so you can try it. Uninstall.cmd on the desktop there removes an MSI again. When you are done, OpenPackager puts the machine back. Leaving this page stops the test.";
+    [ObservableProperty] public partial string Status { get; set; } = machine is null ? "Windows Sandbox is starting. The result appears here when the installation has finished." : $"Starting {machine.MachineName}";
     [ObservableProperty] public partial bool IsWaiting { get; set; } = true;
-    public override void Closed() => stop.Cancel();
+    public override void Closed()
+    {
+        // Once it is installed, the user decides when the machine goes back.
+        if (IsWaiting) machine?.Stop();
+        stop.Cancel();
+    }
 
     public async Task WaitAsync()
     {
         try
         {
-            var result = await test.WaitAsync(stop.Token);
-            if (result is null) { (Status, IsWaiting) = ("The sandbox was closed before the installation finished.", false); return; }
+            var result = machine is null ? await test.WaitAsync(stop.Token) : await machine.WaitAsync(new Progress<Core.Services.BuildProgress>(p => { if (IsWaiting) Status = p.Message; }), stop.Token);
+            IsWaiting = false;
+            if (result is null) { Status = "The sandbox was closed before the installation finished."; return; }
+            if (machine is not null) Main.MachineTest = new(Main, machine.PackageName, machine.MachineName, machine.Checkpoint, result.ExitCode is not (0 or 3010 or 1641), machine.EndAsync);
             if (File.Exists(result.LogPath)) { await Main.ShowTool(new LogViewModel(Main)).LoadAsync(result.LogPath, result.ExitCode); return; }
             var text = InstallLog.Parse("", result.ExitCode);
-            (Status, IsWaiting) = ($"{text.Summary} Exit code {result.ExitCode}. {string.Join(" ", text.Explanations.Select(e => e.Meaning + " " + e.Advice))}", false);
+            Status = $"{text.Summary} Exit code {result.ExitCode}. {string.Join(" ", text.Explanations.Select(e => e.Meaning + " " + e.Advice))}";
         }
         catch (OperationCanceledException) { }
+        catch (Core.Services.BuildException ex) { (IsWaiting, Status) = (false, ex.Message); }
     }
 
-    /// <summary>Asks how to test and starts the sandbox.</summary>
+    /// <summary>Asks how to test and starts it.</summary>
     public static async Task RunAsync(MainWindowViewModel main, string package, string transform = "")
     {
-        var shell = main.Shell;
-        if (!SandboxTest.IsAvailable)
+        var (shell, settings) = (main.Shell, main.Settings);
+        var setup = new TestSetup(shell, settings, package);
+        if (!await shell.ShowAsync($"Test {setup.PackageName}", setup, "Test")) return;
+        settings.TestInMachine = setup.IsHyperV;
+        if (setup.IsHyperV) setup.Picker.Remember(); else settings.Save();
+        // The machine may be the same one.
+        if (setup.IsHyperV && main.MachineTest is { } open && !await open.PutBack()) return;
+        var options = new SandboxOptions { TransformPath = transform, ShowSetup = setup.ShowSetup };
+        var (test, machine) = ((SandboxTest?)null, (MachineTest?)null);
+        if (!await shell.RunAsync("Preparing the test", (_, _) => Task.Run(() =>
         {
-            if (await shell.AskAsync("Turn on Windows Sandbox?", "Windows Sandbox is a part of Windows that is off on this computer. It opens a clean copy of Windows in a window and throws it away when you close it. It needs Windows Pro, Enterprise or Education, and a restart after turning it on.", "Turn on", "Cancel") != 0) return;
-            if (await shell.RunAsync("Turning on Windows Sandbox", (_, cancel) => SandboxTest.EnableAsync(cancel))) await shell.AskAsync("Restart Windows", "Windows Sandbox is ready to use after a restart.", "OK");
-            return;
-        }
-        var options = new SandboxOptions { TransformPath = transform };
-        if (package.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) || package.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-        {
-            var answer = await shell.AskAsync("Test in Windows Sandbox", $"{System.IO.Path.GetFileName(package)} is installed in a clean copy of Windows. Nothing on this computer changes.", "Install silently", "Show the setup windows", "Cancel");
-            if (answer is not (0 or 1)) return;
-            options.ShowSetup = answer == 1;
-        }
-        SandboxTest? test = null;
-        if (!await shell.RunAsync("Preparing the sandbox", (_, _) => Task.Run(() => { SandboxTest.CleanUp(); test = SandboxTest.Prepare(package, options); test.Start(); }))) return;
-        await main.ShowTool(new SandboxViewModel(main, test!)).WaitAsync();
+            SandboxTest.CleanUp();
+            test = SandboxTest.Prepare(package, options);
+            if (setup.IsHyperV) machine = MachineTest.Start(test, setup.Picker.Machine!.Name, setup.Picker.CheckpointName, options, true); else test.Start();
+        }))) return;
+        await main.ShowTool(new SandboxViewModel(main, test!, machine)).WaitAsync();
     }
 }

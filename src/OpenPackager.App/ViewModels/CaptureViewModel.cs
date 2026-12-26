@@ -34,9 +34,11 @@ public sealed partial class CaptureViewModel : ToolViewModel
 
     public CaptureViewModel(MainWindowViewModel main, CaptureScope? scope = null, string? snapshotPath = null) : base(main)
     {
+        Picker = new(Shell, main.Settings);
         this.scope = scope ?? CaptureScope.Default();
         this.snapshotPath = snapshotPath ?? ComputerSnapshot.DefaultPath;
-        Place = scope is not null ? CapturePlace.Computer : IsSandboxAvailable ? CapturePlace.Sandbox : HasHyperV ? CapturePlace.HyperV : CapturePlace.Computer;
+        Place = scope is not null ? CapturePlace.Computer : IsSandboxAvailable ? CapturePlace.Sandbox : CapturePlace.Computer;
+        if (scope is null && !IsSandboxAvailable && HasHyperV) IsHyperV = true;
         // The setup may have restarted Windows.
         if (File.Exists(this.snapshotPath)) { Place = CapturePlace.Computer; IsInstalling = true; Status = $"The capture that began on {File.GetLastWriteTime(this.snapshotPath):g} is still open."; }
     }
@@ -59,23 +61,12 @@ public sealed partial class CaptureViewModel : ToolViewModel
     [NotifyPropertyChangedFor(nameof(IsSandbox), nameof(IsHyperV), nameof(IsComputer), nameof(InstallHint))]
     public partial CapturePlace Place { get; set; }
     public bool IsSandbox { get => Place == CapturePlace.Sandbox; set { if (value) Place = CapturePlace.Sandbox; } }
-    public bool IsHyperV { get => Place == CapturePlace.HyperV; set { if (value) { Place = CapturePlace.HyperV; if (Machines.Count == 0) _ = FindMachines(false); } } }
+    public bool IsHyperV { get => Place == CapturePlace.HyperV; set { if (value) { Place = CapturePlace.HyperV; _ = Picker.LoadAsync(); } } }
     public bool IsComputer { get => Place == CapturePlace.Computer; set { if (value) Place = CapturePlace.Computer; } }
     public bool IsSandboxAvailable { get; } = SandboxTest.IsAvailable;
-    public bool HasHyperV { get; } = CaptureMachine.HasHyperV;
+    public bool HasHyperV { get; } = MachinePicker.HasHyperV;
 
-    [ObservableProperty] public partial IReadOnlyList<VirtualMachine> Machines { get; set; } = [];
-    [ObservableProperty] public partial VirtualMachine? Machine { get; set; }
-    private const string AsItIs = "As it is now";
-    public IReadOnlyList<string> Checkpoints => [.. Machine?.Checkpoints.Distinct() ?? [], AsItIs];
-    [ObservableProperty] public partial string? Checkpoint { get; set; }
-    partial void OnMachineChanged(VirtualMachine? value) 
-    {
-        // The list first, because it clears the choice.
-        OnPropertyChanged(nameof(Checkpoints));
-        Checkpoint = Checkpoints[0];
-    }
-    [ObservableProperty] public partial bool NeedsRights { get; set; }
+    public MachinePicker Picker { get; }
     [ObservableProperty] public partial bool IsQuiet { get; set; }
     [ObservableProperty] public partial bool WholeFolder { get; set; }
 
@@ -83,20 +74,6 @@ public sealed partial class CaptureViewModel : ToolViewModel
     private async Task TurnOnSandbox()
     {
         if (await Shell.RunAsync("Turning on Windows Sandbox", (_, cancel) => SandboxTest.EnableAsync(cancel))) await Shell.AskAsync("Restart Windows", "Windows Sandbox is ready after a restart.", "OK");
-    }
-
-    [RelayCommand] private Task ShowMachines() => FindMachines(true);
-    private async Task FindMachines(bool elevate)
-    {
-        try
-        {
-            var found = await CaptureMachine.ListAsync(elevate, default);
-            NeedsRights = found is null;
-            Machines = found ?? [];
-            Machine ??= Machines.FirstOrDefault();
-            if (elevate && found is { Count: 0 }) Shell.Notify("There are no virtual machines on this computer.");
-        }
-        catch (Exception ex) when (ex is Win32Exception or IOException or System.Text.Json.JsonException) { NeedsRights = true; }
     }
 
     public string InstallHint => Place switch
@@ -108,19 +85,19 @@ public sealed partial class CaptureViewModel : ToolViewModel
 
     private async Task StartMachine()
     {
-        if (IsHyperV && Machine is null) { await Shell.AskAsync("Choose a virtual machine", "Choose the Hyper-V machine that the setup should run in.", "OK"); return; }
-        if (IsHyperV && Checkpoint is not null && Checkpoint != AsItIs && await Shell.AskAsync($"Go back to {Checkpoint}?", $"Everything done in {Machine!.Name} since that checkpoint is lost. The machine goes back to it again after the capture.", "Go back and capture", "Cancel") != 0) return;
-        if (IsHyperV && Checkpoint is null) return;
+        if (IsHyperV && !Picker.IsChosen) { await Shell.AskAsync("Choose a virtual machine", "Choose the Hyper-V machine that the setup should run in.", "OK"); return; }
+        if (IsHyperV && Picker.CheckpointName.Length > 0 && await Shell.AskAsync($"Go back to {Picker.Checkpoint}?", $"Everything done in {Picker.Machine!.Name} since that checkpoint is lost. The machine goes back to it again after the capture.", "Go back and capture", "Cancel") != 0) return;
         if (IsHyperV && IsQuiet && SetupPath.Length == 0) { await Shell.AskAsync("Choose the setup program", "Without anyone at the screen, OpenPackager has to start the setup itself.", "OK"); return; }
+        if (IsHyperV) Picker.Remember();
         CaptureState state = null!;
-        var ok = await Shell.RunAsync(IsSandbox ? "Starting Windows Sandbox" : $"Starting {Machine!.Name}", async (progress, cancel) =>
+        var ok = await Shell.RunAsync(IsSandbox ? "Starting Windows Sandbox" : $"Starting {Picker.Machine!.Name}", async (progress, cancel) =>
         {
             progress.Report(new("Copying files"));
             await Task.Run(() =>
             {
                 CaptureMachine.CleanUp();
                 machine = CaptureMachine.Prepare(SetupPath, Arguments, WholeFolder && SetupPath.Length > 0, GuestArgument);
-                if (IsSandbox) machine.StartSandbox(); else machine.StartHyperV(Machine!.Name, Checkpoint == AsItIs ? "" : Checkpoint!, IsQuiet);
+                if (IsSandbox) machine.StartSandbox(); else machine.StartHyperV(Picker.Machine!.Name, Picker.CheckpointName, IsQuiet);
             }, cancel);
             state = await machine!.WaitAsync(s => s.Step >= CaptureStep.Installing, progress, cancel);
         });

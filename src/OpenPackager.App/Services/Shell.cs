@@ -57,6 +57,12 @@ public sealed class AppSettings
     /// <summary>Whether the start page has offered the tour.</summary>
     public bool TourOffered { get; set; }
 
+    /// <summary>The virtual machine and the checkpoint that were used last.</summary>
+    public string LastMachine { get; set; } = "";
+    public string LastCheckpoint { get; set; } = "";
+    /// <summary>Whether the last test ran in a virtual machine.</summary>
+    public bool TestInMachine { get; set; }
+
     public bool CheckForUpdates { get; set; } = true;
     public DateTime LastUpdateCheck { get; set; }
     /// <summary>What the last check found.</summary>

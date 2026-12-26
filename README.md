@@ -21,7 +21,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Describe it in your own words.** An assistant looks at the files, asks what it needs to know and fills in a project. It is a small language model that runs on your computer, so nothing you type leaves it. It is optional: an extra of the setup, or a download when you first use it.
 - **Capture an installer.** Compare the computer before and after any setup program and turn the difference into a project: files, registry, shortcuts, services and variables. Runs in Windows Sandbox, in your own Hyper-V machine or on this computer.
 - **Setup in several languages.** One MSI holds them all, and Windows shows the one the user has. The standard texts come translated into German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Japanese and Chinese.
-- **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards.
+- **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards, or in your own Hyper-V machine, which goes back to its checkpoint.
 - **Find out why setup failed.** The log viewer finds the step that went wrong in a Windows Installer log, explains it and says what to try.
 - **Scripts that work with setup.** PowerShell custom actions can read and set MSI properties with `Get-MsiProperty` and `Set-MsiProperty`.
 - **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash.

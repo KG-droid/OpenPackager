@@ -402,7 +402,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         return true;
     }
     public event Action<string>? Saved;
-    /// <summary>Asks to install a package, with a transform when that is not empty, in Windows Sandbox.</summary>
+    /// <summary>Asks to test a package, with a transform when that is not empty.</summary>
     public event Action<string, string>? TestRequested;
     public void RequestTest(string package, string transform = "") => TestRequested?.Invoke(package, transform);
     public event Action? CompareRequested;

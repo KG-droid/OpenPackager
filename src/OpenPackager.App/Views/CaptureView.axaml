@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.CaptureView"
-             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:CaptureViewModel">
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" xmlns:v="using:OpenPackager.App.Views" x:DataType="vm:CaptureViewModel">
   <Panel>
     <ScrollViewer IsVisible="{Binding IsStarting}">
       <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680"><StackPanel Spacing="16">
@@ -11,11 +11,7 @@
           <RadioButton GroupName="Place" IsChecked="{Binding IsComputer}"><StackPanel><TextBlock Text="This computer" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Really installs the program here. Close other programs first." /></StackPanel></RadioButton>
         </StackPanel>
         <StackPanel Spacing="16" IsVisible="{Binding IsHyperV}">
-          <Button HorizontalAlignment="Left" Content="Show my virtual machines" ToolTip.Tip="Windows asks for administrator rights" IsVisible="{Binding NeedsRights}" Command="{Binding ShowMachinesCommand}" />
-          <Grid ColumnDefinitions="*,14,*" IsVisible="{Binding Machines.Count}">
-            <c:Field Label="Virtual machine"><ComboBox ItemsSource="{Binding Machines}" SelectedItem="{Binding Machine}" /></c:Field>
-            <c:Field Grid.Column="2" Label="Start from checkpoint"><ComboBox ItemsSource="{Binding Checkpoints}" SelectedItem="{Binding Checkpoint}" /></c:Field>
-          </Grid>
+          <v:MachinePickerView DataContext="{Binding Picker}" />
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="Windows asks for the user name and password of an administrator in the machine. Afterwards the machine goes back to how it was. It needs no network, but it needs Windows 10 or later." />
         </StackPanel>
         <c:Field Label="Setup program" Hint="Leave it empty to start it yourself."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseSetupCommand}" /><TextBox Text="{Binding SetupPath}" PlaceholderText="Not chosen" /></DockPanel></c:Field>

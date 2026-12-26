@@ -30,6 +30,9 @@ public sealed class SandboxTest
     private const string Inside = @"C:\OpenPackager";
     private static string Program => Path.Combine(Environment.SystemDirectory, "WindowsSandbox.exe");
 
+    /// <summary>What starts the test in the other Windows, for powershell.exe.</summary>
+    internal const string ScriptArguments = $@"-NoProfile -ExecutionPolicy Bypass -File {Inside}\Package\Test.ps1";
+
     /// <summary>Holds everything the sandbox gets to see.</summary>
     public string Folder { get; }
     public string PackageName { get; }
@@ -59,7 +62,7 @@ public sealed class SandboxTest
         var certificate = false;
         if (kind is ".msix" or ".appx")
         {
-            using var signer = GetSigner(packagePath) ?? throw new BuildException("The MSIX is not signed, so Windows does not install it. Choose a certificate on the Signing page first. A test certificate is enough for the sandbox.");
+            using var signer = GetSigner(packagePath) ?? throw new BuildException("The MSIX is not signed, so Windows does not install it. Choose a certificate on the Signing page first. A test certificate is enough for a test.");
             File.WriteAllBytes(Path.Combine(package, "signer.cer"), signer.Export(X509ContentType.Cert));
             certificate = true;
         }
@@ -69,7 +72,7 @@ public sealed class SandboxTest
             new XElement("MappedFolders",
                 Map(package, Inside + @"\Package", true), Map(test.Results, Inside + @"\Results", false)),
             // The script is copied into the read-only folder, so nothing in the sandbox can change it.
-            new XElement("LogonCommand", new XElement("Command", $@"powershell.exe -NoProfile -ExecutionPolicy Bypass -File {Inside}\Package\Test.ps1"))).Save(test.ConfigPath);
+            new XElement("LogonCommand", new XElement("Command", "powershell.exe " + ScriptArguments))).Save(test.ConfigPath);
         File.Move(Path.Combine(test.Folder, "Test.ps1"), Path.Combine(package, "Test.ps1"), true);
         return test;
 

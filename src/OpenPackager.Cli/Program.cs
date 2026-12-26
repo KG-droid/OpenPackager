@@ -39,7 +39,8 @@ const string help = """
 
     Testing
       opkg test <package> [--show] [--args "NAME=VALUE"] [--no-network] [--transform <file.mst>] [--prepare <folder>]
-                                                  Install it in Windows Sandbox and explain the result
+                          [--vm <name> [--checkpoint <name>] [--keep]]
+                                                  Install it in Windows Sandbox, or in a Hyper-V machine, and explain the result
       opkg log <install.log>                      Explain why an installation failed
 
     Distribution
@@ -182,8 +183,22 @@ async Task<int> Run(string[] args)
         {
             var options = new SandboxOptions { ShowSetup = line.Flag("show"), Network = !line.Flag("no-network"), Arguments = line.Option("args") ?? "", TransformPath = line.Option("transform") is { } mst ? Path.GetFullPath(mst) : "" };
             SandboxTest.CleanUp();
+            var (vm, keep) = (line.Option("vm"), line.Flag("keep"));
             var test = SandboxTest.Prepare(line.Next("package"), options, line.Option("prepare"));
             if (line.Option("prepare") is not null) { Console.WriteLine($"Open {test.ConfigPath} to run the test."); return 0; }
+            if (vm is not null)
+            {
+                var machine = MachineTest.Start(test, vm, line.Option("checkpoint") ?? "", options, options.ShowSetup);
+                try
+                {
+                    var found = await machine.WaitAsync(new Progress<BuildProgress>(p => Console.WriteLine(p.Message)), cancel.Token);
+                    var code = PrintLog(File.Exists(found.LogPath) ? InstallLog.Load(found.LogPath, found.ExitCode) : InstallLog.Parse("", found.ExitCode), found.LogPath);
+                    Console.WriteLine(keep ? $"The package stays installed in {vm}." : $"Putting {vm} back");
+                    await machine.EndAsync(keep, cancel.Token);
+                    return code;
+                }
+                catch (OperationCanceledException) { machine.Stop(); throw; }
+            }
             test.Start();
             Console.WriteLine("Windows Sandbox is starting.");
             if (await test.WaitAsync(cancel.Token) is not { } result) throw new BuildException("The sandbox was closed before the installation finished.");
@@ -471,7 +486,7 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep"];
     private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "skip", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];

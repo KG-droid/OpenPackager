@@ -12,7 +12,7 @@
         <StackPanel Orientation="Horizontal"><Button c:TourLayer.Id="build-now" Classes="accent" Command="{Binding BuildCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Build}" /><TextBlock Text="Build" /></StackPanel></Button></StackPanel>
         <StackPanel Spacing="4" IsVisible="{Binding PickedUp.Count}"><TextBlock Classes="muted" Text="This build picked up changes in mirrored directories:" /><ItemsControl ItemsSource="{Binding PickedUp}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:MirrorReport"><v:MirrorReportView Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
         <ItemsControl c:TourLayer.Id="results" ItemsSource="{Binding Results}" IsVisible="{Binding HasResults}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:BuildOutput">
-          <Border Classes="note" Margin="0,0,0,8"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Test in sandbox" IsVisible="{Binding CanTest}" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).TestCommand}" CommandParameter="{Binding}" ToolTip.Tip="Install it in a clean copy of Windows that is thrown away afterwards" /><Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).ShowOutputCommand}" CommandParameter="{Binding}" /><c:FormatBadge Formats="{Binding Format}" Margin="0,0,10,0" /><StackPanel><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Size, Converter={x:Static s:Text.Size}}" /></StackPanel></DockPanel></Border>
+          <Border Classes="note" Margin="0,0,0,8"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Test" IsVisible="{Binding CanTest}" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).TestCommand}" CommandParameter="{Binding}" ToolTip.Tip="Install it in Windows Sandbox or in your own virtual machine, not on this computer" /><Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).ShowOutputCommand}" CommandParameter="{Binding}" /><c:FormatBadge Formats="{Binding Format}" Margin="0,0,10,0" /><StackPanel><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Size, Converter={x:Static s:Text.Size}}" /></StackPanel></DockPanel></Border>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
       </StackPanel></Border>
       <Border Classes="card"><StackPanel Spacing="16">
@@ -36,7 +36,7 @@
       </StackPanel></Border>
       <Border Classes="card" IsVisible="{Binding IsPackage}"><DockPanel>
         <Button DockPanel.Dock="Right" Content="Test" Command="{Binding TestPackageCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
-        <StackPanel Spacing="4"><TextBlock Classes="section" Text="Test in Windows Sandbox" /><TextBlock Classes="muted" Text="Installs it in a clean copy of Windows that is thrown away afterwards, and shows the log." /></StackPanel>
+        <StackPanel Spacing="4"><TextBlock Classes="section" Text="Test the installation" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Installs it in Windows Sandbox or in your own virtual machine, and shows the log." /></StackPanel>
       </DockPanel></Border>
       <Border Classes="card"><DockPanel>
         <Button DockPanel.Dock="Right" Content="Compare" Command="{Binding CompareCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />

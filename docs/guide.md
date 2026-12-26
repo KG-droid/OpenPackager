@@ -280,7 +280,7 @@ If SignTool is missing, press **Download from nuget.org**. It comes from Microso
 Choose what to create and where, then press **Build**.
 
 - **Problems** lists what is wrong. Errors stop the build. Warnings do not, but read them once. Press one to go to it.
-- **Test in sandbox** installs the package in Windows Sandbox, a clean Windows that is thrown away afterwards. Try this before you give a package to anyone.
+- **Test** installs the package in Windows Sandbox or in your own Hyper-V virtual machine, not on this computer. Try this before you give a package to anyone.
 - **Compare** shows what changed since another version.
 - In a package you opened, this page is called Check and save. It can also check the tables, extract the files and turn the package into a project.
 
@@ -326,8 +326,17 @@ Choose an older and a newer version, as an MSI, an MSIX or a project. You see wh
 
 The page shows the step that failed, what the error usually means and what to try. **Show it in the log** goes to the line.
 
-## Testing in Windows Sandbox <!-- sandbox -->
+## Testing a package <!-- sandbox -->
 
-The sandbox is a clean Windows in a window. The package is installed there, and you see whether it worked. The sandbox stays open so that you can try the program. When you close it, everything in it is gone.
+Press **Test** on the Build page and choose where to install the package. Afterwards you see whether it worked, and the program stays there so that you can try it. **Uninstall** on the desktop there removes an MSI again.
 
-It needs Windows Pro, Enterprise or Education. The app offers to turn it on, and Windows has to restart once.
+**Windows Sandbox** is a clean Windows in a window. When you close it, everything in it is gone. It needs Windows Pro, Enterprise or Education. The app offers to turn it on, and Windows has to restart once.
+
+**My Hyper-V virtual machine** is for another version of Windows, or for one that is set up like your users' computers.
+
+1. Choose the machine and the checkpoint to start from. Everything done in the machine since that checkpoint is lost. **As it is now** makes a checkpoint first.
+2. Windows asks for administrator rights, and then for the user name and password of an administrator in the machine. OpenPackager does not keep the password.
+3. For an MSIX, or when you show the setup windows, sign in to the machine as that user.
+4. Try the program. Then press **Put the machine back** at the bottom of the window. **Keep it** leaves the program installed.
+
+If you close OpenPackager, the machine goes back by itself.

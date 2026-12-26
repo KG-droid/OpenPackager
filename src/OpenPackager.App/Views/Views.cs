@@ -56,6 +56,8 @@ namespace OpenPackager.App.Views
     }
 
     public partial class ToolView : UserControl { public ToolView() => InitializeComponent(); }
+    public partial class TestSetupView : UserControl { public TestSetupView() => InitializeComponent(); }
+    public partial class MachinePickerView : UserControl { public MachinePickerView() => InitializeComponent(); }
     public partial class SandboxView : UserControl { public SandboxView() => InitializeComponent(); }
     public partial class LogView : UserControl
     {

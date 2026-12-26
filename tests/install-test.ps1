@@ -296,6 +296,22 @@ if (Test-Path "$machine\Job\project.zip") { Expand-Archive "$machine\Job\project
 Check 'the project has the program' { Test-Path "$machine\result\App\contoso.exe" }
 Start-Setup $setup '/uninstall /quiet' | Out-Null
 
+Write-Host 'Testing packages in a virtual machine (this computer stands in for it)'
+foreach ($try in @{ File = $msi; Name = 'msi'; Quiet = $true; Checkpoint = 'Clean'; End = 'stop'; Calls = 'Restore Clean,Start,Restore Clean' },
+        @{ File = "$work\self\test.msix"; Name = 'msix'; Quiet = $false; Checkpoint = ''; End = 'stop'; Calls = 'Checkpoint,Start,Restore Before,Remove Before' },
+        @{ File = $msi; Name = 'keep'; Quiet = $true; Checkpoint = 'Clean'; End = 'keep'; Calls = 'Restore Clean,Start' }) {
+    $root = "$work\machine-$($try.Name)"
+    Opkg test $try.File --prepare $root --args "USERPASSWORD=$secret"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in-test.ps1" -Folder $root -Checkpoint "$($try.Checkpoint)" -End $try.End $(if ($try.Quiet) { '-Quiet' }) | Out-Host
+    $state = Get-Content "$root\Job\state.json" -Raw | ConvertFrom-Json
+    Check "test in a machine hands over the result ($($try.Name))" { $state.Step -eq 'Done' -and (Get-Content "$root\Results\result.json" -Raw | ConvertFrom-Json).ExitCode -eq 0 -and (Test-Path "$root\Results\install.log") }
+    if ($state.Step -ne 'Done') { $state | ConvertTo-Json | Out-Host }
+    Check "the machine is left as asked ($($try.Name))" { ((Get-Content "$root\calls.txt") -replace 'Before OpenPackager.*', 'Before') -join ',' -eq $try.Calls }
+    Check "nothing runs at the next sign-in ($($try.Name))" { -not (Get-ScheduledTask OpenPackagerTest -ErrorAction Ignore) }
+    if ($try.Name -eq 'msix') { Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage } else { Msi "/x `"$msi`"" }
+    Remove-Item "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd" -ErrorAction Ignore
+}
+
 Write-Host 'Several languages in one MSI'
 $c.Msi.Language = 1031; $c.Msi.Ui = 'Wizard'; $c.SetupLanguages = @(@{ Id = 'en'; Code = 1033 }, @{ Id = 'fr'; Code = 1036 })
 $c | ConvertTo-Json -Depth 20 | Set-Content "$work\captured\languages.opkg"

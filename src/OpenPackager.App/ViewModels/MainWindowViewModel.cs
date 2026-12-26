@@ -47,6 +47,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand] private Task ReadLog() => ShowLogAsync();
     [RelayCommand] private void Guide() => ShowTool(new GuideViewModel(this));
 
+    /// <summary>A package that is still installed in a virtual machine.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMachineTest))]
+    public partial OpenMachineTest? MachineTest { get; set; }
+    public bool HasMachineTest => MachineTest is not null;
+
     /// <summary>The tour, while it runs.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTour))]

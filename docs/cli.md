@@ -204,10 +204,11 @@ The exit code is 0 whether or not something changed.
 
 ### test
 
-Installs a package in Windows Sandbox and explains the result. The exit code is 1 when the installation failed.
+Installs a package in Windows Sandbox, or in your own Hyper-V machine, and explains the result. The exit code is 1 when the installation failed.
 
 ```
 opkg test Contoso.msi --args "MODE=quiet"
+opkg test Contoso.msi --vm "Clean Windows 11" --checkpoint Fresh
 ```
 
 | Option | Meaning |
@@ -215,6 +216,9 @@ opkg test Contoso.msi --args "MODE=quiet"
 | `--show` | Show the setup instead of installing silently |
 | `--args` | Properties for the MSI |
 | `--no-network` | Give the sandbox no network |
+| `--vm` | Use this Hyper-V machine. Windows asks for administrator rights, and for an administrator of the machine |
+| `--checkpoint` | Start the machine from this checkpoint. Without it, the machine is used as it is |
+| `--keep` | Leave the package installed in the machine. Otherwise the machine goes back to how it was |
 | `--transform` | Install with this `.mst` |
 | `--prepare` | Only write the files for the test into this folder, with a `.wsb` file to open later |
 
