@@ -1,0 +1,101 @@
+using System.ComponentModel;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Services;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Msi;
+using OpenPackager.Popup.Ui;
+
+namespace OpenPackager.App.ViewModels.Pages;
+
+/// <summary>Designs the message people see before an MSI that runs as SYSTEM changes anything.</summary>
+public sealed partial class UserWarningPage : PageViewModel
+{
+    public UserWarningPage(WorkspaceViewModel workspace) : base(workspace) => Content = MakeContent();
+
+    public override string Key => "warning";
+    public override string Title => "User warning";
+    public override string Description => "Tell people before a silent installation starts, and let them delay it.";
+    public override string Icon => "Warn";
+    public override string Group => "Setup behavior";
+    public override PackageFormats Formats => PackageFormats.Msi;
+
+    public UserWarning Settings => Model.Warning;
+    public decimal MaxMinutes => UserWarning.MaxMinutes;
+    public decimal MaxDays => UserWarning.MaxDays;
+    public bool IsOn => Settings.Enabled;
+    [RelayCommand] private void TurnOn() => Settings.Enabled = true;
+    [RelayCommand] private void RemoveLogo() => (Settings.LogoPath, Settings.LogoInPackage) = ("", false);
+    /// <summary>The logo came with the opened package, and nothing replaces it.</summary>
+    public bool KeepsLogo => Settings.LogoInPackage && Settings.LogoPath.Length == 0;
+    public bool HasLogo => Settings.LogoInPackage || Settings.LogoPath.Length > 0;
+    public bool HasPrograms => Settings.Programs.Trim().Length > 0;
+
+    public sealed record IconChoice(string Name, Avalonia.Media.Geometry Shape);
+    public IReadOnlyList<IconChoice> Icons { get; } = [.. WarningIcons.Names.Select(n => new IconChoice(n, WarningIcons.Find(n)))];
+    public IconChoice? SelectedIcon
+    {
+        get => Icons.FirstOrDefault(i => i.Name == Settings.Icon) ?? Icons.First(i => i.Name == WarningIcons.Default);
+        // The list clears its selection while it is taken off the screen.
+        set { if (value is not null) Settings.Icon = value.Name; }
+    }
+
+    // ---- Preview -------------------------------------------------------------------------------------------------------
+
+    /// <summary>What the card shows. Replaced when anything it shows changes.</summary>
+    [ObservableProperty] public partial WarningContent Content { get; private set; }
+    [ObservableProperty] public partial bool OnDark { get; set; }
+    /// <summary>Shows the message as it is once the delays are used up.</summary>
+    [ObservableProperty] public partial bool LastTime { get; set; }
+    public bool CanDelay => Settings.DelayDays > 0;
+
+    partial void OnLastTimeChanged(bool value) => Refresh();
+    public override void Activated() { pictures.Clear(); Refresh(); }
+    public override void Touched() => Refresh();
+    public override void ProjectChanged() { base.ProjectChanged(); if (IsCurrent) Refresh(); }
+
+    private void Refresh()
+    {
+        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasLogo), nameof(HasPrograms), nameof(SelectedIcon), nameof(CanDelay)]) OnPropertyChanged(name);
+        var next = MakeContent();
+        // A list is only equal to itself, so the programs are compared one by one.
+        if (next with { Programs = Content.Programs } != Content || !next.Programs.SequenceEqual(Content.Programs)) Content = next;
+    }
+
+    private WarningContent MakeContent() => new()
+    {
+        ProductName = Model.Product.Name, Version = Model.Product.Version, Accent = Settings.Accent, Action = Settings.Action, Icon = Settings.Icon, Minutes = Settings.Minutes,
+        Message = Settings.Message.Replace("[ProductName]", Model.Product.Name).Replace("[ProductVersion]", Model.Product.Version),
+        ProductIcon = Picture(Model.Product.IconPath) ?? Picture(Model.Msix.LogoPath) ?? (Workspace.Document is MsiDocument msi && Model.Product.IconPath.Length == 0 ? Picture(msi.ExtractIcon() ?? "") : null),
+        CompanyLogo = Picture(Settings.LogoPath),
+        ContinuesByItself = Settings.WhenTimeIsUp == WarningFallback.Continue,
+        DaysLeft = CanDelay && !LastTime ? Settings.DelayDays : null,
+        Programs = [.. ProjectResolver.Split(Settings.Programs).Select(p => new AffectedProgram(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p, null))]
+    };
+
+    private readonly Dictionary<string, Bitmap?> pictures = [];
+    private Bitmap? Picture(string path)
+    {
+        if (path.Length == 0) return null;
+        if (pictures.TryGetValue(path, out var known)) return known;
+        try
+        {
+            using var picture = LogoImages.Load(Workspace.Paths.Resolve(path));
+            return pictures[path] = new(new MemoryStream(LogoImages.Render(picture, 96, 96)));
+        }
+        // Building tells what is wrong with the file. The preview does without it.
+        catch (Exception ex) when (ex is BuildException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or Win32Exception) { return pictures[path] = null; }
+    }
+
+    /// <summary>Says what an answer in the preview would do.</summary>
+    public void Answered(WarningResult result) => Shell.Notify(result switch
+    {
+        { Answer: WarningAnswer.Later, Until: { } until } => $"The installation would start {(until.Date == DateTime.Today ? "today" : until.ToString("dddd"))} at {until:t}, with this message again.",
+        { Answer: WarningAnswer.TimeIsUp } when Settings.WhenTimeIsUp == WarningFallback.Stop => "The time is up. The installation would stop with exit code 1602.",
+        { Answer: WarningAnswer.TimeIsUp } => "The time is up. The installation would start now.",
+        _ => "The installation would start now."
+    });
+}

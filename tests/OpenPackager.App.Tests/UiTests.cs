@@ -18,6 +18,7 @@ using OpenPackager.Core.Signing;
 using OpenPackager.App.Views.Pages;
 using OpenPackager.Msi;
 using OpenPackager.Msix;
+using OpenPackager.Popup.Ui;
 using Xunit;
 
 [assembly: SupportedOSPlatform("windows")]
@@ -1420,6 +1421,108 @@ public sealed class UiTests : IDisposable
         main = await CrashAndRestore(main);
         Assert.Equal(("10.0.22000.0", "After manifest"), (main.Workspace!.Model.Msix.MinVersion, main.Workspace.Model.Msix.DisplayName));
         main.Workspace.Dispose();
+    });
+
+    [Fact]
+    public Task WarnsPeopleBeforeAnInstallation() => Run(async () =>
+    {
+        Assert.Equal(["999", "9999", "10k", "100k", "1.2M"], ((int[])[999, 9999, 10_000, 100_000, 1_250_000]).Select(n => Text.ShortCount(n).Replace(',', '.')));
+
+        var (window, main) = Open();
+        ProjectSerializer.Save(Sample(), Path.Combine(folder, "warning.opkg"));
+        await main.OpenAsync(Path.Combine(folder, "warning.opkg"));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("warning");
+        var page = workspace.Page<UserWarningPage>()!;
+        await Shoot(window, "warning-off");
+        Assert.False(page.IsOn);
+        page.TurnOnCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var view = window.GetVisualDescendants().OfType<UserWarningView>().Single();
+        var card = view.GetVisualDescendants().OfType<WarningCard>().Single();
+        T Find<T>(string name) where T : Control => view.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+        void Press(string name) { Find<Button>(name).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); }
+        await Shoot(window, "warning");
+        // The preview has a theme of its own, also when that is the app's.
+        Assert.NotNull(Find<Avalonia.Controls.Shapes.Path>("ActionIcon").Stroke);
+        Assert.StartsWith(workspace.Model.Product.Name + " is about to be updated", string.Concat(Find<TextBlock>("Message").Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)));
+
+        // The buttons mark what is selected, and take the mark away again.
+        var box = Find<TextBox>("MessageBox");
+        box.Text = "Save your work now.";
+        (box.SelectionStart, box.SelectionEnd) = (5, 9);
+        Press("Bold");
+        Assert.Equal("Save **your** work now.", page.Settings.Message);
+        Press("Italic");
+        Assert.Equal("Save ***your*** work now.", page.Settings.Message);
+        Press("Bold");
+        Assert.Equal("Save *your* work now.", page.Settings.Message);
+        Press("Italic");
+        Assert.Equal("Save your work now.", page.Settings.Message);
+        Press("Bold");
+        Assert.Contains(Find<TextBlock>("Message").Inlines!.OfType<Avalonia.Controls.Documents.Run>(), r => r.Text == "your" && r.FontWeight == Avalonia.Media.FontWeight.Bold);
+
+        // The preview follows the settings. A picture that does not exist is left out.
+        (page.Settings.Action, page.Settings.Minutes, page.Settings.DelayDays, page.Settings.Accent) = ("Upgrade", 20, 2, "#C7F9CC");
+        (page.Settings.Programs, page.Settings.LogoPath) = ("teams.exe; outlook.exe; Contoso Customer Desktop.exe", "missing.png");
+        page.SelectedIcon = page.Icons.First(i => i.Name == "Network");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("Network", 2, 3), (page.Settings.Icon, card.Warning.DaysLeft, card.Warning.Programs.Count));
+        Assert.Contains("The upgrade starts by itself in 20 minutes", Find<TextBlock>("Countdown").Text);
+        Assert.False(Find<Panel>("Tab").IsVisible);
+        page.Settings.WhenTimeIsUp = WarningFallback.Stop;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("asked again another time", Find<TextBlock>("Countdown").Text);
+        page.Settings.WhenTimeIsUp = WarningFallback.Continue;
+        File.WriteAllBytes(Path.Combine(folder, "company.png"), LogoImages.Render(LogoImages.Placeholder("Contoso"), 128, 128));
+        page.Settings.LogoPath = Path.Combine(folder, "company.png");
+        page.OnDark = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(Find<Panel>("Tab").IsVisible);
+        await Shoot(window, "warning-dark");
+
+        // Later asks for a time of the days that are left.
+        DateTime? until = null;
+        card.Clock = () => new(2026, 3, 5, 14, 2, 0);
+        card.Decided += time => until = time;
+        Press("Later");
+        Assert.Equal(["Today", "Tomorrow", "Saturday"], Find<WrapPanel>("Days").Children.OfType<Button>().Select(b => b.Content));
+        await Shoot(window, "warning-later-dark");
+        Press("HourDown");
+        Assert.False(Find<Button>("Delay").IsEnabled);
+        Assert.Contains("has passed", Find<TextBlock>("PickerNote").Text);
+        Find<WrapPanel>("Days").Children.OfType<Button>().Last().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Press("MinuteUp");
+        Assert.Contains("last day", Find<TextBlock>("PickerNote").Text);
+        page.OnDark = false;
+        await Shoot(window, "warning-later");
+        Press("Delay");
+        Assert.Equal(new DateTime(2026, 3, 7, 13, 40, 0), until);
+        Assert.False(Find<StackPanel>("Picker").IsVisible);
+
+        // Without days left there is no Later.
+        page.LastTime = true;
+        workspace.Model.Product.Name = "Contoso Secure Network Access and Telephony Client for Enterprises";
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Find<Button>("Later").IsVisible);
+        Assert.Contains("cannot be delayed", Find<TextBlock>("DaysLeft").Text);
+        await Shoot(window, "warning-last");
+        window.Width = 1000;
+        await Shoot(window, "warning-narrow");
+
+        // The real window closes with the answer.
+        WarningResult? result = null;
+        var popup = new WarningWindow(page.Content) { RequestedThemeVariant = ThemeVariant.Light };
+        popup.Finished += r => result = r;
+        popup.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotNull(popup.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(p => p.Name == "ActionIcon").Stroke);
+        popup.Close();
+        Assert.True(popup.IsVisible);
+        popup.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Continue").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(WarningAnswer.Continue, result!.Answer);
+        Assert.False(popup.IsVisible);
+        workspace.IsDirty = false;
     });
 
     private static async Task EditTable(WorkspaceViewModel workspace, string property)

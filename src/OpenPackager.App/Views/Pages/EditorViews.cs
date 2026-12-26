@@ -132,3 +132,95 @@ public partial class TablesView : UserControl
             Grid.Columns.Add(new DataGridTextColumn { Header = column.IsKey ? column.Name + " *" : column.Name, Binding = new Binding($"Cells[{i}]"), Width = DataGridLength.Auto, MinWidth = 80, MaxWidth = 320 });
     }
 }
+
+public partial class UserWarningView : UserControl
+{
+    private UserWarningPage? page;
+    private OpenPackager.Popup.Ui.WarningWindow? trying;
+
+    public UserWarningView()
+    {
+        InitializeComponent();
+        Bold.Click += (_, _) => Mark("**");
+        Italic.Click += (_, _) => Mark("*");
+        MessageBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.Control || e.Key is not (Key.B or Key.I)) return;
+            Mark(e.Key == Key.B ? "**" : "*");
+            e.Handled = true;
+        };
+        Card.Decided += until =>
+        {
+            page?.Answered(new(until is null ? OpenPackager.Popup.Ui.WarningAnswer.Continue : OpenPackager.Popup.Ui.WarningAnswer.Later, until));
+            if (page is not null) Card.Warning = page.Content;
+        };
+        Try.Click += (_, _) => TryIt();
+        DataContextChanged += (_, _) => Follow(DataContext as UserWarningPage);
+        DetachedFromVisualTree += (_, _) => { trying?.Close(); Follow(null); };
+        AttachedToVisualTree += (_, _) => { Follow(DataContext as UserWarningPage); if (page is not null) ShowTheme(true); };
+        // Too narrow for both: the preview goes above the settings.
+        Layout.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 940;
+            Layout.ColumnDefinitions[1].Width = new(narrow ? 0 : 14);
+            Layout.ColumnDefinitions[2].Width = new(narrow ? 0 : 474);
+            Grid.SetColumn(PreviewBox, narrow ? 0 : 2);
+            Grid.SetRowSpan(PreviewBox, narrow ? 1 : 2);
+            Grid.SetRow(SettingsBox, narrow ? 1 : 0);
+            Grid.SetRowSpan(SettingsBox, narrow ? 1 : 2);
+            PreviewBox.Margin = new(0, 0, 0, narrow ? 14 : 0);
+            PreviewBox.MaxHeight = narrow ? e.NewSize.Height * 0.55 : double.PositiveInfinity;
+        };
+    }
+
+    private void Follow(UserWarningPage? next)
+    {
+        if (page is not null) page.PropertyChanged -= OnPage;
+        page = next;
+        if (page is null) return;
+        page.PropertyChanged += OnPage;
+        ShowTheme();
+        Card.Warning = page.Content;
+    }
+
+    private void OnPage(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UserWarningPage.Content)) Card.Warning = page!.Content;
+        else if (e.PropertyName == nameof(UserWarningPage.OnDark)) ShowTheme();
+    }
+
+    private void ShowTheme(bool again = false)
+    {
+        var wanted = page!.OnDark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        // The scope only looks its colours up when its theme changes while it is shown, and light is what it starts with.
+        if (again) Scope.RequestedThemeVariant = page.OnDark ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
+        Scope.RequestedThemeVariant = wanted;
+    }
+
+    /// <summary>Puts the marks around the selected text, or takes them away again.</summary>
+    private void Mark(string mark)
+    {
+        var text = MessageBox.Text ?? "";
+        var (start, end) = (Math.Min(MessageBox.SelectionStart, MessageBox.SelectionEnd), Math.Max(MessageBox.SelectionStart, MessageBox.SelectionEnd));
+        // Marks around spaces are hard to see and to get right.
+        while (end > start && char.IsWhiteSpace(text[end - 1])) end--;
+        while (start < end && char.IsWhiteSpace(text[start])) start++;
+        int Stars(int at, int step) { var n = 0; while (at >= 0 && at < text.Length && text[at] == '*') { n++; at += step; } return n; }
+        var marked = end > start && Math.Min(Stars(start - 1, -1), Stars(end, 1)) is var stars && (mark.Length == 2 ? stars >= 2 : stars is 1 or 3);
+        var by = marked ? -mark.Length : mark.Length;
+        MessageBox.Text = marked ? text[..(start + by)] + text[start..end] + text[(end - by)..] : text[..start] + mark + text[start..end] + mark + text[end..];
+        MessageBox.Focus();
+        (MessageBox.SelectionStart, MessageBox.SelectionEnd) = (start + by, end + by);
+    }
+
+    private void TryIt()
+    {
+        if (page is null) return;
+        trying?.Close();
+        trying = new(page.Content) { AllowClosing = true, RequestedThemeVariant = Scope.RequestedThemeVariant };
+        trying.Finished += page.Answered;
+        trying.Show();
+    }
+
+    private void OnAccent(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (page is not null && sender is Control { DataContext: string color }) page.Settings.Accent = color; }
+}

@@ -34,6 +34,7 @@ public static class Text
         [PrerequisiteCheck.Registry] = "In the registry", [PrerequisiteCheck.VersionFolder] = "A folder named after its version", [PrerequisiteCheck.File] = "A file", [PrerequisiteSource.Download] = "Download it when needed", [PrerequisiteSource.Include] = "Put it into the setup .exe", [PrerequisiteSource.Beside] = "Put it next to the setup .exe",
         [SetupQuestionKind.TextBox] = "Text box", [SetupQuestionKind.Password] = "Password", [SetupQuestionKind.CheckBox] = "Check box", [SetupQuestionKind.RadioButtons] = "Options", [SetupQuestionKind.DropDown] = "Drop-down list", [SetupQuestionKind.Text] = "Text only",
         [PermissionTarget.Folder] = "Folder", [PermissionTarget.File] = "File", [PermissionTarget.RegistryKey] = "Registry key", [PermissionTarget.Service] = "Service",
+        [WarningFallback.Continue] = "Install anyway", [WarningFallback.Stop] = "Stop, and try again later",
         [SigningSource.None] = "Do not sign", [SigningSource.SelfSigned] = "Sign it myself, for testing", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
         [PackageFormats.Both] = "Both", [PackageFormats.Msi] = "MSI", [PackageFormats.Msix] = "MSIX"
     };
@@ -66,6 +67,7 @@ public static class Text
     public static FirewallAction[] FirewallActions { get; } = System.Enum.GetValues<FirewallAction>();
     public static FirewallProtocol[] FirewallProtocols { get; } = [FirewallProtocol.Tcp, FirewallProtocol.Udp, FirewallProtocol.Any];
     public static PermissionTarget[] PermissionTargets { get; } = System.Enum.GetValues<PermissionTarget>();
+    public static WarningFallback[] WarningFallbacks { get; } = System.Enum.GetValues<WarningFallback>();
     public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();
     public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#334155"];
 

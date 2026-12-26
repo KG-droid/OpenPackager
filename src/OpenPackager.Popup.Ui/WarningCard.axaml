@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.Popup.Ui.WarningCard"
-             FontSize="13" FontWeight="Normal" Foreground="{DynamicResource CardText}">
+             FontFamily="Segoe UI, Inter" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource CardText}">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -54,7 +54,7 @@
       <Path Name="TabShape" Data="M60,0 v155.59 c0,-14.66 -18.1,-33.24 -40,-39.81 C13.67,113.71 -0.16,106.81 0,95.78 v-35.97 c-0.16,-11.03 13.67,-17.93 20,-20 C41.9,33.24 60,14.66 60,0Z" />
       <Image Name="CompanyLogo" Width="40" Height="40" Margin="4,0,0,0" RenderOptions.BitmapInterpolationMode="HighQuality" />
     </Panel>
-    <Border Width="340" CornerRadius="14" Padding="18" Background="{DynamicResource CardBack}" BoxShadow="{DynamicResource CardShadow}">
+    <Border Width="340" CornerRadius="14" Padding="17" Background="{DynamicResource CardBack}" BorderBrush="{DynamicResource CardLine}" BorderThickness="1" BoxShadow="{DynamicResource CardShadow}">
       <StackPanel Spacing="14">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <Image Name="ProductIcon" Width="38" Height="38" Margin="0,0,11,0" RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -63,7 +63,7 @@
             <TextBlock Name="Version" FontSize="11" Foreground="{DynamicResource CardMuted}" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" Margin="12,0,0,0" VerticalAlignment="Center">
-            <TextBlock Name="ActionText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            <TextBlock Name="ActionText" MaxWidth="130" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
             <Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Name="ActionIcon" Stroke="{DynamicResource CardText}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
           </StackPanel>
         </Grid>

@@ -89,7 +89,7 @@ public sealed partial class WarningCard : UserControl
         var time = left.TotalMinutes > 1 ? $"{Math.Ceiling(left.TotalMinutes)} minutes" : left.TotalSeconds > 59 ? "1 minute" : $"{Math.Ceiling(left.TotalSeconds)} seconds";
         var action = content.Action.ToLower(CultureInfo.CurrentCulture);
         Countdown.Text = !content.ContinuesByItself ? $"If you do not choose within {time}, you will be asked again another time."
-            : content.DaysLeft is null ? $"The {action} starts by itself in {time}." : $"If you do not choose, the {action} starts in {time}.";
+            : $"The {action} starts by itself in {time}.";
         Bar.Width = InnerWidth * Math.Clamp(left.TotalMinutes / Math.Max(1, content.Minutes), 0, 1);
         Bar.HorizontalAlignment = HorizontalAlignment.Left;
         if (Picker.IsVisible) RefreshPicker();
@@ -150,7 +150,7 @@ public sealed partial class WarningCard : UserControl
             AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
         }
         PickerNote.Text = chosen <= Clock() ? "This time has passed. Choose a later one."
-            : chosen.Date == LastDay && LastDay > today ? "This is the last day. It cannot be delayed again after that." : "";
+            : chosen.Date == LastDay && LastDay > today ? "This is the last day you can choose." : "";
         PickerNote.IsVisible = PickerNote.Text.Length > 0;
         Delay.IsEnabled = CanDelay;
     }

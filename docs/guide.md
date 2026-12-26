@@ -215,6 +215,33 @@ Checks the computer before anything is installed, and stops with your message if
 
 To install what is missing instead of stopping, use **Prerequisites**.
 
+## User warning <!-- warning -->
+
+Tools such as Intune install an MSI in the background, as SYSTEM. If that would cut off a call or close a program, warn the person at the computer first. The message appears before anything changes, and they can go ahead or delay it.
+
+1. Press **Warn people first** and write the message. Select some text and press **Bold** or **Italic**.
+2. Set how many **minutes** there are to answer, and for how many **days** it can be delayed. With 0 days there is only the countdown.
+3. Under **Programs it affects**, name programs such as `teams.exe`. The message shows the ones that are running. It can stay away when none is, and close them when the installation starts.
+4. Look at the preview, or press **Try it** to see the real message in the corner of your screen.
+
+**Later** lets people choose a day and a time. The MSI then ends with exit code 1602 and keeps a copy of itself on the computer. A scheduled task named `OpenPackager\` and the product starts it again at that time, and the message comes back. Days are counted from the first message. On the last one, only the countdown is left.
+
+**When nobody can answer** says what to do when nobody is signed in, the screen is locked or Windows is still being set up. **Stop, and try again later** also ends with 1602, and leaves the next try to the tool that started the MSI.
+
+With Intune:
+
+- The install command stays the same: `msiexec /i "Product.msi" /qn`.
+- 1602 counts as a failed installation at first, so the app can show as failed while someone delays it. Intune tries again by itself, and finds the program at a later check once it is installed.
+- A try before the chosen time ends at once, without another message.
+
+Good to know:
+
+- The message only appears when the MSI runs as SYSTEM and without its own windows. To test it for real, use Intune or a scheduled task that runs as SYSTEM.
+- It needs 64-bit Windows. On 32-bit Windows the installation starts without a message.
+- Your own text can be in any language. The buttons and the countdown are in English.
+- Windows installs one MSI at a time, so others wait while the message is open. Keep the time short.
+- A delayed installation never restarts the computer, even if the package asks for it.
+
 ## Prerequisites <!-- prerequisites -->
 
 What your program needs first, such as .NET or the Visual C++ runtime. An MSI cannot install another MSI, so the app makes a setup .exe that checks, installs what is missing, and then installs your MSI.
