@@ -40,10 +40,10 @@ $env:OPENPACKAGER_PFX_PASSWORD = 'Test-' + [guid]::NewGuid()
 Opkg new test.opkg --name 'Contoso Test' --manufacturer Contoso --from app --exe contoso.exe
 Opkg cert 'CN=Contoso' "$work\test.pfx" --password $env:OPENPACKAGER_PFX_PASSWORD
 Opkg tools install
-$cer = Get-ChildItem *.cer | Select-Object -First 1
-$thumbprint = (Get-PfxCertificate $cer).Thumbprint
-$other = New-SelfSignedCertificate -Subject 'CN=Contoso Payload' -CertStoreLocation Cert:\CurrentUser\My
-Export-Certificate $other payload.cer | Out-Null
+Opkg cert 'CN=Contoso Payload' "$work\payload.pfx" --password $env:OPENPACKAGER_PFX_PASSWORD
+$cer = "$work\test.cer"
+$thumbprint = (Get-PfxCertificate -FilePath $cer).Thumbprint
+$payload = (Get-PfxCertificate -FilePath "$work\payload.cer").Thumbprint
 
 $p = Get-Content test.opkg -Raw | ConvertFrom-Json -AsHashtable
 $exe = $p.Shortcuts[0].TargetFileId
@@ -83,7 +83,7 @@ Check 'environment variable' { [Environment]::GetEnvironmentVariable('CONTOSO_TE
 Check 'shortcut' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Test.lnk" }
 Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
 Check 'scheduled task and its arguments' { (Get-ScheduledTask 'Contoso Test Task').Actions[0].Arguments -eq 'help "a b"' }
-Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$($other.Thumbprint)" }
+Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$payload" }
 Check 'user' { Get-LocalUser contosotest }
 Check 'group membership' { (Get-LocalGroupMember 'Contoso Testers').Name -like '*\contosotest' }
 Check 'PowerShell action' { (Get-Content "$folder\marker.txt") -eq 'from script' }
@@ -95,7 +95,7 @@ Check 'files are gone' { -not (Test-Path "$folder\contoso.exe") }
 Check 'registry is gone' { -not (Test-Path HKLM:\SOFTWARE\ContosoTest) }
 Check 'service is gone' { -not (Get-Service ContosoTestSvc -ErrorAction Ignore) }
 Check 'task is gone' { -not (Get-ScheduledTask 'Contoso Test Task' -ErrorAction Ignore) }
-Check 'certificate is gone' { -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$($other.Thumbprint)") }
+Check 'certificate is gone' { -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$payload") }
 Check 'user is gone' { -not (Get-LocalUser contosotest -ErrorAction Ignore) }
 Check 'group is gone' { -not (Get-LocalGroup 'Contoso Testers' -ErrorAction Ignore) }
 
@@ -106,13 +106,14 @@ Check 'transform changed the property' { (Get-ItemProperty HKLM:\SOFTWARE\Contos
 Msi "/x `"$msi`""
 
 Write-Host 'Installing the MSIX'
-Import-Certificate $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Import-Module Appx -UseWindowsPowerShell -WarningAction Ignore
+Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 Check 'MSIX signature is trusted' { (Get-AuthenticodeSignature $msix).Status -eq 'Valid' }
-Check 'MSIX installs' { Add-AppxPackage $msix; $true }
+Check 'MSIX installs' { Add-AppxPackage -Path $msix -ErrorAction Stop; $true }
 $package = Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso'
-Check 'MSIX is registered' { $package.Status -eq 'Ok' }
+Check 'MSIX is registered' { "$($package.Status)" -eq 'Ok' }
 Check 'MSIX files' { Test-Path (Join-Path $package.InstallLocation 'contoso.exe') }
-Check 'MSIX uninstalls' { $package | Remove-AppxPackage; -not (Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
+Check 'MSIX uninstalls' { Remove-AppxPackage -Package $package.PackageFullName; -not (Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
 
 if ($Pictures) {
     $ui = Start-Process msiexec "/i `"$msi`"" -PassThru
