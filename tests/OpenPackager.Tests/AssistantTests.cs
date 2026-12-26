@@ -22,6 +22,13 @@ public sealed class AssistantTests
     }
 
     [Fact]
+    public void Shortcuts_follow_the_product_name()
+    {
+        var plan = new AssistantPlan { Name = "Old", MainProgram = "a.exe", Shortcuts = [new("a.exe", "Old"), new("b.exe", "Tool")] };
+        Assert.Equal(["New", "Tool", "New"], plan.With(new() { Name = "New", AddShortcuts = [new("a.exe", "Old", "desktop")] }).Shortcuts.Select(s => s.Name));
+    }
+
+    [Fact]
     public async Task Skipped_wishes_are_named()
     {
         using var sample = new Sample();

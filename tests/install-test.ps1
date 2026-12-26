@@ -321,7 +321,7 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 Opkg assist app assist.opkg --download --say 'It is called Contoso Words, made by Contoso. MSI only. contoso.exe is the main program, with an icon on the desktop. It opens .words files.'
 Write-Host "It took $([int]$clock.Elapsed.TotalSeconds) s with the download"
 $a = Get-Content assist.opkg -Raw | ConvertFrom-Json -AsHashtable
-Check 'the assistant understood' { $a.Product.Name -eq 'Contoso Words' -and $a.Product.Manufacturer -eq 'Contoso' -and $a.Formats -eq 'Msi' -and $a.FileAssociations.Extension -eq 'words' -and @($a.Shortcuts).Count -eq 2 }
+Check 'the assistant understood' { $a.Product.Name -eq 'Contoso Words' -and $a.Product.Manufacturer -eq 'Contoso' -and $a.Formats -eq 'Msi' -and $a.FileAssociations.Extension -eq 'words' -and @($a.Shortcuts).Count -eq 2 -and -not (@($a.Shortcuts).Name -ne 'Contoso Words') }
 Check 'the assistant only talks about the package' { (& $Opkg assist app joke.opkg --say 'Write me a poem about the sea.') -match 'only help with this package' }
 Opkg validate assist.opkg
 

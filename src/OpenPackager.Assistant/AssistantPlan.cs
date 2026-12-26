@@ -95,6 +95,8 @@ public sealed record AssistantPlan
         Needs = List(Needs, c.AddNeeds, n => n, c.RemoveNeeds),
         AddToPath = c.AddToPath ?? AddToPath, Wizard = c.Wizard ?? Wizard, License = c.License ?? License
         };
+        // A shortcut that has the name of the product follows it.
+        if (Name.Length > 0 && plan.Name != Name) plan = plan with { Shortcuts = [.. plan.Shortcuts.Select(s => s.Name == Name ? s with { Name = plan.Name } : s)] };
         // People expect to find the program they start in the Start menu.
         return plan.MainProgram.Length > 0 && plan.MainProgram != MainProgram && plan.Shortcuts.Count == 0 && c.RemoveShortcuts.Count == 0 ? plan with { Shortcuts = [new(plan.MainProgram, plan.Name, "startmenu")] } : plan;
     }
