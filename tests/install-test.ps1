@@ -102,7 +102,7 @@ Check 'registry' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Path -like "$fo
 Check 'wizard answers use their starting values in a silent install' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Answers -eq 'localhost|1|std|Asia' }
 Check 'environment variable' { [Environment]::GetEnvironmentVariable('CONTOSO_TEST', 'Machine') -like "$folder*" }
 Check 'shortcut' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Test.lnk" }
-Check 'icon made from the logo' { $icon = (Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'Contoso Test').DisplayIcon; [System.Drawing.Icon]::new([string]$icon, 32, 32).ToBitmap().GetPixel(16, 16).R -eq 255 }
+Check 'icon made from the logo' { $icon = (Get-ItemProperty HKLM:\SOFTWARE\Classes\Installer\Products\* | Where-Object ProductName -eq 'Contoso Test').ProductIcon; [System.Drawing.Icon]::new([string]$icon, 32, 32).ToBitmap().GetPixel(16, 16).R -eq 255 }
 Check 'shortcut to a web address' { [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")) + [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")[1..100000]) -match 'example\.com/help' }
 Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
 Check 'scheduled task and its arguments' { (Get-ScheduledTask 'Contoso Test Task').Actions[0].Arguments -eq 'help "a b"' }
