@@ -302,8 +302,9 @@ Msi "/i `"$many`""
 Check "Windows picks the user's language" { (Get-UICulture).LCID -ne 1033 -or (Language) -eq 1033 }
 Msi "/x `"$many`""
 Msi "/i `"$many`" TRANSFORMS=:1036"
-Check "another language can be chosen ($(Language))" { (Language) -eq 1036 }
-if ((Language) -ne 1036) { Get-Content "$work\msi.log" | Select-String 'transform', 'ProductLanguage', 'LANGID', 'product language', 'already installed' | Select-Object -First 30 | Out-Host }
+# Windows adds the language of the user first and the chosen one after it, so the log has the one that counts.
+$chosen = (Select-String "$work\msi.log" -Pattern 'Property\(S\): ProductLanguage = (\d+)' | Select-Object -Last 1).Matches.Groups[1].Value
+Check "another language can be chosen ($chosen)" { $chosen -eq '1036' }
 Msi "/x `"$many`""
 $download.Signer = 'Somebody Else'
 $setup = Setup 'untrusted' $download
@@ -314,6 +315,29 @@ Check 'download with other contents is refused' { (Start-Setup $setup '/quiet') 
 Check 'setup cleans up' { -not (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*') }
 $p1 = Start-Process $setup -PassThru; Start-Sleep 3; Picture 'setup-exe'; Stop-Process $p1 -ErrorAction Ignore
 Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse -ErrorAction Ignore
+
+Write-Host 'Packaging assistant'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+Opkg assist app assist.opkg --download --say 'It is called Contoso Words, made by Contoso. MSI only. contoso.exe is the main program, with an icon on the desktop. It opens .words files.'
+Write-Host "It took $([int]$clock.Elapsed.TotalSeconds) s with the download"
+$a = Get-Content assist.opkg -Raw | ConvertFrom-Json -AsHashtable
+Check 'the assistant understood' { $a.Product.Name -eq 'Contoso Words' -and $a.Product.Manufacturer -eq 'Contoso' -and $a.Formats -eq 'Msi' -and $a.FileAssociations.Extension -eq 'words' -and @($a.Shortcuts).Count -eq 2 }
+Check 'the assistant only talks about the package' { (& $Opkg assist app joke.opkg --say 'Write me a poem about the sea.') -match 'only help with this package' }
+Opkg validate assist.opkg
+
+Write-Host 'Mirroring a directory'
+New-Item -ItemType Directory "$work\mirror\one\two", "$work\mirror\empty\inner" | Out-Null
+'a' | Set-Content "$work\mirror\top.txt"; 'b' | Set-Content "$work\mirror\one\two\deep.txt"
+Opkg new mirror.opkg --name 'Contoso Mirror' --manufacturer Contoso --from "$work\mirror"
+Opkg build mirror.opkg --msi --no-sign --out "$work\mirror1"
+'c' | Set-Content "$work\mirror\one\new.txt"; Remove-Item "$work\mirror\top.txt"
+Check 'the build says what changed' { (& $Opkg build mirror.opkg --msi --no-sign --out "$work\mirror2") -join "`n" -match '(?s)1 new, 1 removed.*new\.txt.*top\.txt' }
+$m = (Get-ChildItem "$work\mirror2\*.msi").FullName
+Msi "/i `"$m`""
+$at = 'C:\Program Files\Contoso Mirror'
+Check 'the structure is installed' { (Test-Path "$at\one\two\deep.txt") -and (Test-Path "$at\one\new.txt") -and (Test-Path "$at\empty\inner" -PathType Container) -and -not (Test-Path "$at\top.txt") }
+Msi "/x `"$m`""
+Check 'the empty folders are removed too' { -not (Test-Path $at) }
 
 Write-Host 'Upgrading'
 # lib.dll goes back from version 2 to 1; same.dll changes without a new version.

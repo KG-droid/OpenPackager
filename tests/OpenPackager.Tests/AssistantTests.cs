@@ -52,8 +52,8 @@ public sealed class AssistantTests
         var facts = FolderFacts.Read(Folder(sample));
         var model = new StandIn(
             // Names a program and a runtime that do not exist, and forgets the publisher later on.
-            """{"topic":"package","plan":{"name":"Desk","publisher":"Contoso","version":"1.2","format":"","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"},{"program":"other.exe","name":"X","place":"desktop"}],"services":[],"fileTypes":[{"extension":".DSK","program":"desk.exe"}],"firewall":[],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10","Java"]},"reply":"Done.","question":""}""",
-            """{"topic":"package","plan":{"name":"Desk","publisher":"","version":"1.2","format":"both","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"}],"services":[{"program":"sync/worker.exe","name":"Desk Sync","start":"automatic"}],"fileTypes":[{"extension":"dsk","program":"desk.exe"}],"firewall":[{"program":"sync/worker.exe","protocol":"tcp","ports":"8080"}],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10"]},"reply":"The service is in.","question":""}""",
+            """{"topic":"change","changes":{"name":"Desk","publisher":"Contoso","version":"1.2","installFor":"everyone","mainProgram":"desk.exe","addShortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"},{"program":"other.exe","name":"X","place":"desktop"}],"addFileTypes":[{"extension":".DSK","program":"desk.exe"}],"addToPath":true,"wizard":true,"license":"LICENSE.txt","addNeeds":["WindowsDesktop10","Java"]},"unclear":""}""",
+            """{"topic":"change","changes":{"publisher":"","format":"both","addServices":[{"program":"sync/worker.exe","name":"Desk Sync","start":"automatic"}],"addFileTypes":[{"extension":"dsk","program":"desk.exe"}],"addFirewall":[{"program":"sync/worker.exe","protocol":"tcp","ports":"8080"}],"addToPath":true,"wizard":true,"license":"LICENSE.txt","addNeeds":["WindowsDesktop10"]},"unclear":""}""",
             "not json",
             """{"topic":"other"}""");
         var session = new AssistantSession(model, facts);
@@ -61,12 +61,14 @@ public sealed class AssistantTests
         Assert.False(session.IsReady);
 
         // The code asks about the service, whatever the model thinks.
-        Assert.Contains("sync/worker.exe looks like a Windows service", await session.SayAsync("Desk by Contoso", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("sync/worker.exe looks like a Windows service", await session.SayAsync("Desk 1.2 by Contoso, it opens .dsk files", cancellationToken: TestContext.Current.CancellationToken));
         Assert.Contains("What is the program called?", model.Asked[0]);
-        Assert.Single(session.Plan.Shortcuts);
+        Assert.Equal([("desk.exe", "startmenu"), ("desk.exe", "desktop")], session.Plan.Shortcuts.Select(s => (s.Program, s.Place)));
         Assert.Equal(["WindowsDesktop10"], session.Plan.Needs);
         Assert.Equal("dsk", session.Plan.FileTypes.Single().Extension);
-        Assert.Equal("The service is in.", await session.SayAsync("yes, port 8080. both", cancellationToken: TestContext.Current.CancellationToken));
+        var answer = await session.SayAsync("yes, port 8080. both", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("Service: Desk Sync runs sync/worker.exe and starts with Windows", answer);
+        Assert.DoesNotContain("I took", answer);
         Assert.Equal("Contoso", session.Plan.Publisher);
         var before = session.Plan;
         Assert.Contains("other words", await session.SayAsync("?", cancellationToken: TestContext.Current.CancellationToken));

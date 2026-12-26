@@ -6,10 +6,35 @@ using OpenPackager.Core.Services;
 
 namespace OpenPackager.Assistant;
 
-public sealed record PlannedShortcut(string Program, string Name, string Place);
+public sealed record PlannedShortcut(string Program, string Name = "", string Place = "startmenu");
 public sealed record PlannedService(string Program, string Name, string Start);
 public sealed record PlannedFileType(string Extension, string Program);
 public sealed record PlannedFirewallRule(string Program, string Protocol, string Ports);
+
+/// <summary>What the model wants to be different. Null means that it stays as it is.</summary>
+public sealed record PlanChanges
+{
+    public string? Name { get; init; }
+    public string? Publisher { get; init; }
+    public string? Version { get; init; }
+    public string? Format { get; init; }
+    public string? InstallFor { get; init; }
+    public string? MainProgram { get; init; }
+    // A small model forgets entries when it has to repeat a list, so it only says what to add and what to remove.
+    public IReadOnlyList<PlannedShortcut> AddShortcuts { get; init; } = [];
+    public IReadOnlyList<PlannedShortcut> RemoveShortcuts { get; init; } = [];
+    public IReadOnlyList<PlannedService> AddServices { get; init; } = [];
+    public IReadOnlyList<string> RemoveServices { get; init; } = [];
+    public IReadOnlyList<PlannedFileType> AddFileTypes { get; init; } = [];
+    public IReadOnlyList<string> RemoveFileTypes { get; init; } = [];
+    public IReadOnlyList<PlannedFirewallRule> AddFirewall { get; init; } = [];
+    public IReadOnlyList<string> RemoveFirewall { get; init; } = [];
+    public IReadOnlyList<string> AddNeeds { get; init; } = [];
+    public IReadOnlyList<string> RemoveNeeds { get; init; } = [];
+    public bool? AddToPath { get; init; }
+    public bool? Wizard { get; init; }
+    public string? License { get; init; }
+}
 
 /// <summary>What the package should do, in the few words that a small model can handle. The rest of the project has good defaults.</summary>
 public sealed record AssistantPlan
@@ -50,6 +75,28 @@ public sealed record AssistantPlan
             Name = name, Publisher = maker, Version = source is { Version.Length: > 0 } v && Names.IsMsiVersion(v.Version, out _) ? v.Version : "1.0.0", MainProgram = main?.Path ?? "",
             Shortcuts = main is null ? [] : [new(main.Path, name, "startmenu")], License = facts.Licenses.FirstOrDefault() ?? "", Wizard = facts.Licenses.Count > 0, Needs = [.. facts.Needs.Where(FolderFacts.KnownNeeds.Contains)]
         };
+    }
+
+    public AssistantPlan With(PlanChanges c)
+    {
+        static IReadOnlyList<T> List<T, TKey>(IReadOnlyList<T> old, IReadOnlyList<T> add, Func<T, TKey> key, IEnumerable<TKey> remove) where TKey : notnull
+        {
+            // An entry that is there already changes in its place.
+            var (added, known, gone) = (add.DistinctBy(key).ToDictionary(key), old.Select(key).ToHashSet(), remove.ToHashSet());
+            return [.. old.Where(o => !gone.Contains(key(o))).Select(o => added.GetValueOrDefault(key(o), o)), .. added.Where(a => !known.Contains(a.Key)).Select(a => a.Value)];
+        }
+        var plan = this with
+        {
+        // An essential fact that is known does not become unknown again.
+        Name = c.Name is { Length: > 0 } ? c.Name : Name, Publisher = c.Publisher is { Length: > 0 } ? c.Publisher : Publisher, Version = c.Version ?? Version, Format = c.Format ?? Format, InstallFor = c.InstallFor ?? InstallFor,
+        MainProgram = c.MainProgram ?? MainProgram,
+        Shortcuts = List(Shortcuts, c.AddShortcuts, s => (s.Program, s.Place), c.RemoveShortcuts.Select(s => (s.Program, s.Place))), Services = List(Services, c.AddServices, s => s.Program, c.RemoveServices),
+        FileTypes = List(FileTypes, c.AddFileTypes, t => t.Extension, c.RemoveFileTypes), Firewall = List(Firewall, c.AddFirewall, f => (f.Program, f.Protocol, f.Ports), Firewall.Where(f => c.RemoveFirewall.Contains(f.Program)).Select(f => (f.Program, f.Protocol, f.Ports))),
+        Needs = List(Needs, c.AddNeeds, n => n, c.RemoveNeeds),
+        AddToPath = c.AddToPath ?? AddToPath, Wizard = c.Wizard ?? Wizard, License = c.License ?? License
+        };
+        // People expect to find the program they start in the Start menu.
+        return plan.MainProgram.Length > 0 && plan.MainProgram != MainProgram && plan.Shortcuts.Count == 0 && c.RemoveShortcuts.Count == 0 ? plan with { Shortcuts = [new(plan.MainProgram, plan.Name, "startmenu")] } : plan;
     }
 
     /// <summary>Removes what cannot be right, whatever the model wrote.</summary>
@@ -119,32 +166,36 @@ public sealed record AssistantPlan
     {
         var text = new StringBuilder();
         static string Choice(IEnumerable<string> values) => string.Join(" | ", values.Select(v => "\"" + JsonSerializer.Serialize(v, Json).Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
-        static string List(string item) => $"\"[\" ({item} (\",\" {item}){{0,5}})? \"]\"";
+        static string List(string item) => $"\"[\" {item} (\",\" {item}){{0,5}} \"]\"";
         var program = facts.Programs.Count > 0;
-        text.AppendLine("""root ::= "{\"topic\":\"other\"}" | "{\"topic\":\"package\",\"plan\":" plan ",\"reply\":" sentence ",\"question\":" sentence "}" """);
+        // Only what changes is written, in this order. That is quicker, and what is not written cannot be lost.
+        text.AppendLine("""root ::= "{\"topic\":\"other\"}" | "{\"topic\":\"question\",\"answer\":" sentence "}" | "{\"topic\":\"change\",\"changes\":{" changes "\"done\":true},\"unclear\":" sentence "}" """);
         text.AppendLine("""
-            plan ::= "{\"name\":" short ",\"publisher\":" short ",\"version\":" version ",\"format\":" format ",\"installFor\":" for ",\"mainProgram\":" main ",\"shortcuts\":" shortcuts ",\"services\":" services ",\"fileTypes\":" types ",\"firewall\":" firewall ",\"addToPath\":" bool ",\"wizard\":" bool ",\"license\":" license ",\"needs\":" needs "}"
+            changes ::= ("\"name\":" short ",")? ("\"publisher\":" short ",")? ("\"version\":" version ",")? ("\"format\":" format ",")? ("\"installFor\":" for ",")? ("\"mainProgram\":" main ",")? ("\"addShortcuts\":" shortcuts ",")? ("\"removeShortcuts\":" gone ",")? ("\"addServices\":" services ",")? ("\"removeServices\":" programs ",")? ("\"addFileTypes\":" types ",")? ("\"removeFileTypes\":" extensions ",")? ("\"addFirewall\":" firewall ",")? ("\"removeFirewall\":" programs ",")? ("\"addToPath\":" bool ",")? ("\"wizard\":" bool ",")? ("\"license\":" license ",")? ("\"addNeeds\":" needs ",")? ("\"removeNeeds\":" needs ",")?
             char ::= [^"\\\x00-\x1F] | "\\" ["\\/]
             short ::= "\"" char{0,60} "\""
             sentence ::= "\"" char{0,280} "\""
             version ::= "\"" [0-9]{1,3} "." [0-9]{1,3} ("." [0-9]{1,5})? "\""
             bool ::= "true" | "false"
             """);
-        text.AppendLine($"format ::= {Choice(["msi", "msix", "both", ""])}");
+        text.AppendLine($"format ::= {Choice(["msi", "msix", "both"])}");
         text.AppendLine($"for ::= {Choice(["everyone", "me"])}");
         text.AppendLine($"main ::= {Choice([.. facts.Programs.Select(p => p.Path), ""])}");
         text.AppendLine($"license ::= {Choice([.. facts.Licenses, ""])}");
         text.AppendLine($"need ::= {Choice(FolderFacts.KnownNeeds)}");
+        text.AppendLine("""extension ::= "\"" [a-z0-9]{1,12} "\"" """);
+        text.AppendLine($"extensions ::= {List("extension")}");
         text.AppendLine($"needs ::= {List("need")}");
         if (program)
         {
             text.AppendLine($"program ::= {Choice(facts.Programs.Select(p => p.Path))}");
             text.AppendLine($$"""shortcut ::= "{\"program\":" program ",\"name\":" short ",\"place\":" ({{Choice(["startmenu", "desktop", "startup"])}}) "}" """);
+            text.AppendLine($$"""goneone ::= "{\"program\":" program ",\"place\":" ({{Choice(["startmenu", "desktop", "startup"])}}) "}" """);
             text.AppendLine($$"""service ::= "{\"program\":" program ",\"name\":" short ",\"start\":" ({{Choice(["automatic", "manual"])}}) "}" """);
             text.AppendLine("""type ::= "{\"extension\":\"" [a-z0-9]{1,12} "\",\"program\":" program "}" """);
             text.AppendLine($$"""rule ::= "{\"program\":" program ",\"protocol\":" ({{Choice(["tcp", "udp"])}}) ",\"ports\":\"" [0-9,-]{0,40} "\"}" """);
         }
-        foreach (var (name, item) in new[] { ("shortcuts", "shortcut"), ("services", "service"), ("types", "type"), ("firewall", "rule") }) text.AppendLine($"{name} ::= {(program ? List(item) : "\"[]\"")}");
+        foreach (var (name, item) in new[] { ("shortcuts", "shortcut"), ("gone", "goneone"), ("programs", "program"), ("services", "service"), ("types", "type"), ("firewall", "rule") }) text.AppendLine($"{name} ::= {(program ? List(item) : "\"[]\"")}");
         return text.ToString();
     }
 }

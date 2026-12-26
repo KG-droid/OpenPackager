@@ -71,6 +71,8 @@ public sealed partial class AssistantViewModel : ToolViewModel
         Messages.Clear();
         Messages.Add(new(session.Begin(), false));
         IsTalking = true;
+        // The user reads and types for a while, and the model can use that time.
+        preparing = Task.Run(async () => { try { await session.PrepareAsync(stopPreparing.Token); } catch (OperationCanceledException) { } });
         ShowPlan();
     }
 
@@ -90,7 +92,7 @@ public sealed partial class AssistantViewModel : ToolViewModel
         Messages.Add(new(text, true));
         IsThinking = true;
         using var stop = thinking = new();
-        try { Messages.Add(new(await Task.Run(() => session!.SayAsync(text, null, stop.Token)), false)); }
+        try { await preparing; Messages.Add(new(await Task.Run(() => session!.SayAsync(text, null, stop.Token)), false)); }
         catch (OperationCanceledException) { Messages.Add(new("Stopped. Nothing changed.", false)); }
         catch (Exception ex) when (ex is LLama.Exceptions.RuntimeError or InvalidOperationException) { Messages.Add(new($"The model stopped with an error. {ex.Message}", false)); }
         finally { thinking = null; IsThinking = false; if (closed) Release(); }
@@ -124,6 +126,8 @@ public sealed partial class AssistantViewModel : ToolViewModel
 
     // The model takes gigabytes, so it must not stay in memory. While it writes it cannot be freed.
     private bool closed;
+    private readonly CancellationTokenSource stopPreparing = new();
+    private Task preparing = Task.CompletedTask;
     private void Release() { if (!isGiven) (model as IDisposable)?.Dispose(); model = null; }
-    public override void Closed() { closed = true; if (thinking is { } t) t.Cancel(); else Release(); }
+    public override void Closed() { closed = true; stopPreparing.Cancel(); if (thinking is { } t) t.Cancel(); else preparing.ContinueWith(_ => Release(), TaskScheduler.Default); }
 }

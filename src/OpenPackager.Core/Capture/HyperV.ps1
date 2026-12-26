@@ -30,7 +30,10 @@ function Connect {
 
 function Start-Capture($session) {
     if ($machine.Quiet) {
-        return Invoke-Command -Session $session -AsJob -ArgumentList $machine.Program, $machine.Arguments { param($program, $arguments) Start-Process $program $arguments -Wait -WindowStyle Hidden }
+        # A connection runs one command at a time. The capture has one of its own, so that the other one can ask how it is going.
+        if ($script:runner) { Remove-PSSession $script:runner -ErrorAction Ignore }
+        $script:runner = Connect
+        return Invoke-Command -Session $script:runner -AsJob -ArgumentList $machine.Program, $machine.Arguments { param($program, $arguments) Start-Process $program $arguments -Wait -WindowStyle Hidden }
     }
     # On the desktop of the user, where the setup's windows can be seen. It starts when that user signs in, or now.
     Invoke-Command -Session $session -ArgumentList $machine.Program, $machine.Arguments {
@@ -46,6 +49,7 @@ $checkpoint = $machine.Checkpoint
 $made = $false
 $restore = $false
 $session = $null
+$runner = $null
 try {
     $vm = Get-VM -Name $name
     if ($checkpoint) {
@@ -76,6 +80,7 @@ try {
     $running = Start-Capture $session
 
     $sent = @{}
+    $ended = $false
     $last = ''
     while ($true) {
         if (Test-Stop) { break }
@@ -84,14 +89,14 @@ try {
                 if (-not $sent[$file] -and (Test-Path "$job\$file")) { Copy-Item "$job\$file" "$inside\Job\$file.part" -ToSession $session; Invoke-Command -Session $session -ArgumentList "$inside\Job\$file" { param($path) Move-Item "$path.part" $path -Force }; $sent[$file] = $true }
             }
             $state = Invoke-Command -Session $session -ArgumentList "$inside\Job\state.json" { param($path) try { [IO.File]::ReadAllText($path) } catch { '' } }
-            if ($session.State -ne 'Opened') { throw 'closed' }
+            if ($session.State -ne 'Opened' -or ($runner -and $runner.State -ne 'Opened')) { throw 'closed' }
         }
         catch {
             # The setup restarted Windows. The capture picks up where it was.
             Remove-PSSession $session -ErrorAction Ignore
             Start-Sleep -Seconds 5
             $session = Connect
-            if ($machine.Quiet) { $running = Start-Capture $session }
+            if ($machine.Quiet) { $running = Start-Capture $session; $ended = $false }
             continue
         }
         if ($state -and $state -ne $last) {
@@ -101,12 +106,17 @@ try {
             $last = $state
             if ($step -in 'Done', 'Failed') { break }
         }
+        elseif ($running -and $running.State -ne 'Running') {
+            # It ended without a word. The last state may have come just now, so look once more before giving up.
+            if ($ended) { throw "The capture in the virtual machine stopped. $(Receive-Job $running -ErrorAction SilentlyContinue 2>&1 | Out-String)" }
+            $ended = $true
+        }
         Start-Sleep -Milliseconds 700
     }
 }
 catch { Say "$_" 'Failed' }
 finally {
-    if ($session) { Remove-PSSession $session -ErrorAction Ignore }
+    foreach ($open in $session, $runner) { if ($open) { Remove-PSSession $open -ErrorAction Ignore } }
     if ($restore) {
         try { Restore-VMSnapshot -VMName $name -Name $checkpoint -Confirm:$false; if ($made) { Remove-VMSnapshot -VMName $name -Name $checkpoint } }
         catch { "$_" | Set-Content "$PSScriptRoot\restore-error.txt" }

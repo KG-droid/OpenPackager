@@ -218,7 +218,7 @@ public sealed class UiTests : IDisposable
     {
         var (window, main) = Open();
         Sample();
-        var model = new StandInModel("""{"topic":"package","plan":{"name":"Contoso Desk","publisher":"Contoso","version":"2.4.0","format":"both","installFor":"everyone","mainProgram":"Contoso.exe","shortcuts":[{"program":"Contoso.exe","name":"Contoso Desk","place":"startmenu"},{"program":"Contoso.exe","name":"Contoso Desk","place":"desktop"}],"services":[{"program":"ContosoSync.exe","name":"Contoso Sync","start":"automatic"}],"fileTypes":[{"extension":"cdoc","program":"Contoso.exe"}],"firewall":[],"addToPath":false,"wizard":true,"license":"","needs":["WebView2"]},"reply":"I added a desktop shortcut and set up ContosoSync.exe as a service.","question":""}""");
+        var model = new StandInModel("""{"topic":"change","changes":{"name":"Contoso Desk","publisher":"Contoso","version":"2.4.0","format":"both","installFor":"everyone","mainProgram":"Contoso.exe","addShortcuts":[{"program":"Contoso.exe","name":"Contoso Desk","place":"startmenu"},{"program":"Contoso.exe","name":"Contoso Desk","place":"desktop"}],"addServices":[{"program":"ContosoSync.exe","name":"Contoso Sync","start":"automatic"}],"addFileTypes":[{"extension":"cdoc","program":"Contoso.exe"}],"addToPath":false,"wizard":true,"license":"","addNeeds":["WebView2"]},"unclear":""}""");
         var tool = main.ShowTool(new AssistantViewModel(main) { Models = [new("test", "Test model 4B", "Good answers on most computers.", "https://example.com/x", 2_500_000_000, "", 8, "Apache 2.0")] });
         tool.Choice = tool.Models[0];
         await Shoot(window, "76-assistant");
