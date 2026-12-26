@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.CaptureView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:CaptureViewModel">
+  <Panel>
+    <ScrollViewer IsVisible="{Binding IsStarting}">
+      <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680"><StackPanel Spacing="16">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="section" Text="Before you start" />
+          <TextBlock TextWrapping="Wrap" Text="The setup really installs the program on this computer. A clean virtual machine gives the best result, because there is nothing else that changes and the program's shared parts are not there yet." />
+          <TextBlock TextWrapping="Wrap" Text="Close other programs first. Check that the program's license lets you package it again." />
+        </StackPanel>
+        <c:Field Label="Setup program" Hint="Leave it empty to start it yourself."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseSetupCommand}" /><TextBox Text="{Binding SetupPath}" PlaceholderText="Not chosen" /></DockPanel></c:Field>
+        <c:Field Label="Arguments"><TextBox Text="{Binding Arguments}" PlaceholderText="None" /></c:Field>
+        <Button Classes="accent" HorizontalAlignment="Left" Content="Start capturing" Command="{Binding StartCommand}" />
+      </StackPanel></Border>
+    </ScrollViewer>
+
+    <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680" IsVisible="{Binding IsInstalling}"><StackPanel Spacing="16">
+      <TextBlock Classes="section" Text="{Binding Status}" TextWrapping="Wrap" />
+      <TextBlock TextWrapping="Wrap" Text="Finish the installation, then continue. Set the program up the way it should be for everyone first: anything you change in it now is captured too. If the setup restarts Windows, open this page again afterwards." />
+      <StackPanel Orientation="Horizontal" Spacing="8"><Button Classes="accent" Content="The installation is finished" Command="{Binding FinishCommand}" /><Button Classes="quiet" Content="Stop capturing" Command="{Binding RestartCommand}" /></StackPanel>
+    </StackPanel></Border>
+
+    <DockPanel IsVisible="{Binding IsReviewing}">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+        <Button DockPanel.Dock="Right" Classes="accent" Content="Create project" Command="{Binding CreateProjectCommand}" />
+        <Button DockPanel.Dock="Right" Classes="quiet" Margin="0,0,8,0" Content="Start over" Command="{Binding RestartCommand}" />
+        <StackPanel Spacing="2"><TextBlock Classes="section" Text="{Binding Summary}" /><TextBlock Classes="muted" Text="Clear what does not belong to the program." /></StackPanel>
+      </DockPanel>
+      <Border Classes="card flush"><ScrollViewer><StackPanel>
+        <ItemsControl Margin="16,12,16,0" ItemsSource="{Binding Notes}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Border Classes="note" Margin="0,0,0,8"><SelectableTextBlock TextWrapping="Wrap" Text="{Binding}" /></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        <ItemsControl Margin="16,8" ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:CaptureRow">
+          <StackPanel Margin="0,4">
+            <DockPanel><CheckBox VerticalAlignment="Center" Margin="0,0,10,0" IsChecked="{Binding Include}" AutomationProperties.Name="{Binding Name}" /><ToggleButton Classes="quiet" DockPanel.Dock="Right" Content="Details" IsChecked="{Binding IsOpen}" /><StackPanel Spacing="1"><TextBlock Classes="item" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Detail}" /></StackPanel></DockPanel>
+            <SelectableTextBlock Margin="38,6,0,6" FontSize="12" Foreground="{DynamicResource Op.Muted}" Text="{Binding Sample}" IsVisible="{Binding IsOpen}" />
+          </StackPanel>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></ScrollViewer></Border>
+    </DockPanel>
+  </Panel>
+</UserControl>

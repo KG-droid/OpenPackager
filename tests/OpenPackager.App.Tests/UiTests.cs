@@ -176,6 +176,28 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Capture_shows_what_was_added() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs the registry.");
+        var (window, main) = Open();
+        var programs = Directory.CreateDirectory(Path.Combine(folder, "programs")).FullName;
+        var tool = main.ShowTool(new CaptureViewModel(main, new([programs], [], [], []), Path.Combine(folder, "before.bin")));
+        await Shoot(window, "70-capture");
+        await tool.StartCommand.ExecuteAsync(null);
+        Assert.True(tool.IsInstalling);
+        await Shoot(window, "71-capture-wait");
+        Directory.CreateDirectory(Path.Combine(programs, "Contoso"));
+        File.WriteAllText(Path.Combine(programs, "Contoso", "app.exe"), "x");
+        await tool.FinishCommand.ExecuteAsync(null);
+        var row = Assert.Single(tool.Rows);
+        Assert.Equal("1 file", row.Detail);
+        row.IsOpen = true;
+        await Shoot(window, "72-capture-review");
+        tool.RestartCommand.Execute(null);
+        Assert.True(tool.IsStarting);
+    });
+
+    [Fact]
     public Task Every_page_opens_and_shows_its_items() => Run(async () =>
     {
         var (window, main) = Open();

@@ -43,6 +43,7 @@ namespace OpenPackager.App.Views
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
     public partial class CompareView : UserControl { public CompareView() => InitializeComponent(); }
+    public partial class CaptureView : UserControl { public CaptureView() => InitializeComponent(); }
 
     public partial class ConditionBuilderView : UserControl { public ConditionBuilderView() => InitializeComponent(); }
 

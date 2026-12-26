@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using OpenPackager.Core.Capture;
 using OpenPackager.Core.Distribution;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
@@ -17,6 +18,12 @@ const string help = """
                [--template desktop|service|tool|driver|<your own>] [--inf <relative path>]
       opkg build <file.opkg> [--msi] [--msix] [--out <folder>] [--version V] [--var NAME=VALUE]... [--no-sign]
       opkg validate <file.opkg>
+
+    Capture an installer (really installs it, so use a virtual machine)
+      opkg capture run <setup.exe> <folder> [--args "/quiet"]
+                                                  Compare before and after, and create a project from that
+      opkg capture start                          The same in two steps: look, then install by hand,
+      opkg capture finish <folder>                then compare
 
     Packages
       opkg info <package>
@@ -169,6 +176,32 @@ async Task<int> Run(string[] args)
             Console.WriteLine("Windows Sandbox is starting.");
             if (await test.WaitAsync(cancel.Token) is not { } result) throw new BuildException("The sandbox was closed before the installation finished.");
             return PrintLog(File.Exists(result.LogPath) ? InstallLog.Load(result.LogPath, result.ExitCode) : InstallLog.Parse("", result.ExitCode), result.LogPath);
+        }
+
+        case "capture":
+        {
+            var step = line.Next("step (run, start or finish)");
+            if (step is not ("run" or "start" or "finish")) throw new UsageException("Use capture run, start or finish.");
+            var setup = step == "run" ? Path.GetFullPath(line.Next("setup program")) : "";
+            var folder = step == "start" ? "" : Path.GetFullPath(line.Next("folder"));
+            var scope = CaptureScope.Default();
+            var before = step == "finish" ? ComputerSnapshot.Load(ComputerSnapshot.DefaultPath) : ComputerSnapshot.Take(scope, null, cancel.Token);
+            if (step == "start") { before.Save(ComputerSnapshot.DefaultPath); Console.WriteLine("Install the program now, then run: opkg capture finish <folder>"); return 0; }
+            if (step == "run")
+            {
+                using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setup, line.Option("args") ?? "") { UseShellExecute = true }) ?? throw new BuildException("The setup program did not start.");
+                await process.WaitForExitAsync(cancel.Token);
+                if (process.ExitCode is not (0 or 3010 or 1641)) throw new BuildException($"The setup program ended with code {process.ExitCode}.");
+            }
+            var changes = CapturedChanges.Find(before, ComputerSnapshot.Take(scope, null, cancel.Token));
+            if (changes.Groups.Count == 0) throw new BuildException("Nothing changed.");
+            foreach (var g in changes.Groups) Console.WriteLine($"{(g.Include ? "+" : "-")} {g.Name} ({g.Items.Count})");
+            var notes = new List<string>();
+            var made = CaptureProject.Save(changes, folder, notes, null, cancel.Token);
+            foreach (var note in notes) Console.WriteLine("note: " + note);
+            if (step == "finish") File.Delete(ComputerSnapshot.DefaultPath);
+            Console.WriteLine($"Created {made}");
+            return 0;
         }
 
         case "intune":

@@ -45,6 +45,7 @@
           <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Transform}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New transform" /><TextBlock Classes="detail" Text="Customize an MSI without changing it" /></StackPanel></StackPanel>
         </Button>
         <TextBlock Classes="section" Text="Tools" Margin="0,18,0,2" />
+        <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.CaptureCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Monitor}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Capture an installer as a project" /></StackPanel></Button>
         <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.CompareCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Compare}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Compare two packages" /></StackPanel></Button>
         <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.ReadLogCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Document}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Find out why an installation failed" /></StackPanel></Button>
       </StackPanel>

@@ -261,6 +261,19 @@ Check 'property reached the MSI' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup
 Check 'setup wrote a log' { (Get-Item "$work\setup.log").Length -gt 1000 }
 $code = Start-Setup $setup '/uninstall /quiet'
 Check "setup removed the program ($code)" { $code -in 0, 3010 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
+
+Write-Host 'Capturing a setup program'
+Opkg capture run $setup "$work\captured" --args '/quiet /norestart NAME=captured'
+Start-Setup $setup '/uninstall /quiet' | Out-Null
+$c = Get-Content "$work\captured\Contoso Setup.opkg" -Raw | ConvertFrom-Json -AsHashtable
+Check 'capture found the program' { $c.Product.Name -eq 'Contoso Setup' -and $c.Product.Manufacturer -eq 'Contoso' -and ($c.Files | Where-Object Name -eq 'contoso.exe') }
+Check 'capture found the settings' { ($c.Registry | Where-Object { $_.Key -eq 'SOFTWARE\ContosoSetup' -and $_.Name -eq 'Name' }).Value -eq 'captured' }
+Check 'capture found the shortcut' { $c.Shortcuts | Where-Object { $_.TargetFileId -in $c.Files.Id } }
+Opkg build "$work\captured\Contoso Setup.opkg" --msi --out "$work\recaptured" --no-sign
+$again = (Get-ChildItem "$work\recaptured\*.msi").FullName
+Msi "/i `"$again`""
+Check 'captured package installs' { (Test-Path 'C:\Program Files\Contoso Setup\contoso.exe') -and (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'captured' }
+Msi "/x `"$again`""
 $download.Signer = 'Somebody Else'
 $setup = Setup 'untrusted' $download
 Check 'download with another signature is refused' { (Start-Setup $setup '/quiet') -eq 1603 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
