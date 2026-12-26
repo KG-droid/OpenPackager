@@ -41,17 +41,22 @@
     </Border>
 
     <Border x:Name="Overlay" x:DataType="s:WindowShell" IsVisible="{Binding HasDialog}" Background="{DynamicResource Op.Scrim}">
-      <Border Classes="card" Width="460" Padding="24" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 16 48 0 #50000000" DataContext="{Binding Current}" x:DataType="s:Dialog" KeyboardNavigation.TabNavigation="Cycle">
-        <StackPanel Spacing="14">
-          <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <ScrollViewer MaxHeight="320" IsVisible="{Binding HasText}"><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource Op.Muted}" /></ScrollViewer>
-          <StackPanel Spacing="6" IsVisible="{Binding HasInput}"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /><TextBox x:Name="Input" Text="{Binding Input}" /></StackPanel>
-          <StackPanel Spacing="8" IsVisible="{Binding IsProgress}"><ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction}" IsIndeterminate="{Binding IsIndeterminate}" /><TextBlock Classes="detail" Text="{Binding Status}" /></StackPanel>
-          <ItemsControl ItemsSource="{Binding Buttons}" HorizontalAlignment="Right" Margin="0,6,0,0">
+      <Border Classes="card" Width="{Binding Width}" Margin="24" Padding="24" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 16 48 0 #50000000" DataContext="{Binding Current}" x:DataType="s:Dialog" KeyboardNavigation.TabNavigation="Cycle">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Margin="0,0,0,14" Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Buttons}" HorizontalAlignment="Right" Margin="0,20,0,0">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate><DataTemplate DataType="s:DialogButton"><Button Classes.accent="{Binding IsDefault}" IsDefault="{Binding IsDefault}" Content="{Binding Text}" Command="{Binding Command}" /></DataTemplate></ItemsControl.ItemTemplate>
           </ItemsControl>
-        </StackPanel>
+          <Panel>
+          <StackPanel Spacing="14">
+          <ScrollViewer MaxHeight="320" IsVisible="{Binding HasText}"><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource Op.Muted}" /></ScrollViewer>
+          <StackPanel Spacing="6" IsVisible="{Binding HasInput}"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /><TextBox x:Name="Input" Text="{Binding Input}" /></StackPanel>
+          <StackPanel Spacing="8" IsVisible="{Binding IsProgress}"><ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction}" IsIndeterminate="{Binding IsIndeterminate}" /><TextBlock Classes="detail" Text="{Binding Status}" /></StackPanel>
+          </StackPanel>
+          <ScrollViewer IsVisible="{Binding HasContent}" Margin="0,0,-16,0"><ContentControl Content="{Binding Content}" Margin="0,0,16,0" HorizontalContentAlignment="Stretch" /></ScrollViewer>
+          </Panel>
+        </DockPanel>
       </Border>
     </Border>
   </Panel>

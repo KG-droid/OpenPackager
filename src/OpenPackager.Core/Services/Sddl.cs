@@ -37,8 +37,7 @@ public static partial class Sddl
     {
         if (item.CustomSddl.Length > 0) return item.CustomSddl;
         var list = entries.Where(e => e.Account.Length > 0).ToList();
-        var inherit = item.Target switch { PermissionTarget.Folder => "OICI", PermissionTarget.RegistryKey => "CI", _ => "" };
-        string Ace(PermissionEntry e) => $"({(e.Deny ? "D" : "A")};{inherit};{Rights(item.Target, e.Level)};;;{(WellKnown.Any(w => w.Alias == e.Account) ? e.Account : $"<{e.Account}>")})";
+        string Ace(PermissionEntry e) => Sddl.Ace(item.Target, e, WellKnown.Any(w => w.Alias == e.Account) ? e.Account : $"<{e.Account}>");
         // Windows expects denials first.
         var text = string.Concat(list.OrderByDescending(e => e.Deny).Select(Ace));
         if (item.Target == PermissionTarget.Service) return "D:" + text + ServiceDefaults;
@@ -49,13 +48,17 @@ public static partial class Sddl
         return "D:PAI" + text;
     }
 
+    /// <summary>One entry of a security descriptor.</summary>
+    public static string Ace(PermissionTarget target, PermissionEntry entry, string account) =>
+        $"({(entry.Deny ? "D" : "A")};{target switch { PermissionTarget.Folder => "OICI", PermissionTarget.RegistryKey => "CI", _ => "" }};{Rights(target, entry.Level)};;;{account})";
+
     /// <summary>Fills an item from a security descriptor. One that this class would not write itself is kept as it is.</summary>
     public static IReadOnlyList<PermissionEntry> Read(PermissionItem item, string sddl)
     {
         var entries = new List<PermissionEntry>();
         item.KeepInherited = !sddl.StartsWith("D:P", StringComparison.Ordinal);
         var body = item.Target == PermissionTarget.Service && sddl.EndsWith(ServiceDefaults, StringComparison.Ordinal) ? sddl[..^ServiceDefaults.Length] : sddl;
-        foreach (Match m in Ace().Matches(body))
+        foreach (Match m in AcePattern().Matches(body))
         {
             var level = Levels(item.Target).Cast<PermissionLevel?>().FirstOrDefault(l => Rights(item.Target, l!.Value).Equals(m.Groups["rights"].Value, StringComparison.OrdinalIgnoreCase));
             if (level is null) break;
@@ -68,5 +71,5 @@ public static partial class Sddl
     }
 
     [GeneratedRegex(@"\((?<type>[AD]);[A-Z]*;(?<rights>\w+);;;(?<account><[^>]+>|\w+)\)")]
-    private static partial Regex Ace();
+    private static partial Regex AcePattern();
 }

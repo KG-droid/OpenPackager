@@ -71,6 +71,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public IShell Shell { get; }
     public PackageProject Model => Document.Model;
     public PathResolver Paths => new(Document.BaseFolder);
+    /// <summary>The property that is set when an older version is found.</summary>
+    public string UpgradeProperty => Document is MsiDocument msi ? msi.UpgradeProperty : "OLDPRODUCTFOUND";
     public bool IsProject => Document.Kind == DocumentKind.Project;
     /// <summary>Projects can show either format; an opened package only has one.</summary>
     public bool CanFilter => IsProject;

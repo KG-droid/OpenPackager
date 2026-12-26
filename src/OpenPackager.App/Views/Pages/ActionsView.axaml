@@ -23,7 +23,7 @@
         <Grid ColumnDefinitions="100,10,*"><c:Field Label="Position"><ComboBox ItemsSource="{x:Static s:Text.Positions}" SelectedItem="{Binding Editor.Selected.Position}" /></c:Field><c:Field Grid.Column="2" Label="Of this step"><c:ChoiceBox ItemsSource="{Binding AnchorChoices}" Value="{Binding Editor.Selected.Anchor}" PlaceholderText="" /></c:Field></Grid>
         <c:Field Label="Runs during"><ComboBox ItemsSource="{x:Static s:Text.Sequences}" SelectedItem="{Binding Editor.Selected.Sequence}" /></c:Field>
         <c:Field Label="Only if"><c:ChoiceBox ItemsSource="{Binding ConditionPresets}" Value="{Binding Editor.Selected.Condition}" PlaceholderText="Custom condition" /></c:Field>
-        <c:Field Label="Condition"><TextBox Text="{Binding Editor.Selected.Condition}" PlaceholderText="Always" Classes="mono" TextWrapping="Wrap" /></c:Field>
+        <c:Field Label="Condition"><c:ConditionBox Value="{Binding Editor.Selected.Condition}" /></c:Field>
         <StackPanel IsVisible="{Binding RunsProgram}"><CheckBox Content="Run as Local System" IsChecked="{Binding Editor.Selected.RunAsSystem}" IsVisible="{Binding Editor.Selected.Timing, Converter={x:Static s:Text.IsNot}, ConverterParameter=Immediate}" /><CheckBox Content="Continue when it fails" IsChecked="{Binding Editor.Selected.IgnoreExitCode}" /><CheckBox Content="Do not wait for it to finish" IsChecked="{Binding Editor.Selected.DoNotWait}" /><CheckBox Content="Keep its command line out of the log" IsChecked="{Binding Editor.Selected.HideFromLog}" /></StackPanel>
       </StackPanel>
     </c:ListDetail.Detail>

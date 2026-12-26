@@ -13,7 +13,7 @@
     </c:ListDetail.List>
     <c:ListDetail.Detail>
       <StackPanel Spacing="16">
-        <c:Field Label="Setup continues only when this is true" Hint="Start with &quot;Installed OR&quot; so that uninstalling always works."><TextBox Text="{Binding Conditions.Selected.Condition}" PlaceholderText="Installed OR VersionNT64" Classes="mono" TextWrapping="Wrap" /></c:Field>
+        <c:Field Label="Setup continues only when this is true" ><c:ConditionBox Use="Requirement" Value="{Binding Conditions.Selected.Condition}" /></c:Field>
         <c:Field Label="Otherwise show this message"><TextBox Text="{Binding Conditions.Selected.Message}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="70" /></c:Field>
       </StackPanel>
     </c:ListDetail.Detail>

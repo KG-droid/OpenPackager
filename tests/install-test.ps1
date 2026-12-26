@@ -65,7 +65,9 @@ $p.Permissions = @(
     @{ Id = 'p3'; Target = 'RegistryKey'; TargetId = 'r1' }, @{ Id = 'p4'; Target = 'Service'; TargetId = 'svc' })
 $p.PermissionEntries = @(
     @{ Id = 'e1'; PermissionId = 'p1'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e2'; PermissionId = 'p2'; Account = '[ComputerName]\Contoso Testers'; Level = 'Read' }
-    @{ Id = 'e3'; PermissionId = 'p3'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e4'; PermissionId = 'p4'; Account = 'IU'; Level = 'ReadAndRun' })
+    @{ Id = 'e3'; PermissionId = 'p3'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e4'; PermissionId = 'p4'; Account = 'IU'; Level = 'ReadAndRun' }
+    @{ Id = 'e5'; PermissionId = 'p3'; Account = 'Contoso Testers'; Level = 'Read' }, @{ Id = 'e6'; PermissionId = 'p4'; Account = 'Contoso Testers'; Level = 'Read' }
+    @{ Id = 'e7'; PermissionId = 'p1'; Account = '[ComputerName]\Contoso Testers'; Level = 'Write'; Deny = $true })
 $p.SetupPages = @($p.SetupPages[0..3]) + @{ Id = 'Ask'; Kind = 'Questions'; Title = 'A few questions'; Text = 'Tell setup how to configure [ProductName].' } + @($p.SetupPages[4..6])
 $p.SetupQuestions = @(
     @{ Id = 'q1'; PageId = 'Ask'; Kind = 'TextBox'; Label = 'Server name (R&D)'; Property = 'SERVER'; DefaultValue = 'localhost'; IsRequired = $true }
@@ -103,6 +105,10 @@ Check 'file permission for a new group' { Rules "$folder\readme.txt" | Where-Obj
 Check 'file is limited to the chosen accounts' { -not (Rules "$folder\readme.txt" | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' }) }
 Check 'registry permission' { Rules HKLM:\SOFTWARE\ContosoTest | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and "$($_.RegistryRights)" -match 'SetValue' } }
 Check 'registry keeps its usual permissions' { Rules HKLM:\SOFTWARE\ContosoTest | Where-Object { $_.IdentityReference -eq 'BUILTIN\Administrators' } }
+$sid = (Get-LocalGroup 'Contoso Testers' -ErrorAction Ignore).SID.Value
+Check 'folder permission for a new group' { Rules $folder | Where-Object { $_.IdentityReference -like '*\Contoso Testers' -and "$($_.AccessControlType)" -eq 'Deny' } }
+Check 'registry permission for a new group' { Rules HKLM:\SOFTWARE\ContosoTest | Where-Object IdentityReference -like '*\Contoso Testers' }
+Check 'service permission for a new group' { $sid -and "$(sc.exe sdshow ContosoTestSvc)".Contains($sid) }
 Check 'service permission' { "$(sc.exe sdshow ContosoTestSvc)" -match '\(A;;[A-Z]*RP[A-Z]*;;;IU\)' }
 if ($failures) { icacls $folder; icacls "$folder\readme.txt"; sc.exe sdshow ContosoTestSvc; (Get-Acl HKLM:\SOFTWARE\ContosoTest).Sddl; Get-Content "$work\msi.log" | Select-String 'WriteMarker', 'LockPermissions', 'error' | Select-Object -First 20 }
 Check 'password is not in the log' { -not (Select-String -Path "$work\msi.log" -SimpleMatch $secret -Quiet) }

@@ -16,6 +16,9 @@ public sealed partial class Dialog : ObservableObject
     public required string Title { get; init; }
     public string Text { get; init; } = "";
     public bool HasText => Text.Length > 0;
+    public IDialogContent? Content { get; init; }
+    public bool HasContent => Content is not null;
+    public double Width => HasContent ? 720 : 460;
     public string Label { get; init; } = "";
     public bool HasInput { get; init; }
     public bool IsProgress { get; init; }
@@ -64,6 +67,16 @@ public sealed partial class WindowShell(Window window) : ObservableObject, IShel
         var result = new TaskCompletionSource<int>();
         var dialog = new Dialog { Title = title, Text = text, Dismiss = () => result.TrySetResult(-1) };
         dialog.Buttons = [.. buttons.Select((b, i) => new DialogButton(b, i == 0, new RelayCommand(() => result.TrySetResult(i))))];
+        Push(dialog);
+        try { return await result.Task; }
+        finally { Pop(dialog); }
+    }
+
+    public async Task<bool> ShowAsync(string title, IDialogContent content, string confirm)
+    {
+        var result = new TaskCompletionSource<bool>();
+        var dialog = new Dialog { Title = title, Content = content, Dismiss = () => result.TrySetResult(false) };
+        dialog.Buttons = [new(confirm, true, new RelayCommand(() => { if (content.CanConfirm) result.TrySetResult(true); })), new("Cancel", false, new RelayCommand(() => result.TrySetResult(false)))];
         Push(dialog);
         try { return await result.Task; }
         finally { Pop(dialog); }

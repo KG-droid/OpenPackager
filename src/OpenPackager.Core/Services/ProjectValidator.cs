@@ -189,6 +189,13 @@ public static class ProjectValidator
         }
         foreach (var group in project.Permissions.Where(p => p.Condition.Length == 0).GroupBy(p => (p.Target, p.TargetId)).Where(g => g.Count() > 1)) Error("The same item has two sets of permissions. Combine them.", "permissions", group.Last().Id, msi);
 
+        // Conditions. Those already in an MSI are taken as they are.
+        foreach (var (item, condition, name, section) in project.CustomActions.Select(a => ((PackageItem)a, a.Condition, $"custom action '{a.Name}'", "actions"))
+            .Concat(project.LaunchConditions.Select(c => ((PackageItem)c, c.Condition, $"requirement '{c.Message}'", "requirements")))
+            .Concat(project.Permissions.Select(p => ((PackageItem)p, p.Condition, "a permission", "permissions")))
+            .Concat(project.SetupPages.Select(p => ((PackageItem)p, p.Condition, $"wizard page '{(p.Title.Length > 0 ? p.Title : p.Id)}'", "setup-ui"))))
+            if (!item.IsImported && MsiCondition.Check(condition) is { } wrong) Error($"The condition of {name} is not valid. {wrong}", section, item.Id, msi);
+
         // MSIX
         if (project.Msix.IdentityName.Length is < 3 or > 50 || project.Msix.IdentityName.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-'))) Error("The MSIX identity needs 3 to 50 letters, digits, dots or dashes.", "general", null, msix);
         if (!project.Msix.Publisher.Contains('=')) Error("The MSIX publisher must be a certificate subject such as CN=Contoso.", "general", null, msix);

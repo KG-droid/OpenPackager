@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.ConditionBuilderView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services"
+             x:DataType="vm:ConditionBuilder">
+  <StackPanel Spacing="16">
+    <TextBlock Classes="muted" Text="{Binding Intro}" TextWrapping="Wrap" />
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsEmpty}">
+      <TextBlock Text="Start with" FontWeight="Medium" />
+      <ItemsControl ItemsSource="{Binding Starters}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate DataType="c:Choice"><Button Margin="0,0,8,8" Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:ConditionBuilder)DataContext).StartCommand}" CommandParameter="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding HasSeveral}">
+      <RadioButton GroupName="Join" Content="All of these must be true" IsChecked="{Binding All}" />
+      <RadioButton GroupName="Join" Content="One of these is enough" IsChecked="{Binding Any}" />
+    </StackPanel>
+
+    <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:ConditionBuilder+RuleRow">
+          <Border Classes="card" Padding="12" Margin="0,0,0,8">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,8,Auto,4,Auto">
+                <c:ChoiceBox ItemsSource="{Binding Subjects}" Value="{Binding Subject}" AutomationProperties.Name="Check" MaxDropDownHeight="420" />
+                <Panel Grid.Column="2">
+                  <Panel.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="!IsPropertyRule" /><Binding Path="!IsFeatureRule" /></MultiBinding></Panel.IsVisible>
+                  <c:ChoiceBox Width="80" ItemsSource="{Binding Answers}" Value="{Binding Answer}" AutomationProperties.Name="Yes or no" />
+                </Panel>
+                <Button Grid.Column="4" Classes="quiet icon" ToolTip.Tip="Remove" AutomationProperties.Name="Remove check" Command="{Binding $parent[UserControl].((vm:ConditionBuilder)DataContext).RemoveCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+              </Grid>
+              <Grid ColumnDefinitions="*,8,170,8,*" IsVisible="{Binding IsPropertyRule}">
+                <StackPanel Spacing="6">
+                  <c:ChoiceBox ItemsSource="{Binding Properties}" Value="{Binding Name}" AutomationProperties.Name="Setting" />
+                  <TextBox Text="{Binding CustomName}" IsVisible="{Binding IsOther}" PlaceholderText="PROPERTYNAME" AutomationProperties.Name="Property name" />
+                </StackPanel>
+                <c:ChoiceBox Grid.Column="2" VerticalAlignment="Top" ItemsSource="{Binding Tests}" Value="{Binding Test}" AutomationProperties.Name="Comparison" />
+                <TextBox Grid.Column="4" VerticalAlignment="Top" IsVisible="{Binding NeedsText}" Text="{Binding Value}" AutomationProperties.Name="Value" />
+                <c:ChoiceBox Grid.Column="4" VerticalAlignment="Top" IsVisible="{Binding HasValueChoices}" ItemsSource="{Binding ValueChoices}" Value="{Binding Value}" AutomationProperties.Name="Value" />
+              </Grid>
+              <Grid ColumnDefinitions="*,8,*" IsVisible="{Binding IsFeatureRule}">
+                <c:ChoiceBox ItemsSource="{Binding Features}" Value="{Binding Name}" AutomationProperties.Name="Feature" />
+                <c:ChoiceBox Grid.Column="2" ItemsSource="{Binding Tests}" Value="{Binding Test}" AutomationProperties.Name="State" />
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsMemory}"><TextBox Width="110" Text="{Binding Value}" AutomationProperties.Name="Megabytes" /><TextBlock Text="MB or more" VerticalAlignment="Center" /></StackPanel>
+              <TextBlock Classes="muted" FontSize="12" Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding Explanation, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <Border Classes="card" Padding="12" IsVisible="{Binding IsHandWritten}">
+      <StackPanel Spacing="8"><TextBlock TextWrapping="Wrap" Text="This condition works, but it is more involved than a list of checks. Change its text below, or start over." /><Button Content="Start over" Command="{Binding StartOverCommand}" /></StackPanel>
+    </Border>
+    <Button Content="Add a check" Command="{Binding AddCommand}" IsVisible="{Binding !IsHandWritten}" />
+    <CheckBox Content="Always allow repairing and uninstalling (recommended)" IsChecked="{Binding AllowInstalled}" IsVisible="{Binding CanAllowInstalled}" />
+
+    <Border Classes="card" Padding="14" Background="{DynamicResource Op.Sunken}">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{Binding Description}" FontWeight="Medium" TextWrapping="Wrap" IsVisible="{Binding CanConfirm}" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource Op.Error}" TextWrapping="Wrap" IsVisible="{Binding !CanConfirm}" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Spacing="4" IsVisible="{Binding CanConfirm}">
+          <TextBlock Text="{Binding OutcomeTitle}" Classes="muted" FontSize="12" />
+          <ItemsControl ItemsSource="{Binding Outcomes}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="core:ConditionOutcome">
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                  <Panel Width="34"><TextBlock Text="Yes" FontWeight="SemiBold" Foreground="{DynamicResource Op.Success}" IsVisible="{Binding IsTrue}" /><TextBlock Text="No" Classes="muted" IsVisible="{Binding !IsTrue}" /></Panel>
+                  <TextBlock Text="{Binding Situation}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Worked out for 64-bit Windows 10 or 11, as an administrator, with the settings and features your package starts with." />
+        </StackPanel>
+        <c:Field Label="What Windows Installer reads"><TextBox Classes="mono" Text="{Binding Text}" PlaceholderText="Nothing, so always true" TextWrapping="Wrap" /></c:Field>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

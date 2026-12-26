@@ -42,7 +42,7 @@
           <StackPanel Spacing="16">
             <CheckBox Content="Write the security descriptor myself" IsChecked="{Binding IsCustom}" />
             <c:Field Label="Security descriptor (SDDL)" IsVisible="{Binding IsCustom}"><TextBox Classes="mono" Text="{Binding Editor.Selected.CustomSddl}" TextWrapping="Wrap" MinHeight="70" /></c:Field>
-            <c:Field Label="Only when" Hint="An MSI condition. Leave empty to always apply it."><TextBox Classes="mono" Text="{Binding Editor.Selected.Condition}" /></c:Field>
+            <c:Field Label="Only when"><c:ConditionBox Use="Permission" Value="{Binding Editor.Selected.Condition}" /></c:Field>
           </StackPanel>
         </Expander>
       </StackPanel>

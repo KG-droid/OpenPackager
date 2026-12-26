@@ -142,6 +142,57 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task Permissions_for_new_accounts_are_set_after_the_accounts_exist()
+    {
+        using var sample = new Sample(true);
+        var p = sample.Project;
+        p.Permissions.Add(new() { Id = "own", Target = PermissionTarget.Service, TargetId = "svc" });
+        p.Permissions.Add(new() { Id = "file", Target = PermissionTarget.File, TargetId = "NotesExe", KeepInherited = false });
+        p.PermissionEntries.Add(new() { Id = "e1", PermissionId = "own", Account = p.Groups[0].Name, Level = PermissionLevel.ReadAndRun });
+        p.PermissionEntries.Add(new() { Id = "e2", PermissionId = "file", Account = "[ComputerName]\\" + p.Groups[0].Name, Level = PermissionLevel.Read });
+        using var db = MsiDatabase.Open(await Build(sample));
+        Assert.Equal("D:PAI(A;;FA;;;SY)(A;;FA;;;BA)", Assert.Single(db.ReadTable("MsiLockPermissionsEx")).Text("SDDLText"));
+        var order = db.ReadTable("InstallExecuteSequence").ToDictionary(r => r.Text("Action"), r => r.Int("Sequence"));
+        Assert.True(order["group_g1"] < order["perm_file_1"] && order["InstallFiles"] < order["perm_file_1"]);
+        Assert.True(order["InstallServices"] < order["perm_own_1"]);
+        Assert.Contains("'(A;;FR;;;@)'", db.ReadTable("CustomAction").Single(r => r.Text("Action") == "perm_file_1").Text("Target"));
+    }
+
+    [System.Runtime.InteropServices.DllImport("msi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern uint MsiOpenPackageExW(string path, uint options, out uint product);
+    [System.Runtime.InteropServices.DllImport("msi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern uint MsiSetPropertyW(uint install, string name, string value);
+    [System.Runtime.InteropServices.DllImport("msi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern int MsiEvaluateConditionW(uint install, string condition);
+    [System.Runtime.InteropServices.DllImport("msi.dll")] private static extern uint MsiCloseHandle(uint handle);
+
+    [Fact]
+    public async Task Conditions_agree_with_Windows_Installer()
+    {
+        using var sample = new Sample(true);
+        var path = await Build(sample);
+        Assert.Equal(0u, MsiOpenPackageExW(path, 1, out var product));
+        try
+        {
+            var values = new Dictionary<string, string> { ["A"] = "5", ["B"] = "Hello", ["C"] = "65539", ["D"] = "0", ["E"] = "5.1" };
+            foreach (var (name, value) in values) Assert.Equal(0u, MsiSetPropertyW(product, name, value));
+            string[] conditions =
+            [
+                "A", "NOT A", "MISSING", "D", "0", "1", "A = 5", "A = \"5\"", "A <> 5", "A > 4", "A >= 6", "A < 10", "A <= 5", "B = 5", "B <> 5", "B > 5", "MISSING = 5", "MISSING <> 5", "MISSING < 5", "MISSING = \"\"", "E = 5", "E >= 5",
+                "B = \"Hello\"", "B = \"hello\"", "B ~= \"hello\"", "B >< \"ell\"", "B >< \"ELL\"", "B ~>< \"ELL\"", "B << \"He\"", "B >> \"lo\"", "B >> \"He\"", "B ~<< \"he\"", "A >< 4", "A >< 2", "C << 1", "C >> 3", "A = B", "A = A",
+                "A AND MISSING", "A OR MISSING", "MISSING OR A AND MISSING", "NOT MISSING AND A", "NOT (MISSING AND A)", "A XOR B", "A EQV B", "MISSING IMP A", "A IMP MISSING", "NOT A = 5", "NOT NOT A", "a", "A and not MISSING",
+                "A AND", "(A", "A B", "[A]", "A = 'x'", "A = 5 = 5"
+            ];
+            var differences = new List<string>();
+            foreach (var condition in conditions)
+            {
+                var expected = MsiEvaluateConditionW(product, condition);   // 0 false, 1 true, 2 none, 3 error
+                var actual = MsiCondition.Check(condition) is null ? MsiCondition.Parse(condition)!.Evaluate(n => values.GetValueOrDefault(n)) ? 1 : 0 : 3;
+                if (expected != actual) differences.Add($"{condition}: Windows {expected}, ours {actual}");
+            }
+            Assert.Empty(differences);
+        }
+        finally { _ = MsiCloseHandle(product); }
+    }
+
+    [Fact]
     public async Task Permissions_survive_a_round_trip()
     {
         using var sample = new Sample(true);

@@ -182,6 +182,51 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Conditions_are_built_from_checks() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        project.SetupQuestions.Add(new() { Id = "q", PageId = "x", Kind = SetupQuestionKind.RadioButtons, Label = "Edition", Property = "EDITION", Choices = "Standard | std\nProfessional | pro" });
+        main.Show(new ProjectDocument(project));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("actions");
+        var page = (ActionsPage)workspace.CurrentPage!;
+        page.Editor.Selected = workspace.Model.CustomActions[0];
+        page.Editor.Selected.Condition = "";
+        var shown = workspace.Shell.ShowAsync("Build a condition", new ConditionBuilder(workspace.Model, workspace.UpgradeProperty, ConditionUse.Action, ""), "Use this condition");
+        var builder = Assert.IsType<ConditionBuilder>(((WindowShell)workspace.Shell).Current!.Content);
+        await Shoot(window, "90-condition-empty");
+        builder.StartCommand.Execute(builder.Starters[0]);
+        builder.AddCommand.Execute(null);
+        var row = builder.Rows[1];
+        row.Subject = "Property";
+        Assert.Equal("EDITION", row.Name);
+        row.Test = "PropertyEquals";
+        row.Value = "pro";
+        await Shoot(window, "91-condition-checks");
+        Assert.Equal("NOT Installed AND EDITION = \"pro\"", builder.Text);
+        Assert.Equal("When the product is being installed or upgraded, and EDITION is \"pro\".", builder.Description);
+        Assert.True(row.HasValueChoices);
+        builder.Any = true;
+        Assert.Equal("NOT Installed OR EDITION = \"pro\"", builder.Text);
+        builder.Text = "A AND (B OR C)";
+        Assert.True(builder.IsHandWritten);
+        await Shoot(window, "92-condition-text");
+        builder.Text = "A AND (";
+        Assert.False(builder.CanConfirm);
+        builder.Text = "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
+        Assert.Equal("Uninstall", Assert.Single(builder.Rows).Subject);
+        ((WindowShell)workspace.Shell).Current!.Buttons[0].Command.Execute(null);
+        Assert.True(await shown);
+
+        var needs = new ConditionBuilder(workspace.Model, "OLD", ConditionUse.Requirement, "");
+        needs.StartCommand.Execute(needs.Starters[1]);
+        Assert.Equal("Installed OR VersionNT64", needs.Text);
+        workspace.NavigateTo("requirements");
+        await Shoot(window, "93-requirements");
+    });
+
+    [Fact]
     public Task Scripts_are_edited_with_highlighting() => Run(async () =>
     {
         var (window, main) = Open();

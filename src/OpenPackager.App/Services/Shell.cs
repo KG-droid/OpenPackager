@@ -11,6 +11,13 @@ public sealed record FileKind(string Name, params string[] Patterns)
 }
 
 /// <summary>What view models need from the window. Kept as an interface so they can be tested without one.</summary>
+/// <summary>Something shown in a dialog of its own.</summary>
+public interface IDialogContent
+{
+    /// <summary>False while the dialog cannot be confirmed because something in it is wrong.</summary>
+    bool CanConfirm { get; }
+}
+
 public interface IShell
 {
     Task<IReadOnlyList<string>> PickFilesAsync(string title, bool multiple, params FileKind[] kinds);
@@ -18,6 +25,8 @@ public interface IShell
     Task<string?> PickSaveAsync(string title, string suggestedName, FileKind kind);
     /// <summary>Shows a message with buttons and returns the index of the one chosen, or -1 when dismissed.</summary>
     Task<int> AskAsync(string title, string text, params string[] buttons);
+    /// <summary>Shows an editor in a dialog. Returns true when it was confirmed.</summary>
+    Task<bool> ShowAsync(string title, IDialogContent content, string confirm);
     Task<string?> PromptAsync(string title, string label, string initial = "", string confirm = "OK");
     /// <summary>Runs work in the background behind a progress panel. Returns false when it failed or was cancelled; errors are shown to the user.</summary>
     Task<bool> RunAsync(string title, Func<IProgress<BuildProgress>, CancellationToken, Task> work);

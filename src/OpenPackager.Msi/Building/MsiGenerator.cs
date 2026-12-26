@@ -225,9 +225,36 @@ public sealed partial class MsiGenerator
                 Rows.Set("CreateFolder", p.TargetId, Component(p, "cp_", p.TargetId, null, 0, $"perm:{project.GetDisplayPath(p.TargetId)}\\"));
                 EnsureStandardAction("CreateFolders"); EnsureStandardAction("RemoveFolders");
             }
+            // Windows Installer looks accounts up before it changes anything, and only by their literal name. Those this package
+            // creates, or whose name comes from a property, get their access once everything is in place.
+            var entries = project.PermissionEntries.Where(e => e.PermissionId == p.Id).ToList();
+            var late = p.IsImported || p.CustomSddl.Length > 0 ? [] : entries.Where(e => e.Account.Contains('[') || project.Groups.Any(g => g.Name.Equals(e.Account, StringComparison.OrdinalIgnoreCase)) || project.Users.Any(u => u.Name.Equals(e.Account, StringComparison.OrdinalIgnoreCase))).ToList();
+            var number = 0;
+            foreach (var account in late.GroupBy(e => e.Account)) GrantLater(p, $"perm_{p.Id}_{++number}", account.Key, [.. account]);
+            if (late.Count > 0 && late.Count == entries.Count && (p.KeepInherited || p.Target == PermissionTarget.Service)) continue;
             var table = p.Target switch { PermissionTarget.Folder => "CreateFolder", PermissionTarget.File => "File", PermissionTarget.RegistryKey => "Registry", _ => "ServiceInstall" };
-            Rows.Set("MsiLockPermissionsEx", Names.MsiIdentifier(p.IsImported ? p.Id : "perm_" + p.Id), p.TargetId, table, Sddl.Build(p, project.PermissionEntries.Where(e => e.PermissionId == p.Id)), p.Condition.Length > 0 ? p.Condition : null);
+            Rows.Set("MsiLockPermissionsEx", Names.MsiIdentifier(p.IsImported ? p.Id : "perm_" + p.Id), p.TargetId, table, Sddl.Build(p, entries.Except(late)), p.Condition.Length > 0 ? p.Condition : null);
         }
+    }
+
+    private void GrantLater(PermissionItem item, string id, string account, IReadOnlyList<PermissionEntry> entries)
+    {
+        var aces = string.Concat(entries.OrderByDescending(e => e.Deny).Select(e => Sddl.Ace(item.Target, e, "@")));
+        var service = project.Services.FirstOrDefault(s => s.Id == item.TargetId)?.Name ?? "";
+        var registry = project.Registry.FirstOrDefault(r => r.Id == item.TargetId);
+        var (path, anchor) = item.Target switch
+        {
+            PermissionTarget.Folder => ($"[{item.TargetId}]", "InstallFiles"), PermissionTarget.File => ($"[#{item.TargetId}]", "InstallFiles"), PermissionTarget.Service => (service, "InstallServices"),
+            _ => ($"Registry::{registry?.Root switch { RegistryRoot.ClassesRoot => "HKEY_CLASSES_ROOT", RegistryRoot.CurrentUser => "HKEY_CURRENT_USER", RegistryRoot.Users => "HKEY_USERS", _ => "HKEY_LOCAL_MACHINE" }}\\{registry?.Key}", "WriteRegistryValues")
+        };
+        // New entries go in front of the others. On a repair they are already there.
+        const string start = "$ErrorActionPreference='Stop'; $sid = (New-Object Security.Principal.NTAccount <1>).Translate([Security.Principal.SecurityIdentifier]).Value; ",
+            insert = " if ($s -notmatch ('\\((A|D);(?!\\w*ID)\\w*;[^;]*;;;' + $sid + '\\)')) { $s = $s -replace '^(D:[A-Z]*)', ('$1' + <2>.Replace('@', $sid)); ";
+        var script = item.Target == PermissionTarget.Service
+            ? start + "$s = (sc.exe sdshow <0> | Where-Object { $_ -like 'D:*' });" + insert + "sc.exe sdset <0> $s; exit $LASTEXITCODE }"
+            : start + "$a = Get-Acl -LiteralPath <0>; $s = $a.GetSecurityDescriptorSddlForm('Access');" + insert + "$a.SetSecurityDescriptorSddlForm($s, 'Access'); Set-Acl -LiteralPath <0> -AclObject $a }";
+        EnsureStandardAction(anchor);
+        AddCommand(id, PowerShell(script, path, account, aces), "NOT REMOVE~=\"ALL\"" + (item.Condition.Length > 0 ? $" AND ({item.Condition})" : ""), anchor);
     }
 
     // ---- Registry, shortcuts, environment -------------------------------------------------------------------------------

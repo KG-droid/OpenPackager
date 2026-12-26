@@ -98,7 +98,7 @@
                   </ItemsControl>
                 </StackPanel>
                 <c:Field Label="When to show it"><c:ChoiceBox ItemsSource="{Binding ConditionChoices}" Value="{Binding SkipCondition}" /></c:Field>
-                <Expander Header="Custom condition" HorizontalAlignment="Stretch"><c:Field Label="MSI condition" Hint="For example: SERVER AND NOT REMOTE"><TextBox Classes="mono" Text="{Binding Page.Condition}" /></c:Field></Expander>
+                <Expander Header="Custom condition" HorizontalAlignment="Stretch"><c:Field Label="Show the page"><c:ConditionBox Use="Page" Value="{Binding Page.Condition}" /></c:Field></Expander>
               </StackPanel>
               <TextBlock Classes="muted" FontSize="12" Text="Texts can contain properties such as [ProductName]." />
             </StackPanel>

@@ -5,13 +5,15 @@ namespace OpenPackager.App.Views
 {
     public partial class HomeView : UserControl { public HomeView() => InitializeComponent(); }
 
+    public partial class ConditionBuilderView : UserControl { public ConditionBuilderView() => InitializeComponent(); }
+
     public partial class WorkspaceView : UserControl
     {
         public WorkspaceView() => InitializeComponent();
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
-            if (DataContext is ViewModels.WorkspaceViewModel workspace) PathBox.SetRelativize(this, workspace.Relative);
+            if (DataContext is ViewModels.WorkspaceViewModel workspace) { PathBox.SetRelativize(this, workspace.Relative); ConditionBox.SetWorkspace(this, workspace); }
         }
     }
 }

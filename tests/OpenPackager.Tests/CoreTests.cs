@@ -122,4 +122,49 @@ public class CoreTests
         Assert.Equal(@"VFS\Common AppData\Contoso", sample.Project.GetMsixPath(sample.Project.GetOrAddDirectory("CommonAppDataFolder\\Contoso").Id));
         Assert.Null(sample.Project.GetMsixPath(sample.Project.Shortcuts[0].DirectoryId));
     }
+
+    [Theory]
+    [InlineData("", "Always.")]
+    [InlineData("NOT Installed", "When the product is being installed or upgraded.")]
+    [InlineData("not Installed and not OLDPRODUCTFOUND", "When the product is installed for the first time.")]
+    [InlineData("REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", "When someone uninstalls the product.")]
+    [InlineData("Installed OR Privileged", "Always when repairing or removing, otherwise when setup has administrator rights.")]
+    [InlineData("SERVER = \"a b\" OR SERVER << \"x\"", "When SERVER is \"a b\", or SERVER starts with \"x\".")]
+    [InlineData("&Main=3 AND NOT !Main=3", "When the feature Main is being installed, and the feature Main is not on the computer already.")]
+    [InlineData("A AND (B OR C ~= \"x\")", "When (A has a value and (B has a value or C is \"x\", in capitals or not)).")]
+    public void Conditions_are_explained(string text, string words)
+    {
+        var project = new PackageProject();
+        project.Features.Clear();
+        Assert.Equal(words, new ConditionRules(project).Describe(text));
+    }
+
+    [Theory]
+    [InlineData("NOT Installed AND SERVER")]
+    [InlineData("Installed OR VersionNT >= 603 OR PhysicalMemory >= 4000")]
+    [InlineData("Installed OR (Privileged AND VersionNT64)")]
+    [InlineData("NOT (REMOVE = \"ALL\" AND NOT UPGRADINGPRODUCTCODE) OR NOT SIZE < 4")]
+    [InlineData("REINSTALL AND REMOVE = \"ALL\" AND NOT UPGRADINGPRODUCTCODE AND NOT A >< \"q\"")]
+    public void Conditions_become_checks_and_back(string text)
+    {
+        var rules = new ConditionRules(new());
+        var plan = rules.Read(text);
+        Assert.NotNull(plan);
+        Assert.Equal(text, rules.Write(plan));
+    }
+
+    [Theory]
+    [InlineData("A AND")] [InlineData("(A OR B")] [InlineData("A = \"x")] [InlineData("[A] = 1")] [InlineData("A B")] [InlineData("A = 1.2")] [InlineData("AND A")] [InlineData("A == 1")] [InlineData("A)")] [InlineData("NOT")] [InlineData("A = 'x'")]
+    public void Broken_conditions_are_reported(string text) => Assert.NotNull(MsiCondition.Check(text));
+
+    [Fact]
+    public void Conditions_are_tried_in_every_situation()
+    {
+        var rules = new ConditionRules(new());
+        string Run(string text) => string.Concat(rules.Try(text).Select(o => o.IsTrue ? '1' : '0'));
+        Assert.Equal("11000", Run("NOT Installed"));
+        Assert.Equal("10000", Run("NOT Installed AND NOT OLDPRODUCTFOUND"));
+        Assert.Equal("00010", Run("REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE"));
+        Assert.Equal("11111", Run(""));
+    }
 }
