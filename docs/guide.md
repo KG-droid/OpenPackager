@@ -222,7 +222,8 @@ Tools such as Intune install an MSI in the background, as SYSTEM. If that would 
 1. Press **Warn people first** and write the message. Select some text and press **Bold** or **Italic**.
 2. Set how many **minutes** there are to answer, and for how many **days** it can be delayed. With 0 days there is only the countdown.
 3. Under **Programs it affects**, name programs such as `teams.exe`. The message shows the ones that are running. It can stay away when none is, and close them when the installation starts.
-4. Look at the preview, or press **Try it** to see the real message in the corner of your screen.
+4. Under **Look**, choose your logo and a colour. **Company look** remembers them for the next warning.
+5. Look at the preview, or press **Try it** to see the real message in the corner of your screen.
 
 **Later** lets people choose a day and a time. The MSI then ends with exit code 1602 and keeps a copy of itself on the computer. A scheduled task named `OpenPackager\` and the product starts it again at that time, and the message comes back. Days are counted from the first message. On the last one, only the countdown is left.
 
@@ -350,6 +351,25 @@ If the program already comes as an MSI, do not capture it. Import it or make a t
 ## Comparing packages <!-- compare -->
 
 Choose an older and a newer version, as an MSI, an MSIX or a project. You see what was added, removed and changed. **Save list** keeps it as a file.
+
+## Company look <!-- company -->
+
+The logo and the colour that a **User warning** shows, so that you choose them once.
+
+**For you:** choose them here. A warning takes them when you turn it on, and you can still change them there. Projects you made before stay as they are.
+
+**For everyone in your company:**
+
+1. Choose the logo and the colour, and press **Save the file for everyone**. The logo is inside the file.
+2. Put `company.json` into the folder that OpenPackager is installed in, usually `C:\Program Files\OpenPackager`. A tool such as Intune can do that on every computer.
+3. Open a project with a warning. The logo and the colour now say that your administrator has set them.
+
+Good to know:
+
+- The file counts for every project that is built there, also with `opkg` on the command line. The projects themselves do not change.
+- An MSI that you open and edit keeps the look it has. Turn its warning off and on again to give it the company's.
+- To leave the logo or the colour open, take that line out of the file.
+- Updates of OpenPackager leave the file alone.
 
 ## Finding out why an installation failed <!-- log -->
 

@@ -36,7 +36,7 @@ public sealed class HeadlessApp
 public sealed class UiTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("opui-").FullName;
-    public UiTests() => (AppSettings.FilePath, MirrorHistory.Folder) = (Path.Combine(folder, "settings.json"), Path.Combine(folder, "mirrors"));
+    public UiTests() => (AppSettings.FilePath, MirrorHistory.Folder, CompanySettings.Folder, CompanySettings.SharedPath) = (Path.Combine(folder, "settings.json"), Path.Combine(folder, "mirrors"), Path.Combine(folder, "me"), Path.Combine(folder, "app", "company.json"));
     public void Dispose() => Directory.Delete(folder, true);
 
     private readonly List<(MainWindow Window, MainWindowViewModel Main)> opened = [];
@@ -235,7 +235,7 @@ public sealed class UiTests : IDisposable
         var workspace = main.Workspace!;
         Assert.All(workspace.Groups.SelectMany(g => g.Pages), page => Assert.NotNull(Guide.Find(page.Key)));
         Assert.Equal(Guide.Topics.Count, Guide.Topics.Select(t => t.Key).Distinct().Count());
-        Assert.All((ToolViewModel[])[new AssistantViewModel(main), new CaptureViewModel(main), new CompareViewModel(main), new LogViewModel(main)], tool => Assert.NotNull(Guide.Find(tool.GuideKey)));
+        Assert.All((ToolViewModel[])[new AssistantViewModel(main), new CaptureViewModel(main), new CompareViewModel(main), new CompanyViewModel(main), new LogViewModel(main)], tool => Assert.NotNull(Guide.Find(tool.GuideKey)));
 
         workspace.ToggleGuideCommand.Execute(null);
         workspace.NavigateTo("services");
@@ -1522,6 +1522,56 @@ public sealed class UiTests : IDisposable
         popup.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Continue").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(WarningAnswer.Continue, result!.Answer);
         Assert.False(popup.IsVisible);
+        workspace.IsDirty = false;
+    });
+
+    [Fact]
+    public Task CompanyLook() => Run(async () =>
+    {
+        var logo = Path.Combine(folder, "logo.png");
+        using (var picture = new System.Drawing.Bitmap(64, 64)) { using (var g = System.Drawing.Graphics.FromImage(picture)) g.Clear(System.Drawing.Color.White); picture.Save(logo); }
+        var (window, main) = Open();
+        main.CompanyCommand.Execute(null);
+        var look = Assert.IsType<CompanyViewModel>(((ToolHost)main.Current).Tool);
+        look.Accent = "nonsense";
+        Assert.False(CompanySettings.Personal.HasAccent);
+        look.Accent = "#8A2BE2";
+        // What the button does once a file is chosen.
+        CompanySettings.Personal.WithLogo(logo).Save(CompanySettings.PersonalPath);
+        main.CloseTool();
+        main.CompanyCommand.Execute(null);
+        look = (CompanyViewModel)((ToolHost)main.Current).Tool;
+        Assert.Equal(("#8A2BE2", true, false, ""), (look.Accent, look.HasLogo, look.HasShared, look.Problem));
+        Assert.NotNull(look.Preview.CompanyLogo);
+        await Shoot(window, "company");
+
+        // A new warning starts with it, and it can still be changed.
+        ProjectSerializer.Save(Sample(), Path.Combine(folder, "look.opkg"));
+        await main.OpenAsync(Path.Combine(folder, "look.opkg"));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("warning");
+        var page = workspace.Page<UserWarningPage>()!;
+        page.IsOn = true;
+        Assert.Equal("#8A2BE2", page.Settings.Accent);
+        Assert.Equal(File.ReadAllBytes(logo), File.ReadAllBytes(page.Settings.LogoPath));
+        Assert.True(page is { CanChangeLogo: true, CanChangeAccent: true, HasCompanyText: false });
+        page.Settings.Accent = "#112233";
+        (page.IsOn, page.IsOn) = (false, true);
+        Assert.Equal("#112233", page.Settings.Accent);
+
+        // The administrator's choice wins, and leaves the project alone.
+        new CompanySettings { Accent = "#007A5A" }.WithLogo(logo).Save(CompanySettings.SharedPath);
+        page.CompanyCommand.Execute(null);
+        await Shoot(window, "company-shared");
+        Assert.True(((CompanyViewModel)((ToolHost)main.Current).Tool).HasShared);
+        main.CloseTool();
+        workspace.NavigateTo("general");
+        workspace.NavigateTo("warning");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("#007A5A", "#112233"), (page.Content.Accent, page.Settings.Accent));
+        Assert.True(page is { CanChangeLogo: false, CanChangeAccent: false, HasCompanyText: true });
+        window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == page.CompanyText).BringIntoView();
+        await Shoot(window, "warning-company");
         workspace.IsDirty = false;
     });
 

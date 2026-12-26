@@ -26,8 +26,41 @@ public sealed partial class UserWarningPage : PageViewModel
     public UserWarning Settings => Model.Warning;
     public decimal MaxMinutes => UserWarning.MaxMinutes;
     public decimal MaxDays => UserWarning.MaxDays;
-    public bool IsOn => Settings.Enabled;
-    [RelayCommand] private void TurnOn() => Settings.Enabled = true;
+    /// <summary>What the administrator chose for everyone.</summary>
+    private CompanySettings shared = ReadShared();
+    private static CompanySettings ReadShared() { try { return CompanySettings.Shared; } catch (BuildException) { return new(); } }
+    public bool CanChangeLogo => !shared.HasLogo;
+    public bool CanChangeAccent => !shared.HasAccent;
+    public string CompanyText => (shared.HasLogo, shared.HasAccent) switch
+    {
+        (true, true) => "Your administrator has set the logo and the colour.",
+        (true, false) => "Your administrator has set the logo.",
+        (false, true) => "Your administrator has set the colour.",
+        _ => ""
+    };
+    public bool HasCompanyText => CompanyText.Length > 0;
+    [RelayCommand] private void Company() => Workspace.ShowCompany();
+
+    public bool IsOn
+    {
+        get => Settings.Enabled;
+        set
+        {
+            if (value == Settings.Enabled) return;
+            // A warning that nobody has designed yet starts with the company's look.
+            if (value && Settings.LogoPath.Length == 0 && !Settings.LogoInPackage && Settings.Accent == new UserWarning().Accent) Try(CompanySettings.Personal);
+            // A build puts the administrator's choice into projects. An opened package has to get it here.
+            if (value && Workspace.Document is MsiDocument) Try(shared);
+            Settings.Enabled = value;
+
+            void Try(CompanySettings company)
+            {
+                try { company.ApplyTo(Settings); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Shell.Notify($"The company logo could not be used. {ex.Message}"); }
+            }
+        }
+    }
+    [RelayCommand] private void TurnOn() => IsOn = true;
     [RelayCommand] private void RemoveLogo() => (Settings.LogoPath, Settings.LogoInPackage) = ("", false);
     /// <summary>The logo came with the opened package, and nothing replaces it.</summary>
     public bool KeepsLogo => Settings.LogoInPackage && Settings.LogoPath.Length == 0;
@@ -53,24 +86,28 @@ public sealed partial class UserWarningPage : PageViewModel
     public bool CanDelay => Settings.DelayDays > 0;
 
     partial void OnLastTimeChanged(bool value) => Refresh();
-    public override void Activated() { pictures.Clear(); Refresh(); }
+    public override void Activated() { pictures.Clear(); shared = ReadShared(); Refresh(); }
     public override void Touched() => Refresh();
     public override void ProjectChanged() { base.ProjectChanged(); if (IsCurrent) Refresh(); }
 
     private void Refresh()
     {
-        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasLogo), nameof(HasPrograms), nameof(SelectedIcon), nameof(CanDelay)]) OnPropertyChanged(name);
+        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasLogo), nameof(HasPrograms), nameof(SelectedIcon), nameof(CanDelay), nameof(CanChangeLogo), nameof(CanChangeAccent), nameof(CompanyText), nameof(HasCompanyText)]) OnPropertyChanged(name);
         var next = MakeContent();
         // A list is only equal to itself, so the programs are compared one by one.
         if (next with { Programs = Content.Programs } != Content || !next.Programs.SequenceEqual(Content.Programs)) Content = next;
     }
 
+    /// <summary>Whether a build replaces the look of this one with the administrator's.</summary>
+    private bool TakesShared => Workspace.Document is not MsiDocument;
+    private string SharedLogo() { try { return TakesShared ? shared.GetLogoFile() : ""; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; } }
+
     private WarningContent MakeContent() => new()
     {
-        ProductName = Model.Product.Name, Version = Model.Product.Version, Accent = Settings.Accent, Action = Settings.Action, Icon = Settings.Icon, Minutes = Settings.Minutes,
+        ProductName = Model.Product.Name, Version = Model.Product.Version, Accent = TakesShared && shared.HasAccent ? shared.Accent : Settings.Accent, Action = Settings.Action, Icon = Settings.Icon, Minutes = Settings.Minutes,
         Message = Settings.Message.Replace("[ProductName]", Model.Product.Name).Replace("[ProductVersion]", Model.Product.Version),
         ProductIcon = Picture(Model.Product.IconPath) ?? Picture(Model.Msix.LogoPath) ?? (Workspace.Document is MsiDocument msi && Model.Product.IconPath.Length == 0 ? Picture(msi.ExtractIcon() ?? "") : null),
-        CompanyLogo = Picture(Settings.LogoPath),
+        CompanyLogo = Picture(SharedLogo() is { Length: > 0 } logo ? logo : Settings.LogoPath),
         ContinuesByItself = Settings.WhenTimeIsUp == WarningFallback.Continue,
         DaysLeft = CanDelay && !LastTime ? Settings.DelayDays : null,
         Programs = [.. ProjectResolver.Split(Settings.Programs).Select(p => new AffectedProgram(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p, null))]

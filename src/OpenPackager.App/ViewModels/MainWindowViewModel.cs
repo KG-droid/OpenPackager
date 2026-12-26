@@ -45,6 +45,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (path is not null) await tool.LoadAsync(path); else await tool.OpenCommand.ExecuteAsync(null);
     }
     [RelayCommand] private Task ReadLog() => ShowLogAsync();
+    [RelayCommand] private void Company() => ShowTool(new CompanyViewModel(this));
     [RelayCommand] private void Guide() => ShowTool(new GuideViewModel(this));
 
     /// <summary>A package that is still installed in a virtual machine.</summary>
@@ -79,6 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         CloseTool();
         var workspace = new WorkspaceViewModel(document, Shell) { ShowsGuide = Settings.ShowGuide };
+        workspace.CompanyRequested += () => ShowTool(new CompanyViewModel(this));
         workspace.GuideRequested += topic => ShowTool(new GuideViewModel(this) { Topic = topic });
         workspace.TestRequested += async (package, transform) => await SandboxViewModel.RunAsync(this, package, transform);
         workspace.CompareRequested += () => ShowTool(new CompareViewModel(this) { After = document.FilePath ?? "" });

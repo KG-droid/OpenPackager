@@ -55,6 +55,24 @@ namespace OpenPackager.App.Views
         }
     }
 
+    public partial class CompanyView : UserControl
+    {
+        private ViewModels.CompanyViewModel? model;
+        public CompanyView()
+        {
+            InitializeComponent();
+            DataContextChanged += (_, _) =>
+            {
+                if (model is not null) model.PropertyChanged -= OnModel;
+                model = DataContext as ViewModels.CompanyViewModel;
+                if (model is null) return;
+                model.PropertyChanged += OnModel;
+                Card.Warning = model.Preview;
+            };
+        }
+        private void OnModel(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(ViewModels.CompanyViewModel.Preview)) Card.Warning = model!.Preview; }
+    }
+
     public partial class ToolView : UserControl { public ToolView() => InitializeComponent(); }
     public partial class TestSetupView : UserControl { public TestSetupView() => InitializeComponent(); }
     public partial class MachinePickerView : UserControl { public MachinePickerView() => InitializeComponent(); }

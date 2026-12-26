@@ -59,6 +59,8 @@ public sealed class MsiBuilder : IPackageBuilder
     {
         progress?.Report(new("Collecting files", 0.02));
         var project = ProjectResolver.Resolve(source, paths);
+        // What the administrator set for the company counts more than what is in the project.
+        if (project.Warning.Enabled) CompanySettings.Shared.ApplyTo(project.Warning);
         if (project.Msi.ProductCode.Length == 0) project.Msi.ProductCode = PackageProject.NewGuid();
         project.Msi.ProductCode = Guid.Parse(project.Msi.ProductCode).ToString("B").ToUpperInvariant();
         project.Msi.UpgradeCode = Guid.Parse(project.Msi.UpgradeCode).ToString("B").ToUpperInvariant();

@@ -14,15 +14,21 @@
     <EmbeddedResource Include="Native\Setup.manifest" LogicalName="Setup.manifest" />
   </ItemGroup>
 
-  <!-- The popup of the user warning is a program of its own. It is published here once, and goes into the folder Popup of every program that uses this library. -->
-  <PropertyGroup><PopupProject>..\OpenPackager.Popup\OpenPackager.Popup.csproj</PopupProject><PopupFolder>$(MSBuildProjectDirectory)\obj\Popup\</PopupFolder></PropertyGroup>
+  <!--
+    The popup of the user warning is a program of its own. It is published here, and goes into the folder Popup of every program that uses this library.
+    That happens in a process and in folders of its own, because the app builds the same card with other settings at the same time.
+  -->
+  <PropertyGroup>
+    <PopupWork>$(MSBuildProjectDirectory)/obj/PopupBuild</PopupWork>
+    <PopupFolder>$(MSBuildProjectDirectory)/obj/Popup/</PopupFolder>
+    <DotNetProgram>$(DOTNET_HOST_PATH)</DotNetProgram>
+    <DotNetProgram Condition="'$(DotNetProgram)' == ''">dotnet</DotNetProgram>
+  </PropertyGroup>
   <ItemGroup>
-    <!-- For the restore, and so that Visual Studio builds it first. -->
-    <ProjectReference Include="$(PopupProject)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishDir;OutputPath" Private="false" ExcludeAssets="all" />
     <PopupSource Include="..\OpenPackager.Popup\*.cs;..\OpenPackager.Popup\*.csproj;..\OpenPackager.Popup\app.manifest;..\OpenPackager.Popup.Ui\*.cs;..\OpenPackager.Popup.Ui\*.axaml;..\OpenPackager.Popup.Ui\*.csproj;..\..\Directory.Packages.props;..\..\Directory.Build.props" />
   </ItemGroup>
-  <Target Name="PublishPopup" Inputs="@(PopupSource)" Outputs="$(PopupFolder)OpenPackager.Popup.exe" DependsOnTargets="ResolveProjectReferences">
-    <MSBuild Projects="$(PopupProject)" Targets="Publish" Properties="Configuration=Release;PublishDir=$(PopupFolder)" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;IncludeNativeLibrariesForSelfExtract;EnableCompressionInSingleFile;DebugType;OutputPath;OutDir;TargetFramework" />
+  <Target Name="PublishPopup" Inputs="@(PopupSource)" Outputs="$(PopupFolder)OpenPackager.Popup.exe" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="&quot;$(DotNetProgram)&quot; publish ../OpenPackager.Popup/OpenPackager.Popup.csproj -c Release -o &quot;$(PopupFolder.TrimEnd('/'))&quot; --artifacts-path &quot;$(PopupWork)&quot; -nodeReuse:false -v quiet -nologo" WorkingDirectory="$(MSBuildProjectDirectory)" />
     <Touch Files="$(PopupFolder)OpenPackager.Popup.exe" />
   </Target>
   <Target Name="AddPopup" DependsOnTargets="PublishPopup" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems">

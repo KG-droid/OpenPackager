@@ -126,6 +126,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     [RelayCommand] private void ToggleGuide() => ShowsGuide = !ShowsGuide;
     public GuideTopic? GuideTopic => Guide.Find(CurrentPage?.Key);
     /// <summary>Asks for the whole guide, starting at a topic.</summary>
+    public event Action? CompanyRequested;
+    /// <summary>Asks the main window for the company's logo and colour.</summary>
+    public void ShowCompany() => CompanyRequested?.Invoke();
     public event Action<GuideTopic>? GuideRequested;
     [RelayCommand] private void OpenGuide() => GuideRequested?.Invoke(GuideTopic ?? Guide.Topics[0]);
 
