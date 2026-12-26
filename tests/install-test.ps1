@@ -1,0 +1,118 @@
+<#
+Installs and removes real packages. It creates accounts, services, tasks and trusted certificates, so it only runs on a
+build server unless -Force is given. Use a virtual machine.
+#>
+param([string]$Opkg, [string]$App, [string]$Pictures, [switch]$Force)
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
+
+$failures = 0
+function Check([string]$what, [scriptblock]$test) {
+    $ok = $false
+    try { $ok = [bool](& $test) } catch { $what += " ($($_.Exception.Message))" }
+    if ($ok) { Write-Host "  ok    $what" } else { Write-Host "  FAIL  $what"; $script:failures++ }
+}
+function Opkg { & $Opkg @args | Out-Host; if ($LASTEXITCODE) { throw "opkg $($args[0]) returned $LASTEXITCODE" } }
+function Msi([string]$arguments) {
+    $log = Join-Path $work 'msi.log'
+    $p = Start-Process msiexec "$arguments /qn /l*v `"$log`"" -PassThru -Wait
+    if ($p.ExitCode -notin 0, 3010) { Write-Host "  FAIL  msiexec $arguments returned $($p.ExitCode)"; $script:failures++; Get-Content $log | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 25 | Out-Host }
+}
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Picture([string]$name) {
+    if (-not $Pictures) { return }
+    New-Item -ItemType Directory -Force $Pictures | Out-Null
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $image.Save((Join-Path $Pictures "$name.png"))
+}
+
+$work = Join-Path ([System.IO.Path]::GetTempPath()) "openpackager-install-test"
+Remove-Item $work -Recurse -Force -ErrorAction Ignore
+New-Item -ItemType Directory "$work\app" | Out-Null
+Set-Location $work
+Copy-Item $Opkg app\contoso.exe
+'hello' | Set-Content app\readme.txt
+
+Write-Host 'Building'
+$env:OPENPACKAGER_PFX_PASSWORD = 'Test-' + [guid]::NewGuid()
+Opkg new test.opkg --name 'Contoso Test' --manufacturer Contoso --from app --exe contoso.exe
+Opkg cert 'CN=Contoso' "$work\test.pfx" --password $env:OPENPACKAGER_PFX_PASSWORD
+Opkg tools install
+$cer = Get-ChildItem *.cer | Select-Object -First 1
+$thumbprint = (Get-PfxCertificate $cer).Thumbprint
+$other = New-SelfSignedCertificate -Subject 'CN=Contoso Payload' -CertStoreLocation Cert:\CurrentUser\My
+Export-Certificate $other payload.cer | Out-Null
+
+$p = Get-Content test.opkg -Raw | ConvertFrom-Json -AsHashtable
+$exe = $p.Shortcuts[0].TargetFileId
+$p.Signing = @{ Source = 'PfxFile'; PfxPath = 'test.pfx'; TimestampUrl = '' }
+$p.Msi.Ui = 'Wizard'
+$p.Registry = @(@{ Id = 'r1'; Key = 'SOFTWARE\ContosoTest'; Name = 'Path'; Value = '[INSTALLDIR]' }, @{ Id = 'r2'; Key = 'SOFTWARE\ContosoTest'; Name = 'Mode'; Value = '[MODE]' })
+$p.Properties = @(@{ Id = 'MODE'; Name = 'MODE'; Value = 'standard'; Secure = $true }, @{ Id = 'USERPASSWORD'; Name = 'USERPASSWORD'; Value = ''; Secure = $true; Hidden = $true })
+$p.Environment = @(@{ Id = 'e1'; Name = 'CONTOSO_TEST'; Value = '[INSTALLDIR]' })
+$p.Services = @(@{ Id = 'svc'; Name = 'ContosoTestSvc'; DisplayName = 'Contoso Test Service'; FileId = $exe; StartOnInstall = $false; Start = 'Manual' })
+$p.ScheduledTasks = @(@{ Id = 't1'; Name = 'Contoso Test Task'; FileId = $exe; Arguments = 'help "a b"' })
+$p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPeople' })
+$p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
+$p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
+$p.CustomActions = @(@{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "Set-Content -LiteralPath '[INSTALLDIR]marker.txt' -Value 'from script'"; Anchor = 'InstallFiles' })
+$p | ConvertTo-Json -Depth 20 | Set-Content test.opkg
+Opkg build test.opkg --out "$work\out"
+$msi = (Get-ChildItem out\*.msi).FullName; $msix = (Get-ChildItem out\*.msix).FullName
+Check 'MSI is signed' { (Get-AuthenticodeSignature $msi).SignerCertificate.Thumbprint -eq $thumbprint }
+Opkg check $msi
+
+$folder = 'C:\Program Files\Contoso Test'
+$secret = 'Pw1!' + [guid]::NewGuid()
+Write-Host 'Installing the MSI'
+Msi "/i `"$msi`" USERPASSWORD=$secret"
+Check 'files' { Test-Path "$folder\contoso.exe" }
+Check 'registry' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Path -like "$folder*" }
+Check 'environment variable' { [Environment]::GetEnvironmentVariable('CONTOSO_TEST', 'Machine') -like "$folder*" }
+Check 'shortcut' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Test.lnk" }
+Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
+Check 'scheduled task and its arguments' { (Get-ScheduledTask 'Contoso Test Task').Actions[0].Arguments -eq 'help "a b"' }
+Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$($other.Thumbprint)" }
+Check 'user' { Get-LocalUser contosotest }
+Check 'group membership' { (Get-LocalGroupMember 'Contoso Testers').Name -like '*\contosotest' }
+Check 'PowerShell action' { (Get-Content "$folder\marker.txt") -eq 'from script' }
+Check 'password is not in the log' { -not (Select-String -Path "$work\msi.log" -SimpleMatch $secret -Quiet) }
+
+Write-Host 'Removing the MSI'
+Msi "/x `"$msi`""
+Check 'files are gone' { -not (Test-Path "$folder\contoso.exe") }
+Check 'registry is gone' { -not (Test-Path HKLM:\SOFTWARE\ContosoTest) }
+Check 'service is gone' { -not (Get-Service ContosoTestSvc -ErrorAction Ignore) }
+Check 'task is gone' { -not (Get-ScheduledTask 'Contoso Test Task' -ErrorAction Ignore) }
+Check 'certificate is gone' { -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$($other.Thumbprint)") }
+Check 'user is gone' { -not (Get-LocalUser contosotest -ErrorAction Ignore) }
+Check 'group is gone' { -not (Get-LocalGroup 'Contoso Testers' -ErrorAction Ignore) }
+
+Write-Host 'Installing with a transform'
+Opkg set $msi MODE=custom --out "$work\test.mst"
+Msi "/i `"$msi`" TRANSFORMS=`"$work\test.mst`" USERPASSWORD=$secret"
+Check 'transform changed the property' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Mode -eq 'custom' }
+Msi "/x `"$msi`""
+
+Write-Host 'Installing the MSIX'
+Import-Certificate $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Check 'MSIX signature is trusted' { (Get-AuthenticodeSignature $msix).Status -eq 'Valid' }
+Check 'MSIX installs' { Add-AppxPackage $msix; $true }
+$package = Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso'
+Check 'MSIX is registered' { $package.Status -eq 'Ok' }
+Check 'MSIX files' { Test-Path (Join-Path $package.InstallLocation 'contoso.exe') }
+Check 'MSIX uninstalls' { $package | Remove-AppxPackage; -not (Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
+
+if ($Pictures) {
+    $ui = Start-Process msiexec "/i `"$msi`"" -PassThru
+    Start-Sleep 8; Picture 'wizard'; Stop-Process $ui -Force
+    $window = Start-Process $App "`"$work\test.opkg`"" -PassThru
+    Start-Sleep 12; Picture 'app'
+    Check 'app is running' { -not $window.HasExited }
+    Stop-Process $window -Force -ErrorAction Ignore
+}
+Set-Location $PSScriptRoot
+if ($failures) { throw "$failures check(s) failed." }
+Write-Host 'Everything worked.'

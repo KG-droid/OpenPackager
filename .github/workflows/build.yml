@@ -8,8 +8,8 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
       - run: dotnet build -c Release
@@ -17,7 +17,16 @@ jobs:
       - run: dotnet run --project tests/OpenPackager.App.Tests -c Release --no-build
       - run: dotnet publish src/OpenPackager.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
       - run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
-      - uses: actions/upload-artifact@v4
+      - name: Install and remove real packages
+        shell: pwsh
+        run: tests/install-test.ps1 -Opkg "$PWD/publish/opkg.exe" -App "$PWD/publish/OpenPackager.exe" -Pictures "$PWD/pictures"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
         with:
           name: OpenPackager-win-x64
           path: |
