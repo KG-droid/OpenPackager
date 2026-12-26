@@ -105,6 +105,13 @@ opkg assist publish Contoso.opkg --say "Contoso Desk by Contoso. MSI only, with 
 
 It only talks about the package. For anything else it says so and changes nothing.
 
+| Model | Download | Memory | License |
+|---|---|---|---|
+| `granite` (Granite 4.2 3B, IBM), the default | 2.2 GB | 6 GB | Apache 2.0 |
+| `qwen` (Qwen3.5 4B, Alibaba) | 3.0 GB | 8 GB | Apache 2.0 |
+
+The assistant only talks about the package. It declines anything else.
+
 Look through the project before you build it. A small model can misunderstand you.
 
 ### capture

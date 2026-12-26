@@ -26,8 +26,12 @@ public sealed class LocalModel : ITextModel, IDisposable
         UseRuntime();
         var settings = new ModelParams(path) { ContextSize = 8192, GpuLayerCount = 0, Threads = Math.Max(1, Environment.ProcessorCount / 2), BatchThreads = Environment.ProcessorCount };
         progress?.Report(new("Loading the model"));
-        try { return new(await LLamaWeights.LoadFromFileAsync(settings, cancellationToken, new Progress<float>(p => progress?.Report(new("Loading the model", p)))), settings, prefix); }
+        LocalModel model;
+        try { model = new(await LLamaWeights.LoadFromFileAsync(settings, cancellationToken, new Progress<float>(p => progress?.Report(new("Loading the model", p)))), settings, prefix); }
         catch (Exception ex) when (ex is LLama.Exceptions.RuntimeError or TypeInitializationException or DllNotFoundException) { throw new BuildException($"The model could not be loaded. {ex.Message}"); }
+        // The library knows the usual ways to write a conversation, but not all of them.
+        try { model.Text("a", "b"); return model; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { model.Dispose(); throw new BuildException("This model writes conversations in a way that is not supported yet. Choose another one."); }
     }
 
     private static void UseRuntime()
@@ -46,12 +50,13 @@ public sealed class LocalModel : ITextModel, IDisposable
     private LLamaContext.State? start;
     private LLamaToken[] startTokens = [];
 
-    private LLamaToken[] Prompt(string system, string user)
+    private LLamaToken[] Prompt(string system, string user) => context!.Tokenize(Text(system, user), true, true);
+    private string Text(string system, string user)
     {
         var template = new LLamaTemplate(weights) { AddAssistant = true };
         template.Add("system", system);
         template.Add("user", user);
-        return context!.Tokenize(System.Text.Encoding.UTF8.GetString(template.Apply()) + prefix, true, true);
+        return System.Text.Encoding.UTF8.GetString(template.Apply()) + prefix;
     }
 
     public async Task PrepareAsync(string system, CancellationToken cancellationToken)
