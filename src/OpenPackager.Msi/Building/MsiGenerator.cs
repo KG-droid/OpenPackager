@@ -249,13 +249,18 @@ public sealed partial class MsiGenerator
         var (path, anchor) = item.Target switch
         {
             PermissionTarget.Folder => ($"[{item.TargetId}]", "InstallFiles"), PermissionTarget.File => ($"[#{item.TargetId}]", "InstallFiles"), PermissionTarget.Service => (service, "InstallServices"),
-            _ => ($"Registry::{registry?.Root switch { RegistryRoot.ClassesRoot => "HKEY_CLASSES_ROOT", RegistryRoot.CurrentUser => "HKEY_CURRENT_USER", RegistryRoot.Users => "HKEY_USERS", _ => "HKEY_LOCAL_MACHINE" }}\\{registry?.Key}", "WriteRegistryValues")
+            _ => (registry?.Key ?? "", "WriteRegistryValues")
         };
         // New entries go in front of the others. On a repair they are already there.
         var start = "$ErrorActionPreference='Stop'; $sid = " + (Sddl.WellKnown.Any(w => w.Alias == account) || account.StartsWith("S-1-", StringComparison.Ordinal)
             ? "(New-Object Security.Principal.SecurityIdentifier <1>).Value; " : "(New-Object Security.Principal.NTAccount <1>).Translate([Security.Principal.SecurityIdentifier]).Value; ");
         const string insert = " if ($s -notmatch ('\\((A|D);(?!\\w*ID)\\w*;[^;]*;;;' + $sid + '\\)')) { $s = $s -replace '^(D:[A-Z]*)', ('$1' + <2>.Replace('@', $sid)); ";
-        var script = item.Target == PermissionTarget.Service
+        // Get-Acl and Set-Acl are not dependable for registry keys in Windows PowerShell.
+        var root = registry?.Root switch { RegistryRoot.ClassesRoot => "ClassesRoot", RegistryRoot.CurrentUser => "CurrentUser", RegistryRoot.Users => "Users", _ => "LocalMachine" };
+        var script = item.Target == PermissionTarget.RegistryKey
+            ? start + $"$k = [Microsoft.Win32.Registry]::{root}.OpenSubKey(<0>, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [Security.AccessControl.RegistryRights]'ReadPermissions,ChangePermissions'); "
+                + "$a = $k.GetAccessControl('Access'); $s = $a.GetSecurityDescriptorSddlForm('Access');" + insert + "$a.SetSecurityDescriptorSddlForm($s, 'Access'); $k.SetAccessControl($a) }"
+            : item.Target == PermissionTarget.Service
             ? start + "$s = (sc.exe sdshow <0> | Where-Object { $_ -like 'D:*' });" + insert + "sc.exe sdset <0> $s; exit $LASTEXITCODE }"
             : start + "$a = Get-Acl -LiteralPath <0>; $s = $a.GetSecurityDescriptorSddlForm('Access');" + insert + "$a.SetSecurityDescriptorSddlForm($s, 'Access'); Set-Acl -LiteralPath <0> -AclObject $a }";
         EnsureStandardAction(anchor);

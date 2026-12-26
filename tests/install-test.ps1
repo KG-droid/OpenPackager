@@ -16,7 +16,13 @@ function Opkg { & $Opkg @args | Out-Host; if ($LASTEXITCODE) { throw "opkg $($ar
 function Msi([string]$arguments) {
     $log = Join-Path $work 'msi.log'
     $p = Start-Process msiexec "$arguments /qn /l*v `"$log`"" -PassThru -Wait
-    if ($p.ExitCode -notin 0, 3010) { Write-Host "  FAIL  msiexec $arguments returned $($p.ExitCode)"; $script:failures++; Get-Content $log | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 25 | Out-Host }
+    if ($p.ExitCode -notin 0, 3010) {
+        # Run the script that failed once more, against a key of its own, to see what it says.
+        New-Item HKLM:\SOFTWARE\ContosoTest -Force | Out-Null
+        $text = Get-Content $log -Raw
+        if ($text -match '(?s)Note: 1: 1722 2: (\w+) 3:.*? 4: ("[^"]+powershell\.exe".*?)\s*\r?\nMSI') { Write-Host "Running $($Matches[1]) again"; Set-Content "$work\again.cmd" $Matches[2].Replace('%', '%%'); cmd /c "$work\again.cmd" 2>&1 | Out-Host }
+        Remove-Item HKLM:\SOFTWARE\ContosoTest -Recurse
+ Write-Host "  FAIL  msiexec $arguments returned $($p.ExitCode)"; $script:failures++; Get-Content $log | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 25 | Out-Host }
 }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Picture([string]$name) {
