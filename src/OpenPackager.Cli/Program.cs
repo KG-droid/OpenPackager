@@ -211,6 +211,7 @@ async Task<int> Run(string[] args)
             }
             var scope = CaptureScope.Default();
             var before = step == "finish" ? ComputerSnapshot.Load(ComputerSnapshot.DefaultPath) : ComputerSnapshot.Take(scope, null, cancel.Token);
+            Console.WriteLine($"Looked at {before.FileCount:N0} files and {before.KeyCount:N0} registry keys.");
             if (step == "start") { before.Save(ComputerSnapshot.DefaultPath); Console.WriteLine("Install the program now, then run: opkg capture finish <folder>"); return 0; }
             if (step == "run")
             {

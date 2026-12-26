@@ -23,7 +23,7 @@ public sealed record CaptureScope(IReadOnlyList<string> Folders, IReadOnlyList<s
         return new(
             [drive, local, roaming, Folder(Environment.SpecialFolder.DesktopDirectory), Folder(Environment.SpecialFolder.CommonDesktopDirectory), Folder(Environment.SpecialFolder.CommonStartMenu), Folder(Environment.SpecialFolder.StartMenu), Path.Combine(windows, "Fonts"), Path.Combine(windows, @"System32\Tasks")],
             [
-                windows, Path.Combine(drive, "Users"), Path.Combine(drive, "Recovery"), Path.Combine(drive, "PerfLogs"), Path.Combine(drive, "System Volume Information"), Path.Combine(drive, "$Recycle.Bin"), Path.Combine(drive, "$WinREAgent"), Path.Combine(drive, "Windows.old"),
+                windows, Path.Combine(drive, "Users"), Path.Combine(drive, "Recovery"), Path.Combine(drive, "PerfLogs"), Path.Combine(drive, "System Volume Information"), Path.Combine(drive, "$Recycle.Bin"), Path.Combine(drive, "$WinREAgent"), Path.Combine(drive, "Windows.old"), Path.Combine(drive, "WindowsAzure"),
                 Path.Combine(data, "Microsoft"), Path.Combine(data, "Package Cache"), Path.Combine(data, "Packages"), Path.Combine(data, "USOShared"), Path.Combine(data, "USOPrivate"), Path.Combine(data, "NVIDIA Corporation"), Path.Combine(drive, @"Program Files\WindowsApps"), Path.Combine(drive, @"Program Files\Windows Defender"),
                 Path.Combine(local, "Temp"), Path.Combine(local, "Microsoft"), Path.Combine(local, "Packages"), Path.Combine(local, "ConnectedDevicesPlatform"), Path.Combine(local, "D3DSCache"), Path.Combine(local, "CrashDumps"), Path.Combine(local, "OpenPackager"), Path.Combine(local, "Google"), Path.Combine(local, "Mozilla"), Path.Combine(local, "NVIDIA"),
                 Path.Combine(roaming, "Microsoft"), Path.Combine(roaming, "Mozilla"), Path.Combine(windows, @"System32\Tasks\Microsoft")
@@ -44,17 +44,8 @@ public sealed record CaptureScope(IReadOnlyList<string> Folders, IReadOnlyList<s
     public bool IncludesKey(string key)
     {
         foreach (var skipped in SkippedKeys) if (Matches(key, skipped)) return false;
-        foreach (var parent in (string[])[@"SOFTWARE\Microsoft", @"SOFTWARE\WOW6432Node\Microsoft"])
-        {
-            var at = key.IndexOf(parent, StringComparison.OrdinalIgnoreCase);
-            if (at < 0) continue;
-            var rest = key[(at + parent.Length)..];
-            if (rest.Length > 0 && rest[0] != '\\') continue;
-            rest = rest.TrimStart('\\') + "\\";
-            // On the way to one of the keys, or below it.
-            return rest == "\\" || MicrosoftKeys.Any(k => (k + "\\").StartsWith(rest, StringComparison.OrdinalIgnoreCase) || rest.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase));
-        }
-        return true;
+        // On the way to one of the keys, or below it.
+        return UnderMicrosoft(key) is not { } rest || rest == "\\" || MicrosoftKeys.Any(k => (k + "\\").StartsWith(rest, StringComparison.OrdinalIgnoreCase) || rest.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase));
 
         static bool Matches(string key, string pattern)
         {
@@ -62,6 +53,17 @@ public sealed record CaptureScope(IReadOnlyList<string> Folders, IReadOnlyList<s
             var at = key.IndexOf(pattern, StringComparison.OrdinalIgnoreCase);
             return at >= 0 && (at + pattern.Length == key.Length || key[at + pattern.Length] == '\\');
         }
+    }
+
+    /// <summary>Whether the values of a key matter, rather than only those of the keys below it.</summary>
+    internal bool IncludesValues(string key) => UnderMicrosoft(key) is not { } rest || MicrosoftKeys.Any(k => rest.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The part of a key below Microsoft's own one, with a backslash at the end. Null for the keys of others.</summary>
+    private static string? UnderMicrosoft(string key)
+    {
+        foreach (var parent in (string[])[@"SOFTWARE\WOW6432Node\Microsoft", @"SOFTWARE\Microsoft"])
+            if (key.IndexOf(parent, StringComparison.OrdinalIgnoreCase) is >= 0 and var at && (at + parent.Length == key.Length || key[at + parent.Length] == '\\')) return key[(at + parent.Length)..].TrimStart('\\') + "\\";
+        return null;
     }
 }
 
@@ -77,6 +79,7 @@ public sealed class ComputerSnapshot
     /// <summary>Where the app and the command line keep the snapshot between the two halves of a capture.</summary>
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "Capture", "before.bin");
     public int FileCount => Files.Count;
+    public int KeyCount => Keys.Count;
 
     public static ComputerSnapshot Take(CaptureScope scope, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -90,45 +93,54 @@ public sealed class ComputerSnapshot
     private void ReadFiles(CaptureScope scope, IProgress<BuildProgress>? progress, CancellationToken cancel)
     {
         var skipped = scope.SkippedFolders.Concat(scope.Folders).Concat(scope.FlatFolders).Select(Path.TrimEndingDirectorySeparator).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var folders = scope.Folders.Where(Directory.Exists).Select(f => (Folder: f, Deep: true)).Concat(scope.FlatFolders.Where(Directory.Exists).Select(f => (Folder: f, Deep: false))).DistinctBy(f => (Path.TrimEndingDirectorySeparator(f.Folder).ToUpperInvariant(), f.Deep));
-        Parallel.ForEach(folders, new() { CancellationToken = cancel, MaxDegreeOfParallelism = 4 }, folder =>
+        // Every folder near the top is a piece of work of its own, so several can be read at once.
+        var work = new List<(string Folder, bool Deep)>();
+        foreach (var folder in scope.Folders.Where(Directory.Exists).DistinctBy(Path.TrimEndingDirectorySeparator, StringComparer.OrdinalIgnoreCase)) Split(folder, 2);
+        work.AddRange(scope.FlatFolders.Where(Directory.Exists).Select(f => (f, false)));
+        void Split(string folder, int levels)
         {
-            var files = new FileSystemEnumerable<(string Path, long Size, long Time)>(folder.Folder, (ref e) => (e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks),
-                new() { IgnoreInaccessible = true, RecurseSubdirectories = folder.Deep, AttributesToSkip = FileAttributes.ReparsePoint })
-            {
-                ShouldIncludePredicate = (ref e) => !e.IsDirectory,
-                // The other folders of the scope are read on their own.
-                ShouldRecursePredicate = (ref e) => !skipped.Contains(e.ToFullPath())
-            };
+            if (levels == 0) { work.Add((folder, true)); return; }
+            work.Add((folder, false));
+            foreach (var child in new DirectoryInfo(folder).EnumerateDirectories("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })) if (!skipped.Contains(child.FullName)) Split(child.FullName, levels - 1);
+        }
+        Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(work, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), new() { CancellationToken = cancel, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount * 2, 4, 16) }, unit =>
+        {
             var batch = new List<(string, long, long)>();
-            foreach (var file in files) { batch.Add(file); if (batch.Count % 2048 == 0) cancel.ThrowIfCancellationRequested(); }
-            lock (Files) { foreach (var (path, size, time) in batch) Files[path] = (size, time); progress?.Report(new($"{Files.Count:N0} files")); }
+            try
+            {
+                var files = new FileSystemEnumerable<(string Path, long Size, long Time)>(unit.Folder, (ref e) => (e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks),
+                    new() { IgnoreInaccessible = true, RecurseSubdirectories = unit.Deep, AttributesToSkip = FileAttributes.ReparsePoint, BufferSize = 1 << 16 })
+                {
+                    ShouldIncludePredicate = (ref e) => !e.IsDirectory,
+                    // The other folders of the scope are read on their own.
+                    ShouldRecursePredicate = (ref e) => !skipped.Contains(e.ToFullPath())
+                };
+                foreach (var file in files) { batch.Add(file); if (batch.Count % 2048 == 0) cancel.ThrowIfCancellationRequested(); }
+            }
+            catch (DirectoryNotFoundException) { } // Deleted meanwhile.
+            lock (Files) { foreach (var (path, size, time) in batch) Files[path] = (size, time); if (batch.Count > 500) progress?.Report(new($"{Files.Count:N0} files")); }
         });
     }
 
     private void ReadRegistry(CaptureScope scope, CancellationToken cancel)
     {
-        Parallel.ForEach(scope.Keys, new() { CancellationToken = cancel, MaxDegreeOfParallelism = 3 }, name =>
-        {
-            using var key = OpenKey(name);
-            if (key is null) return;
-            var found = new List<(string, Value[])>();
-            Read(key, name);
-            lock (Keys) foreach (var (path, values) in found) Keys[path] = values;
+        Parallel.ForEach(scope.Keys, new ParallelOptions { CancellationToken = cancel }, name => { using var key = OpenKey(name); if (key is not null) Read(key, name, 0); });
 
-            void Read(RegistryKey key, string path)
+        void Read(RegistryKey key, string path, int depth)
+        {
+            cancel.ThrowIfCancellationRequested();
+            Value[] values = scope.IncludesValues(path) ? [.. key.GetValueNames().Select(n => new Value(n, HashOf(key, n)))] : [];
+            lock (Keys) Keys[path] = values;
+            var children = key.GetSubKeyNames();
+            if (depth < 2 && children.Length > 1) Parallel.ForEach(children, new ParallelOptions { CancellationToken = cancel }, ReadChild); else foreach (var child in children) ReadChild(child);
+            void ReadChild(string child)
             {
-                cancel.ThrowIfCancellationRequested();
-                found.Add((path, [.. key.GetValueNames().Select(n => new Value(n, HashOf(key, n)))]));
-                foreach (var child in key.GetSubKeyNames())
-                {
-                    var childPath = path + "\\" + child;
-                    if (!scope.IncludesKey(childPath)) continue;
-                    try { using var opened = key.OpenSubKey(child); if (opened is not null) Read(opened, childPath); }
-                    catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { } // Some keys are for the system only, and some go away meanwhile.
-                }
+                var childPath = path + "\\" + child;
+                if (!scope.IncludesKey(childPath)) return;
+                try { using var opened = key.OpenSubKey(child); if (opened is not null) Read(opened, childPath, depth + 1); }
+                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { } // Some keys are for the system only, and some go away meanwhile.
             }
-        });
+        }
     }
 
     /// <summary>Opens a key written with its short root, such as HKLM\SOFTWARE\Contoso.</summary>
@@ -147,7 +159,7 @@ public sealed class ComputerSnapshot
             {
                 byte[] b => b, string s => Encoding.Unicode.GetBytes(s), string[] many => Encoding.Unicode.GetBytes(string.Join('\0', many)), int i => BitConverter.GetBytes(i), long l => BitConverter.GetBytes(l), _ => []
             };
-            var hash = 14695981039346656037UL ^ (ulong)key.GetValueKind(name);
+            var hash = 14695981039346656037UL ^ (ulong)bytes.Length;
             foreach (var b in bytes) hash = (hash ^ b) * 1099511628211UL;
             return hash;
         }

@@ -5,6 +5,7 @@
     <Description>Command line tool for building and editing MSI and MSIX packages.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\OpenPackager.Assistant\OpenPackager.Assistant.csproj" />
     <ProjectReference Include="..\OpenPackager.Msi\OpenPackager.Msi.csproj" />
     <ProjectReference Include="..\OpenPackager.Msix\OpenPackager.Msix.csproj" />
   </ItemGroup>

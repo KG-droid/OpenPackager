@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/OpenPackager.App/OpenPackager.App.csproj" />
+    <Project Path="src/OpenPackager.Assistant/OpenPackager.Assistant.csproj" />
     <Project Path="src/OpenPackager.Cli/OpenPackager.Cli.csproj" />
     <Project Path="src/OpenPackager.Core/OpenPackager.Core.csproj" />
     <Project Path="src/OpenPackager.Msi/OpenPackager.Msi.csproj" />

@@ -17,6 +17,7 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Avalonia.Controls.DataGrid" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <ProjectReference Include="..\OpenPackager.Assistant\OpenPackager.Assistant.csproj" />
     <ProjectReference Include="..\OpenPackager.Msi\OpenPackager.Msi.csproj" />
     <ProjectReference Include="..\OpenPackager.Msix\OpenPackager.Msix.csproj" />
   </ItemGroup>

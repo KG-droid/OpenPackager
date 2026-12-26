@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <ProjectReference Include="..\..\src\OpenPackager.Assistant\OpenPackager.Assistant.csproj" />
     <ProjectReference Include="..\..\src\OpenPackager.Msi\OpenPackager.Msi.csproj" />
     <ProjectReference Include="..\..\src\OpenPackager.Msix\OpenPackager.Msix.csproj" />
   </ItemGroup>

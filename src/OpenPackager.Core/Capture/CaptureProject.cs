@@ -249,6 +249,12 @@ internal static class ShellLink
                 shell.GetPath(target, target.Capacity, 0, 0);
                 shell.GetArguments(arguments, arguments.Capacity);
                 shell.GetDescription(description, description.Capacity);
+                // A web page or an app is not a file.
+                if (target.Length == 0)
+                {
+                    shell.GetIDList(out var list);
+                    if (list != 0) { if (SHGetNameFromIDList(list, 0x80068000, out var address) == 0) { target.Append(Marshal.PtrToStringUni(address)); Marshal.FreeCoTaskMem(address); } Marshal.FreeCoTaskMem(list); }
+                }
                 result = (target.ToString(), arguments.ToString(), description.ToString());
             }
             catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidCastException) { }
@@ -259,6 +265,8 @@ internal static class ShellLink
         thread.Join();
         return result;
     }
+
+    [DllImport("shell32.dll")] private static extern int SHGetNameFromIDList(nint list, uint kind, out nint name);
 
     [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellLinkW

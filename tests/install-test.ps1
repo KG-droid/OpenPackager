@@ -269,10 +269,11 @@ $c = Get-Content "$work\captured\Contoso Setup.opkg" -Raw | ConvertFrom-Json -As
 Check 'capture found the program' { $c.Product.Name -eq 'Contoso Setup' -and $c.Product.Manufacturer -eq 'Contoso' -and ($c.Files | Where-Object Name -eq 'contoso.exe') }
 Check 'capture found the settings' { ($c.Registry | Where-Object { $_.Key -eq 'SOFTWARE\ContosoSetup' -and $_.Name -eq 'Name' }).Value -eq 'captured' }
 Check 'capture found the shortcut' { $c.Shortcuts | Where-Object { $_.TargetFileId -in $c.Files.Id } }
+Check 'capture found the web shortcut' { $c.Shortcuts | Where-Object CustomTarget -like 'http*' }
 Opkg build "$work\captured\Contoso Setup.opkg" --msi --out "$work\recaptured" --no-sign
 $again = (Get-ChildItem "$work\recaptured\*.msi").FullName
 Msi "/i `"$again`""
-Check 'captured package installs' { (Test-Path 'C:\Program Files\Contoso Setup\contoso.exe') -and (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'captured' }
+Check 'captured package installs' { (Test-Path 'C:\Program Files\Contoso Test\contoso.exe') -and (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'captured' }
 Msi "/x `"$again`""
 
 Write-Host 'Capturing in a virtual machine (this computer stands in for it)'
@@ -307,7 +308,7 @@ $setup = Setup 'changed' $download
 Check 'download with other contents is refused' { (Start-Setup $setup '/quiet') -eq 1603 }
 Check 'setup cleans up' { -not (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*') }
 $p1 = Start-Process $setup -PassThru; Start-Sleep 3; Picture 'setup-exe'; Stop-Process $p1 -ErrorAction Ignore
-Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse
+Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse -ErrorAction Ignore
 
 Write-Host 'Upgrading'
 # lib.dll goes back from version 2 to 1; same.dll changes without a new version.

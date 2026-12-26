@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Turns a description of a program into a packaging project, with a language model that runs on this computer.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenPackager.Core\OpenPackager.Core.csproj" />
+    <PackageReference Include="LLamaSharp" />
+  </ItemGroup>
+</Project>
