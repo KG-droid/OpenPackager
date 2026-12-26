@@ -141,6 +141,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ShowMsi));
         OnPropertyChanged(nameof(ShowMsix));
+        Page<FilesPage>()?.ShowPermissions();
         OnPropertyChanged(nameof(HasFeatures));
         ShowPages();
     }

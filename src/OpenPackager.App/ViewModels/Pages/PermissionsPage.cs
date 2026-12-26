@@ -41,12 +41,24 @@ public sealed partial class PermissionsPage : PageViewModel
         return item;
     }
 
+    public PermissionItem? Find(PermissionTarget target, string id) => Model.Permissions.FirstOrDefault(p => p.Target == target && p.TargetId == id);
+
     /// <summary>Selects the permissions of a file or folder, creating them when there are none yet.</summary>
     public void EditFor(PermissionTarget target, string id)
     {
-        var item = Model.Permissions.FirstOrDefault(p => p.Target == target && p.TargetId == id);
+        var item = Find(target, id);
         if (item is null) Model.Permissions.Add(item = Create(target, id));
         Editor.SelectById(item.Id);
+    }
+
+    /// <summary>For files and folders that leave the package.</summary>
+    public void RemoveFor(PermissionTarget target, IReadOnlySet<string> ids)
+    {
+        foreach (var item in Model.Permissions.Where(p => p.Target == target && ids.Contains(p.TargetId)).ToList())
+        {
+            foreach (var e in EntriesOf(item).ToList()) Model.PermissionEntries.Remove(e);
+            Model.Permissions.Remove(item);
+        }
     }
 
     // ---- What it applies to ----

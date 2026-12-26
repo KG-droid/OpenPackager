@@ -114,9 +114,10 @@ The folders on the left are places on the computer you install on. The one with 
 - **Mirror directory**, under **Add folder**, keeps the package the same as a folder on your computer. New files are included at the next build and deleted ones are left out. Use it for your publish folder.
 - **Add the files of a folder once** copies the list as it is now. Later changes in the folder are not picked up.
 - **Another place** adds folders such as Program Files, AppData or Windows.
-- Select a file to choose its feature, who may change it, and whether it stays when the program is removed.
+- Select a file to choose its feature, its permissions, and whether it stays when the program is removed.
+- To let people change files in a folder, select it, press the lock above the folders, then **Change permissions**. A lock marks everything that has its own permissions.
 
-In a package you opened, **Extract** saves the selected files.
+In a package you opened, you can take out just the files you need. Select them, with Ctrl or Shift for several, then right-click and choose **Extract**. The search box finds a file in any folder.
 
 ## Registry <!-- registry -->
 
@@ -180,7 +181,7 @@ Creates accounts on the computer itself, not in your company's directory. Keep a
 
 Says who can open, change or run a file, folder, registry key or service.
 
-The usual reason is a program that writes to its own folder, which ordinary users may not do. Press **Add permission**, choose the folder, and let Users change it. Give access to one data folder, not to the whole install folder, because anyone who can change the program can replace it.
+The usual reason is a program that writes to its own folder, which ordinary users may not do. Press **Add permission**, or do it on the Files page. Choose the folder, and let Users change it. Give access to one data folder, not to the whole install folder, because anyone who can change the program can replace it.
 
 Leave **Keep the permissions Windows normally gives** on, unless you want to list everyone yourself.
 

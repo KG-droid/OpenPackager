@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.PermissionsView"
-             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:v="using:OpenPackager.App.Views.Pages"
              x:DataType="vm:PermissionsPage">
   <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Permissions}" DetailWidth="440">
     <c:ListDetail.List>
@@ -13,38 +13,7 @@
           <c:Field Label="Applies to"><ComboBox ItemsSource="{x:Static s:Text.PermissionTargets}" SelectedItem="{Binding Target}" /></c:Field>
           <c:Field Grid.Column="2" Label="Which one" Hint="{Binding TargetHint}"><c:ChoiceBox ItemsSource="{Binding TargetChoices}" Value="{Binding TargetId}" PlaceholderText="Choose" /></c:Field>
         </Grid>
-        <StackPanel Spacing="8" IsVisible="{Binding !IsCustom}">
-          <TextBlock Text="Who gets access" FontWeight="Medium" />
-          <ItemsControl ItemsSource="{Binding Entries}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="vm:PermissionsPage+EntryRow">
-                <StackPanel Spacing="6" Margin="0,0,0,10">
-                  <Grid ColumnDefinitions="*,6,Auto">
-                    <c:ChoiceBox ItemsSource="{Binding Accounts}" Value="{Binding Account}" AutomationProperties.Name="Account" />
-                    <Button Grid.Column="2" Classes="quiet icon" ToolTip.Tip="Remove" AutomationProperties.Name="Remove account" Command="{Binding $parent[UserControl].((vm:PermissionsPage)DataContext).RemoveEntryCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
-                  </Grid>
-                  <TextBox Text="{Binding CustomName}" IsVisible="{Binding IsOther}" PlaceholderText="DOMAIN\name or [PROPERTY]" AutomationProperties.Name="Account name" />
-                  <Grid ColumnDefinitions="96,6,*,38">
-                    <c:ChoiceBox ItemsSource="{Binding Kinds}" Value="{Binding Kind}" AutomationProperties.Name="Allow or deny" />
-                    <c:ChoiceBox Grid.Column="2" ItemsSource="{Binding Levels}" Value="{Binding Level}" AutomationProperties.Name="Access" />
-                  </Grid>
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Button Content="Add account" Command="{Binding AddEntryCommand}" />
-        </StackPanel>
-        <StackPanel Spacing="4" IsVisible="{Binding CanInherit}">
-          <CheckBox Content="Keep the permissions Windows normally gives" IsChecked="{Binding Editor.Selected.KeepInherited}" />
-          <TextBlock Classes="muted" FontSize="12" Text="{Binding InheritHint}" />
-        </StackPanel>
-        <Expander Header="Advanced" HorizontalAlignment="Stretch">
-          <StackPanel Spacing="16">
-            <CheckBox Content="Write the security descriptor myself" IsChecked="{Binding IsCustom}" />
-            <c:Field Label="Security descriptor (SDDL)" IsVisible="{Binding IsCustom}"><TextBox Classes="mono" Text="{Binding Editor.Selected.CustomSddl}" TextWrapping="Wrap" MinHeight="70" /></c:Field>
-            <c:Field Label="Only when"><c:ConditionBox Use="Permission" Value="{Binding Editor.Selected.Condition}" /></c:Field>
-          </StackPanel>
-        </Expander>
+        <v:PermissionEditorView />
       </StackPanel>
     </c:ListDetail.Detail>
   </c:ListDetail>

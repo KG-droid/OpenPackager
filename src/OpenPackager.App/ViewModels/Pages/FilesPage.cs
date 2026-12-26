@@ -26,6 +26,7 @@ public sealed partial class FolderNode(string name) : ObservableObject
     [ObservableProperty] public partial bool IsExpanded { get; set; } = true;
     [ObservableProperty] public partial int FileCount { get; set; }
     [ObservableProperty] public partial bool IsMirrored { get; set; }
+    [ObservableProperty] public partial bool HasPermissions { get; set; }
     public bool IsInstallFolder => Item?.Id == PackageProject.InstallDirId;
     public bool IsWellKnown => Item is not null && WellKnownFolders.Find(Item.Id) is not null;
     /// <summary>Whether its name comes from the disk.</summary>
@@ -34,7 +35,7 @@ public sealed partial class FolderNode(string name) : ObservableObject
 }
 
 /// <summary>A line in the file list: a single file, or one found in a mirrored directory.</summary>
-public sealed record FileRow(FileItem? Item, string Name, long Size, string Version, string Source, FolderSource? Link)
+public sealed record FileRow(FileItem? Item, string Name, long Size, string Version, string Source, FolderSource? Link, bool HasPermissions = false)
 {
     public bool IsLinked => Link is not null;
 }
@@ -94,9 +95,9 @@ public sealed partial class FilesPage : PageViewModel
         }
     }
     private void NotifyReplacement() { foreach (var name in (string[])[nameof(ReplacementChoices), nameof(Replacement), nameof(ReplacementHint), nameof(ShowVersion)]) OnPropertyChanged(name); }
-    partial void OnSelectedLinkChanged(FolderSource? value) => NotifyReplacement();
+    partial void OnSelectedLinkChanged(FolderSource? value) { NotifyReplacement(); ShowPermissions(); }
 
-    public bool HasSelection => SelectedFile is not null || SelectedLink is not null;
+    public bool HasSelection => SelectedFile is not null || SelectedLink is not null || IsFolderShown;
     public bool IsEmpty => Rows.Count == 0 && Links.Count == 0;
     public string FolderPath => SearchText.Length > 0 ? "Search results" : SelectedFolder switch
     {
@@ -104,16 +105,19 @@ public sealed partial class FilesPage : PageViewModel
         { Mirrors: [var place, ..] } => $"{Model.GetDisplayPath(place.Mirror.DirectoryId)}\\{place.Path.Replace('/', '\\')}", _ => ""
     };
     /// <summary>Rows selected in the grid; the view keeps this up to date.</summary>
-    public IReadOnlyList<FileRow> Selection { get; set; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ExtractLabel)), NotifyCanExecuteChangedFor(nameof(ExtractSelectedCommand))]
+    public partial IReadOnlyList<FileRow> Selection { get; set; } = [];
+    public string ExtractLabel => Selection.Count switch { 0 => "Extract selected", 1 => "Extract file", var n => $"Extract {n} files" };
 
-    partial void OnSelectedFolderChanged(FolderNode? value) { if (value is not null) { SearchText = ""; SelectedLink = null; } RefreshRows(); NotifyFolder(); }
-    partial void OnSearchTextChanged(string value) => RefreshRows();
-    partial void OnSelectedRowChanged(FileRow? value) { if (value is not null) SelectedLink = value.Link; NotifyReplacement(); }
+    partial void OnSelectedFolderChanged(FolderNode? value) { folderShown = null; if (value is not null) { SearchText = ""; SelectedLink = null; } RefreshRows(); NotifyFolder(); ShowPermissions(); }
+    partial void OnSearchTextChanged(string value) { RefreshRows(); ShowPermissions(); }
+    partial void OnSelectedRowChanged(FileRow? value) { if (value is not null) SelectedLink = value.Link; NotifyReplacement(); ShowPermissions(); }
 
     private void NotifyFolder() { RenameFolderCommand.NotifyCanExecuteChanged(); RemoveFolderCommand.NotifyCanExecuteChanged(); FolderPermissionsCommand.NotifyCanExecuteChanged(); }
 
-    public override void Activated() { BuildTree(); RefreshRows(); _ = Workspace.CheckMirrorsAsync(); }
-    public override void ProjectChanged() { base.ProjectChanged(); if (!IsCurrent) return; BuildTree(); RefreshRows(); }
+    public override void Activated() { BuildTree(); RefreshRows(); Permissions?.Activated(); ShowPermissions(); _ = Workspace.CheckMirrorsAsync(); }
+    public override void ProjectChanged() { base.ProjectChanged(); if (!IsCurrent) return; BuildTree(); RefreshRows(); ShowPermissions(); }
+    public override void Touched() => Permissions?.Touched();
     public override void Reveal(string itemId)
     {
         if (Model.Files.FirstOrDefault(f => f.Id == itemId) is { } file) { SelectedFolder = Find(Roots, file.DirectoryId); SelectedRow = Rows.FirstOrDefault(r => r.Item == file); }
@@ -151,6 +155,7 @@ public sealed partial class FilesPage : PageViewModel
         var ids = Model.Directories.Select(d => d.Id).ToHashSet();
         var children = Model.Directories.Where(d => d.Id != DirectoryExtensions.Root).ToLookup(d => d.ParentId is { } p && p != DirectoryExtensions.Root && p != d.Id && ids.Contains(p) ? p : "");
         var counts = Model.Files.CountBy(f => f.DirectoryId).ToDictionary();
+        var secured = Model.Permissions.Where(p => p.Target == PermissionTarget.Folder).Select(p => p.TargetId).ToHashSet();
         var mirrors = Model.FolderSources.ToLookup(l => l.DirectoryId, l => new MirrorPlace(l, ""));
         var seen = new HashSet<string>();
         Merge(Roots, "", []);
@@ -172,6 +177,7 @@ public sealed partial class FilesPage : PageViewModel
                 var node = old.FirstOrDefault(n => n.Item is not null && n.Item == item) ?? old.FirstOrDefault(n => (n.Item is null || item is null) && n.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (node is null) node = new(name) { IsExpanded = item is not null }; else old.Remove(node);
                 (node.Item, node.Name, node.Mirrors, node.IsMirrored) = (item, name, own, own.Any(p => p.Path.Length > 0));
+                node.HasPermissions = item is not null && secured.Contains(item.Id);
                 node.FileCount = (item is null ? 0 : counts.GetValueOrDefault(item.Id)) + own.Sum(p => contents[p.Mirror.Id].Files(p.Path).Count);
                 now.Add(node);
             }
@@ -195,10 +201,11 @@ public sealed partial class FilesPage : PageViewModel
         var selected = SelectedRow;
         var result = new List<FileRow>();
         var search = SearchText.Trim();
+        var secured = Model.Permissions.Where(p => p.Target == PermissionTarget.File).Select(p => p.TargetId).ToHashSet();
         foreach (var f in Model.Files.Where(f => search.Length > 0 ? f.Name.Contains(search, StringComparison.OrdinalIgnoreCase) : f.DirectoryId == SelectedFolder?.Item?.Id))
         {
             var info = f.SourcePath.Length > 0 ? new FileInfo(Workspace.Paths.Resolve(f.SourcePath)) : null;
-            result.Add(new(f, f.Name, info is { Exists: true } ? info.Length : f.Size, f.Version ?? "", f.SourcePath.Length == 0 ? "In the package" : info is { Exists: true } ? f.SourcePath : "Missing: " + f.SourcePath, null));
+            result.Add(new(f, f.Name, info is { Exists: true } ? info.Length : f.Size, f.Version ?? "", f.SourcePath.Length == 0 ? "In the package" : info is { Exists: true } ? f.SourcePath : "Missing: " + f.SourcePath, null, secured.Contains(f.Id)));
         }
         // A file listed on its own takes the place of the mirrored one, here as in the package.
         var own = result.Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -214,7 +221,9 @@ public sealed partial class FilesPage : PageViewModel
                 if ((search.Length > 0 || !own.Contains(name)) && new FileInfo(Path.Combine(folder, file)) is { Exists: true } info) result.Add(new(null, name, info.Length, "", path.Length > 0 && search.Length == 0 ? Path.Combine(link.SourceFolder, path.Replace('/', '\\')) : link.SourceFolder, link));
             }
         }
-        Rows = [.. result.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
+        // The same rows stay, or the box that the user is typing in would lose the focus.
+        List<FileRow> rows = [.. result.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
+        if (!rows.SequenceEqual(Rows)) Rows = rows;
         Links = search.Length > 0 ? [] : [.. SelectedFolder?.Mirrors.Select(m => m.Mirror).Distinct() ?? []];
         SelectedRow = selected is null ? null : Rows.FirstOrDefault(r => r.Item == selected.Item && r.Name == selected.Name && r.Link == selected.Link);
         if (SelectedLink is not null && !Model.FolderSources.Contains(SelectedLink)) SelectedLink = null;
@@ -224,11 +233,61 @@ public sealed partial class FilesPage : PageViewModel
 
     private void Refresh() { BuildTree(); RefreshRows(); NotifyFolder(); }
 
-    /// <summary>Opens the permissions of the selected file, or of the folder when no file is selected.</summary>
-    [RelayCommand] private void FilePermissions() { if (SelectedFile is { } file) EditPermissions(PermissionTarget.File, file.Id); }
-    [RelayCommand(CanExecute = nameof(CanSecureFolder))] private void FolderPermissions() => EditPermissions(PermissionTarget.Folder, SelectedFolder!.Id);
-    private bool CanSecureFolder() => SelectedFolder is { IsWellKnown: false, Item: not null };
-    private void EditPermissions(PermissionTarget target, string id) { Workspace.NavigateTo("permissions"); Workspace.Page<PermissionsPage>()!.EditFor(target, id); }
+    // ---- Permissions -----------------------------------------------------------------------------------------------------------
+
+    /// <summary>The editor of the Permissions page, which this page shows for the selected file or folder.</summary>
+    public PermissionsPage? Permissions => Workspace.Page<PermissionsPage>();
+    [ObservableProperty] public partial bool HasPermissions { get; set; }
+    /// <summary>What the user chose for this folder. Until then, only a folder that has permissions shows them.</summary>
+    private bool? folderShown;
+    public bool IsFolderShown => SelectedFile is null && SelectedLink is null && SearchText.Length == 0 && Workspace.ShowMsi && CanSecureFolder() && (folderShown ?? SelectedFolder!.HasPermissions);
+    public bool CanSetPermissions => Workspace.ShowMsi && (SelectedFile is not null || IsFolderShown);
+
+    /// <summary>Shows or hides the permissions of the folder beside the list.</summary>
+    [RelayCommand(CanExecute = nameof(CanSecureFolder))]
+    private void FolderPermissions()
+    {
+        folderShown = !IsFolderShown;
+        SelectedRow = null;
+        SelectedLink = null;
+        ShowPermissions();
+    }
+    private bool CanSecureFolder() => SelectedFolder is { IsWellKnown: false };
+
+    [RelayCommand]
+    private void ChangePermissions()
+    {
+        if (!CanSetPermissions) return;
+        if (SelectedFile is { } file) Permissions!.EditFor(PermissionTarget.File, file.Id);
+        else { folderShown = true; Permissions!.EditFor(PermissionTarget.Folder, TargetFolder); }
+        Refresh();
+        ShowPermissions();
+    }
+
+    [RelayCommand]
+    private void RemovePermissions()
+    {
+        if (!HasPermissions) return;
+        if (SelectedFile is null) folderShown = true;
+        Permissions!.Editor.RemoveCommand.Execute(null);
+        Refresh();
+        ShowPermissions();
+    }
+
+    /// <summary>Points the editor at what is selected here.</summary>
+    public void ShowPermissions()
+    {
+        var item = !CanSetPermissions ? null : SelectedFile is { } file ? Permissions?.Find(PermissionTarget.File, file.Id) : Permissions?.Find(PermissionTarget.Folder, SelectedFolder!.Id);
+        if (item is not null && Permissions!.Editor.Selected != item) Permissions.Editor.SelectById(item.Id);
+        HasPermissions = item is not null;
+        foreach (var name in (string[])[nameof(Permissions), nameof(IsFolderShown), nameof(CanSetPermissions), nameof(HasSelection)]) OnPropertyChanged(name);
+    }
+
+    private void Forget(IReadOnlyCollection<FileItem> files)
+    {
+        Permissions?.RemoveFor(PermissionTarget.File, files.Select(f => f.Id).ToHashSet());
+        foreach (var file in files) Model.Files.Remove(file);
+    }
 
     // ---- Adding --------------------------------------------------------------------------------------------------------------
 
@@ -320,7 +379,7 @@ public sealed partial class FilesPage : PageViewModel
     {
         var files = Selection.Select(r => r.Item).OfType<FileItem>().ToList();
         if (files.Count == 0) { if (SelectedLink is not null) RemoveLink(SelectedLink); return; }
-        foreach (var file in files) Model.Files.Remove(file);
+        Forget(files);
         SelectedRow = null;
         Refresh();
     }
@@ -359,7 +418,8 @@ public sealed partial class FilesPage : PageViewModel
         var files = Model.Files.Where(f => all.Contains(f.DirectoryId)).ToList();
         if (Model.Shortcuts.Any(s => all.Contains(s.DirectoryId))) { Shell.Notify("A shortcut is placed in this folder. Move or remove the shortcut first."); return; }
         if (files.Count > 0 && await Shell.AskAsync($"Remove {node.Name}?", $"{files.Count} file{(files.Count == 1 ? " is" : "s are")} removed from the package with it. Files on disk are not touched.", "Remove", "Cancel") != 0) return;
-        foreach (var file in files) Model.Files.Remove(file);
+        Forget(files);
+        Permissions?.RemoveFor(PermissionTarget.Folder, all);
         foreach (var link in Model.FolderSources.Where(f => all.Contains(f.DirectoryId)).ToList()) Model.FolderSources.Remove(link);
         foreach (var directory in Model.Directories.Where(d => all.Contains(d.Id)).ToList()) Model.Directories.Remove(directory);
         BuildTree();
@@ -376,7 +436,8 @@ public sealed partial class FilesPage : PageViewModel
         SelectedFolder = Find(Roots, item.Id);
     }
 
-    [RelayCommand]
+    private bool CanExtract() => IsPackage && Selection.Any(r => r.Item is not null);
+    [RelayCommand(CanExecute = nameof(CanExtract))]
     private async Task ExtractSelected()
     {
         var files = Selection.Select(r => r.Item).OfType<FileItem>().ToList();

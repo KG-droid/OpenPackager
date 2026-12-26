@@ -79,6 +79,7 @@ public partial class RegistryView : UserControl
 }
 
 public partial class PermissionsView : UserControl { public PermissionsView() => InitializeComponent(); }
+public partial class PermissionEditorView : UserControl { public PermissionEditorView() => InitializeComponent(); }
 
 public partial class SetupUiView : UserControl
 {

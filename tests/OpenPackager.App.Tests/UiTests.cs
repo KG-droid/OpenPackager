@@ -881,7 +881,50 @@ public sealed class UiTests : IDisposable
         main.Show(new ProjectDocument(Sample()));
         var workspace = main.Workspace!;
         workspace.NavigateTo("files");
-        workspace.Page<FilesPage>()!.FolderPermissionsCommand.Execute(null);
+        var files = workspace.Page<FilesPage>()!;
+        Assert.Empty(workspace.Model.Permissions);
+        files.FolderPermissionsCommand.Execute(null);
+        Assert.True(files.IsFolderShown && !files.HasPermissions);
+        files.ChangePermissionsCommand.Execute(null);
+        Assert.True(files.HasPermissions && files.SelectedFolder!.HasPermissions);
+        await Shoot(window, "85-files-folder-permissions");
+
+        // A file has its own, and typing an account is not interrupted when the change is noted.
+        var row = files.Rows.First(r => r.Item is not null);
+        files.SelectedRow = row;
+        Assert.False(files.HasPermissions);
+        files.ChangePermissionsCommand.Execute(null);
+        var editor = files.Permissions!;
+        Assert.Equal((PermissionTarget.File, row.Item!.Id), (editor.Target, editor.TargetId));
+        editor.Entries[0].Account = "?";
+        await Shoot(window, "86-files-file-permissions");
+        var name = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText?.StartsWith("DOMAIN") == true && t.IsEffectivelyVisible);
+        name.Focus();
+        name.Text = "CONTOSO\\Editors";
+        workspace.Settle();
+        await Task.Delay(50);
+        Assert.True(name.IsFocused && files.SelectedFile == row.Item);
+        Assert.Equal("CONTOSO\\Editors", workspace.Model.PermissionEntries.Last().Account);
+
+        // Back to the folder shows the folder's, without it being asked for.
+        files.SelectedRow = null;
+        Assert.True(files.IsFolderShown && files.HasPermissions);
+        Assert.Equal("INSTALLDIR", editor.TargetId);
+        workspace.Filter = PackageFormats.Msix;
+        Assert.False(files.HasSelection);
+        workspace.Filter = PackageFormats.Both;
+
+        // What leaves the package takes its permissions along.
+        files.Selection = [files.Rows.First(r => r.Item == row.Item)];
+        files.RemoveFilesCommand.Execute(null);
+        Assert.Equal("INSTALLDIR", Assert.Single(workspace.Model.Permissions).TargetId);
+        Assert.Single(workspace.Model.PermissionEntries);
+        files.RemovePermissionsCommand.Execute(null);
+        Assert.Empty(workspace.Model.PermissionEntries);
+        Assert.True(files.IsFolderShown && !files.HasPermissions);
+        files.ChangePermissionsCommand.Execute(null);
+
+        workspace.NavigateTo("permissions");
         var page = Assert.IsType<PermissionsPage>(workspace.CurrentPage);
         Assert.Equal("INSTALLDIR", page.TargetId);
         Assert.Equal("BU", Assert.Single(page.Entries).Account);
@@ -1162,6 +1205,41 @@ public sealed class UiTests : IDisposable
         Assert.Equal("Contoso Desk 2", main.Workspace!.Model.Product.Name);
         Assert.Equal("changed", main.Workspace.Model.Properties.Single(p => p.Name == "FROMTABLE").Value);
         await main.GoHomeCommand.ExecuteAsync(null);
+    });
+
+    [Fact]
+    public Task Selected_files_of_an_opened_msi_are_extracted() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var project = Sample();
+        project.Certificates.Clear();
+        project.Msi.Compression = CabCompression.MsZip;
+        var (window, main) = Open();
+        await main.OpenAsync((await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new())).Path);
+        main.Workspace!.NavigateTo("files");
+        var files = main.Workspace.Page<FilesPage>()!;
+        await Shoot(window, "87-files-none");
+        Assert.False(files.ExtractSelectedCommand.CanExecute(null));
+
+        // A right click selects the file and offers to extract it.
+        var grid = window.GetVisualDescendants().OfType<DataGrid>().Single(g => g.IsEffectivelyVisible);
+        var row = grid.GetVisualDescendants().OfType<DataGridRow>().OrderBy(r => r.Bounds.Y).ElementAt(1);
+        var point = row.TranslatePoint(new(30, 10), window)!.Value;
+        window.MouseDown(point, MouseButton.Right);
+        window.MouseUp(point, MouseButton.Right);
+        await Shoot(window, "88-files-extract-menu");
+        Assert.True(grid.ContextMenu!.IsOpen);
+        Assert.Same(row.DataContext, Assert.Single(files.Selection));
+        Assert.True(files.ExtractSelectedCommand.CanExecute(null));
+        grid.ContextMenu.Close();
+
+        grid.SelectedItems.Add(files.Rows.First(r => !r.Equals(row.DataContext)));
+        Assert.Equal("Extract 2 files", files.ExtractLabel);
+        await Shoot(window, "89-files-extract-two");
+        var target = Directory.CreateDirectory(Path.Combine(folder, "taken")).FullName;
+        Assert.True(await files.ExtractAsync([.. files.Selection.Select(r => r.Item!)], target, false));
+        Assert.Equal(files.Selection.Select(r => (r.Name, r.Size)).Order(), new DirectoryInfo(target).GetFiles("*", SearchOption.AllDirectories).Select(f => (f.Name, f.Length)).Order());
+        main.Workspace.IsDirty = false;
     });
 
     [Fact]
