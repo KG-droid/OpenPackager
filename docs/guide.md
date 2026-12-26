@@ -161,6 +161,8 @@ Press **Add variable**, or **Add install folder to PATH** so that people can sta
 
 Programs that Windows starts at set times or when somebody signs in. Choose the program, then when it runs. As with services, give a password as a property and not as text.
 
+If you already have the task on a computer, right-click it in Task Scheduler and choose **Export**. Then press **Import** here and choose the .xml file. OpenPackager picks the program from your package when it has one of that name, and tells you what it could not take over.
+
 ## Certificates <!-- certificates -->
 
 Adds certificates to the computer, for example so that it trusts your company's own programs. Be careful with Trusted Root: the computer then trusts everything that certificate signs.

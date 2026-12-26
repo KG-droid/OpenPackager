@@ -1208,6 +1208,36 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task A_task_from_task_scheduler_is_imported() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("tasks");
+        var page = workspace.Page<TasksPage>()!;
+        var before = page.Count;
+        var file = Path.Combine(folder, "Contoso Sync.xml");
+        File.WriteAllText(file, """
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <Triggers><CalendarTrigger><StartBoundary>2026-01-05T04:30:00</StartBoundary><ScheduleByWeek><DaysOfWeek><Tuesday /><Friday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger><IdleTrigger /></Triggers>
+              <Principals><Principal id="Author"><UserId>S-1-5-18</UserId></Principal></Principals>
+              <Settings><WakeToRun>true</WakeToRun></Settings>
+              <Actions><Exec><Command>D:\Old place\ContosoSync.exe</Command><Arguments>/now</Arguments></Exec></Actions>
+            </Task>
+            """, System.Text.Encoding.Unicode);
+        var import = page.ImportFilesAsync([file]);
+        await Shoot(window, "90-task-notes");
+        Assert.False(import.IsCompleted);
+        window.GetVisualDescendants().OfType<Button>().Last(b => b.Content as string == "OK" && b.IsEffectivelyVisible).Command!.Execute(null);
+        await import;
+        var task = page.Editor.Selected!;
+        Assert.Equal((before + 1, "Contoso Sync", "/now", TaskTrigger.Weekly, "TUE,FRI", "04:30"), (page.Count, task.Name, task.Arguments, task.Trigger, task.Days, task.StartTime));
+        Assert.Equal("ContosoSync.exe", workspace.FileChoices.Single(f => f.Id == task.FileId).Name);
+        await Shoot(window, "91-task-imported");
+    });
+
+    [Fact]
     public Task Selected_files_of_an_opened_msi_are_extracted() => Run(async () =>
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");

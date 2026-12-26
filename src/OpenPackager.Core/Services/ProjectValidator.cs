@@ -112,6 +112,7 @@ public static class ProjectValidator
         {
             if (item.Name.Length == 0 || item.Name.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0) Error("A scheduled task needs a valid name.", "tasks", item.Id, msi, field: "Name");
             if (item.CustomCommand.Length == 0 && !files.Contains(item.FileId)) Error($"Task '{item.Name}' has nothing to run.", "tasks", item.Id, msi, field: "Program");
+            if (item.CustomCommand.Length + item.Arguments.Length > 258) Error($"What task '{item.Name}' runs is too long. Windows allows 261 characters for the program and its arguments together.", "tasks", item.Id, msi, field: "Arguments");
             if (!TimeOnly.TryParseExact(item.StartTime, "HH:mm", out _) && item.Trigger is not (TaskTrigger.AtLogon or TaskTrigger.AtStartup)) Error($"Task '{item.Name}' needs a start time such as 09:00.", "tasks", item.Id, msi, field: "Start time");
             if (item.Account == TaskAccount.Custom && item.UserName.Length == 0) Error($"Task '{item.Name}' needs a user name.", "tasks", item.Id, msi, field: "Account");
             if (LooksLikePlainPassword(item.Password)) Warn($"The password for task '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [TASKPASSWORD].", "tasks", item.Id, msi, field: "Password");

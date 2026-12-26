@@ -179,6 +179,29 @@ public sealed partial class TasksPage : PageViewModel
     public override int Count => Model.ScheduledTasks.Count;
     public ListEditor<ScheduledTaskItem> Editor { get; }
     public override void Reveal(string itemId) => Editor.SelectById(itemId);
+
+    [RelayCommand]
+    private async Task Import() => await ImportFilesAsync(await Shell.PickFilesAsync("Import tasks that Task Scheduler exported", true, FileKind.TaskXml));
+
+    public async Task ImportFilesAsync(IReadOnlyList<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            ImportedTask read;
+            try { read = TaskXml.Load(path); }
+            catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { await Shell.AskAsync($"{Path.GetFileName(path)} could not be imported", ex.Message, "OK"); continue; }
+            var (task, notes) = (read.Task, read.Notes.ToList());
+            // The program as it is in this package, wherever it was on the computer that the task comes from.
+            var program = task.CustomCommand[(task.CustomCommand.LastIndexOf('\\') + 1)..];
+            if (Workspace.FileChoices.FirstOrDefault(f => f.Name.Equals(program, StringComparison.OrdinalIgnoreCase)) is { } file) (task.FileId, task.CustomCommand) = (file.Id, "");
+            else if (task.CustomCommand.Contains(@":\") && !task.CustomCommand.Contains(@":\Windows\", StringComparison.OrdinalIgnoreCase)) notes.Insert(0, $"{program} is not in this package. The task runs it from {task.CustomCommand}, so it must be there already.");
+            task.Id = "scheduledtask_" + Guid.NewGuid().ToString("N")[..8];
+            Model.ScheduledTasks.Add(task);
+            Editor.SelectById(task.Id);
+            if (notes.Count > 0) await Shell.AskAsync($"Imported {task.Name}", "The package cannot do these the same way, so check the task:\n\n" + string.Join('\n', notes.Select(n => "\u2022 " + n)), "OK");
+            else Shell.Notify($"Imported {task.Name}.");
+        }
+    }
 }
 
 public sealed partial class CertificatesPage : PageViewModel
