@@ -647,6 +647,28 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task General_uses_the_width_of_a_big_screen() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        main.Workspace!.NavigateTo("general");
+        async Task<double[]> Lefts(double width, double height, string picture)
+        {
+            (window.Width, window.Height) = (width, height);
+            await Shoot(window, picture);
+            var cards = window.GetVisualDescendants().OfType<CardPanel>().Single().Children.Where(c => c.IsVisible).ToList();
+            // No card covers another one.
+            foreach (var a in cards) foreach (var b in cards) Assert.True(a == b || !a.Bounds.Intersects(b.Bounds));
+            return [.. cards.Select(c => c.Bounds.X).Distinct()];
+        }
+        Assert.Single(await Lefts(1000, 700, "81-general-narrow"));
+        Assert.Equal(2, (await Lefts(1500, 900, "82-general-two")).Length);
+        Assert.Equal(3, (await Lefts(2300, 1200, "83-general-three")).Length);
+        main.Workspace.Filter = PackageFormats.Msi;
+        Assert.Equal(2, (await Lefts(2300, 1200, "84-general-msi")).Length);
+    });
+
+    [Fact]
     public Task The_window_fits_a_small_screen() => Run(() =>
     {
         var window = new MainWindow();
