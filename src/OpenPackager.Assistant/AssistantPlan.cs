@@ -113,14 +113,15 @@ public sealed record AssistantPlan
         return project;
     }
 
-    /// <summary>The form that the model's answer has to have. It can only name programs that exist, so it cannot make any up.</summary>
+    /// <summary>The form that the model's answer has to have. It can only name programs that exist, so it cannot make any up.
+    /// For anything that is not about the package there is no room for an answer at all.</summary>
     public static string Grammar(FolderFacts facts)
     {
         var text = new StringBuilder();
         static string Choice(IEnumerable<string> values) => string.Join(" | ", values.Select(v => "\"" + JsonSerializer.Serialize(v, Json).Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
         static string List(string item) => $"\"[\" ({item} (\",\" {item}){{0,5}})? \"]\"";
         var program = facts.Programs.Count > 0;
-        text.AppendLine("""root ::= "{\"plan\":" plan ",\"reply\":" sentence ",\"question\":" sentence "}" """);
+        text.AppendLine("""root ::= "{\"topic\":\"other\"}" | "{\"topic\":\"package\",\"plan\":" plan ",\"reply\":" sentence ",\"question\":" sentence "}" """);
         text.AppendLine("""
             plan ::= "{\"name\":" short ",\"publisher\":" short ",\"version\":" version ",\"format\":" format ",\"installFor\":" for ",\"mainProgram\":" main ",\"shortcuts\":" shortcuts ",\"services\":" services ",\"fileTypes\":" types ",\"firewall\":" firewall ",\"addToPath\":" bool ",\"wizard\":" bool ",\"license\":" license ",\"needs\":" needs "}"
             char ::= [^"\\\x00-\x1F] | "\\" ["\\/]

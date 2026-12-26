@@ -68,10 +68,11 @@ try {
 
     Say 'Waiting for the virtual machine'
     $session = Connect
-    Say 'Copying the setup into the virtual machine'
+    Say 'Copying the setup into the virtual machine. This can take a few minutes'
     Invoke-Command -Session $session -ArgumentList $inside { param($inside) if (Test-Path $inside) { Remove-Item $inside -Recurse -Force }; New-Item -ItemType Directory $inside | Out-Null }
     foreach ($part in 'Program', 'Job') { Copy-Item "$PSScriptRoot\$part" $inside -ToSession $session -Recurse -Force }
     if (-not $machine.Quiet) { Say "Sign in to the virtual machine as $($credential.UserName) if nobody is signed in" }
+    Say 'Starting the capture in the virtual machine'
     $running = Start-Capture $session
 
     $sent = @{}

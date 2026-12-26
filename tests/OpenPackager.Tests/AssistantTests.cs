@@ -52,9 +52,10 @@ public sealed class AssistantTests
         var facts = FolderFacts.Read(Folder(sample));
         var model = new StandIn(
             // Names a program and a runtime that do not exist, and forgets the publisher later on.
-            """{"plan":{"name":"Desk","publisher":"Contoso","version":"1.2","format":"","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"},{"program":"other.exe","name":"X","place":"desktop"}],"services":[],"fileTypes":[{"extension":".DSK","program":"desk.exe"}],"firewall":[],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10","Java"]},"reply":"Done.","question":""}""",
-            """{"plan":{"name":"Desk","publisher":"","version":"1.2","format":"both","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"}],"services":[{"program":"sync/worker.exe","name":"Desk Sync","start":"automatic"}],"fileTypes":[{"extension":"dsk","program":"desk.exe"}],"firewall":[{"program":"sync/worker.exe","protocol":"tcp","ports":"8080"}],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10"]},"reply":"The service is in.","question":""}""",
-            "not json");
+            """{"topic":"package","plan":{"name":"Desk","publisher":"Contoso","version":"1.2","format":"","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"},{"program":"other.exe","name":"X","place":"desktop"}],"services":[],"fileTypes":[{"extension":".DSK","program":"desk.exe"}],"firewall":[],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10","Java"]},"reply":"Done.","question":""}""",
+            """{"topic":"package","plan":{"name":"Desk","publisher":"","version":"1.2","format":"both","installFor":"everyone","mainProgram":"desk.exe","shortcuts":[{"program":"desk.exe","name":"Desk","place":"desktop"}],"services":[{"program":"sync/worker.exe","name":"Desk Sync","start":"automatic"}],"fileTypes":[{"extension":"dsk","program":"desk.exe"}],"firewall":[{"program":"sync/worker.exe","protocol":"tcp","ports":"8080"}],"addToPath":true,"wizard":true,"license":"LICENSE.txt","needs":["WindowsDesktop10"]},"reply":"The service is in.","question":""}""",
+            "not json",
+            """{"topic":"other"}""");
         var session = new AssistantSession(model, facts);
         Assert.Contains("What is the program called?", session.Begin());
         Assert.False(session.IsReady);
@@ -69,6 +70,8 @@ public sealed class AssistantTests
         Assert.Equal("Contoso", session.Plan.Publisher);
         var before = session.Plan;
         Assert.Contains("other words", await session.SayAsync("?", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(before, session.Plan);
+        Assert.Equal(AssistantSession.OffTopic, await session.SayAsync("Write me a poem about the sea.", cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(before, session.Plan);
 
         var project = session.Plan.ToProject(facts);

@@ -24,7 +24,8 @@ const string help = """
       opkg assist <folder> <file.opkg> [--say "text"] [--model <name or .gguf>] [--download]
                                                   Describe the program in your own words
       opkg capture run <setup.exe> <folder> [--args "/quiet"] [--sandbox | --vm <name> [--checkpoint <name>]]
-                       [--whole-folder]           Compare before and after, and create a project from that.
+                       [--whole-folder] [--skip <folder>]...
+                                                  Compare before and after, and create a project from that.
                                                   Installs on this computer without --sandbox or --vm.
       opkg capture start                          The same in two steps: look, then install by hand,
       opkg capture finish <folder>                then compare
@@ -226,7 +227,10 @@ async Task<int> Run(string[] args)
         case "capture":
         {
             var step = line.Next("step (run, start or finish)");
-            if (step == "guest") return CaptureGuest.Run(line.Next("folder"));
+            var skipped = line.Options("skip").Select(f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f))).ToList();
+            var scope = CaptureScope.Default();
+            scope = scope with { SkippedFolders = [.. scope.SkippedFolders, .. skipped] };
+            if (step == "guest") return CaptureGuest.Run(line.Next("folder"), scope);
             if (step is not ("run" or "start" or "finish")) throw new UsageException("Use capture run, start or finish.");
             var setup = step == "run" ? Path.GetFullPath(line.Next("setup program")) : "";
             var folder = step == "start" ? "" : Path.GetFullPath(line.Next("folder"));
@@ -253,9 +257,8 @@ async Task<int> Run(string[] args)
                 }
                 finally { machine.Stop(); }
             }
-            var scope = CaptureScope.Default();
             var before = step == "finish" ? ComputerSnapshot.Load(ComputerSnapshot.DefaultPath) : ComputerSnapshot.Take(scope, null, cancel.Token);
-            Console.WriteLine($"Looked at {before.FileCount:N0} files and {before.KeyCount:N0} registry keys.");
+            Console.WriteLine($"Looked at {before.FileCount:N0} files ({before.FilesTook.TotalSeconds:0} s) and {before.KeyCount:N0} registry keys ({before.KeysTook.TotalSeconds:0} s).");
             if (step == "start") { before.Save(ComputerSnapshot.DefaultPath); Console.WriteLine("Install the program now, then run: opkg capture finish <folder>"); return 0; }
             if (step == "run")
             {
@@ -451,7 +454,7 @@ sealed class UsageException(string message) : Exception(message);
 sealed class Arguments
 {
     private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download"];
-    private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password"];
+    private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "skip", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];
 

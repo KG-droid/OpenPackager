@@ -9,6 +9,8 @@ namespace OpenPackager.Tests;
 
 public sealed class CaptureTests
 {
+    private sealed record Cleanup(string Folder) : IDisposable { public void Dispose() => Directory.Delete(Folder, true); }
+
     [Fact]
     public async Task Changes_become_a_project_that_builds()
     {
@@ -68,7 +70,9 @@ public sealed class CaptureTests
     {
         using var sample = new Sample();
         var cancel = TestContext.Current.CancellationToken;
-        var programs = Directory.CreateDirectory(Path.Combine(sample.Folder, "programs")).FullName;
+        // The temporary folder can be a short name such as RUNNER~1, which no installer uses.
+        var programs = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capture Test " + Guid.NewGuid().ToString("N")[..6])).FullName;
+        using var cleanUp = new Cleanup(programs);
         var setup = Path.Combine(sample.Folder, "setup.cmd");
         File.WriteAllText(setup, "exit 0");
         var machine = CaptureMachine.Prepare(setup, "/quiet", false, "capture guest", Path.Combine(sample.Folder, "machine"));

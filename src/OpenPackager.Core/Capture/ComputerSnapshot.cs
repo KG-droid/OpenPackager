@@ -80,13 +80,15 @@ public sealed class ComputerSnapshot
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "Capture", "before.bin");
     public int FileCount => Files.Count;
     public int KeyCount => Keys.Count;
+    public TimeSpan FilesTook { get; private set; }
+    public TimeSpan KeysTook { get; private set; }
 
     public static ComputerSnapshot Take(CaptureScope scope, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        var snapshot = new ComputerSnapshot();
+        var (snapshot, clock) = (new ComputerSnapshot(), System.Diagnostics.Stopwatch.StartNew());
         progress?.Report(new("Looking at files and the registry"));
         // Files and registry are independent, and each of them takes a while.
-        Parallel.Invoke(new ParallelOptions { CancellationToken = cancellationToken }, () => snapshot.ReadFiles(scope, progress, cancellationToken), () => snapshot.ReadRegistry(scope, cancellationToken));
+        Parallel.Invoke(new ParallelOptions { CancellationToken = cancellationToken }, () => { snapshot.ReadFiles(scope, progress, cancellationToken); snapshot.FilesTook = clock.Elapsed; }, () => { snapshot.ReadRegistry(scope, cancellationToken); snapshot.KeysTook = clock.Elapsed; });
         return snapshot;
     }
 

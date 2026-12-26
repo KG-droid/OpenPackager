@@ -263,7 +263,11 @@ $code = Start-Setup $setup '/uninstall /quiet'
 Check "setup removed the program ($code)" { $code -in 0, 3010 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
 
 Write-Host 'Capturing a setup program'
-Opkg capture run $setup "$work\captured" --args '/quiet /norestart NAME=captured'
+# The build server has hundreds of thousands of files of development tools.
+$skip = @('C:\hostedtoolcache', 'C:\Android', 'C:\Program Files (x86)\Android', 'C:\Program Files (x86)\Microsoft Visual Studio', 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Windows Kits', 'C:\Miniconda', 'C:\msys64', 'C:\vcpkg', 'C:\rtools45', 'C:\Strawberry', 'C:\SeleniumWebDrivers', 'C:\ghcup', 'C:\ProgramData\chocolatey', 'C:\Program Files\Azure Cosmos DB Emulator', 'C:\Program Files\Git', 'C:\Program Files\dotnet') | Where-Object { Test-Path $_ }
+Get-ChildItem C:\ -Directory | ForEach-Object Name | Join-String -Separator ', ' | Write-Host
+$skips = @($skip | ForEach-Object { '--skip', $_ })
+Opkg capture run $setup "$work\captured" --args '/quiet /norestart NAME=captured' @skips
 Start-Setup $setup '/uninstall /quiet' | Out-Null
 $c = Get-Content "$work\captured\Contoso Setup.opkg" -Raw | ConvertFrom-Json -AsHashtable
 Check 'capture found the program' { $c.Product.Name -eq 'Contoso Setup' -and $c.Product.Manufacturer -eq 'Contoso' -and ($c.Files | Where-Object Name -eq 'contoso.exe') }
@@ -279,12 +283,12 @@ Msi "/x `"$again`""
 Write-Host 'Capturing in a virtual machine (this computer stands in for it)'
 Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
 $machine = "$work\machine"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in.ps1" $Opkg $setup $machine | Out-Host
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in.ps1" $Opkg $setup $machine (($skip | ForEach-Object { "--skip '$_'" -replace "'", '"""' }) -join ' ') | Out-Host
 $state = Get-Content "$machine\Job\state.json" -Raw | ConvertFrom-Json
 Check 'the machine hands over the project' { $state.Step -eq 'Done' -and (Test-Path "$machine\Job\project.zip") }
 Check 'the machine goes back to its checkpoint' { (Get-Content "$machine\calls.txt") -join ',' -eq 'Restore Clean,Start,Restore Clean' }
 if ($state.Step -ne 'Done') { $state | ConvertTo-Json -Depth 3 | Out-Host }
-Expand-Archive "$machine\Job\project.zip" "$machine\result"
+if (Test-Path "$machine\Job\project.zip") { Expand-Archive "$machine\Job\project.zip" "$machine\result" }
 Check 'the project has the program' { Test-Path "$machine\result\App\contoso.exe" }
 Start-Setup $setup '/uninstall /quiet' | Out-Null
 
@@ -298,7 +302,8 @@ Msi "/i `"$many`""
 Check "Windows picks the user's language" { (Get-UICulture).LCID -ne 1033 -or (Language) -eq 1033 }
 Msi "/x `"$many`""
 Msi "/i `"$many`" TRANSFORMS=:1036"
-Check 'another language can be chosen' { (Language) -eq 1036 }
+Check "another language can be chosen ($(Language))" { (Language) -eq 1036 }
+if ((Language) -ne 1036) { Get-Content "$work\msi.log" | Select-String 'transform', 'ProductLanguage', 'LANGID', 'product language', 'already installed' | Select-Object -First 30 | Out-Host }
 Msi "/x `"$many`""
 $download.Signer = 'Somebody Else'
 $setup = Setup 'untrusted' $download

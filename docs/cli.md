@@ -101,6 +101,8 @@ opkg assist publish Contoso.opkg --say "Contoso Desk by Contoso. MSI only, with 
 | `--model` | The name of a known model, or your own `.gguf` file |
 | `--download` | Download the model if it is not there yet. It takes a few gigabytes, once |
 
+It only talks about the package. For anything else it says so and changes nothing.
+
 Look through the project before you build it. A small model can misunderstand you.
 
 ### capture
@@ -130,6 +132,7 @@ opkg capture run setup.exe captured --vm "Clean Windows 11" --checkpoint Fresh
 | `--checkpoint` | Start the machine from this checkpoint |
 | `--args` | Arguments that make the setup install without questions |
 | `--whole-folder` | Give the setup the other files in its folder too |
+| `--skip` | On this computer: do not look into this folder. Can be given several times. Saves time when you have a folder with very many files |
 
 **Without `--sandbox` or `--vm`, the setup really installs on this computer.** Run it as administrator, and close other programs first. For a setup that you want to start yourself, or that restarts Windows, use two steps:
 
