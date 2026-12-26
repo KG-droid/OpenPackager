@@ -169,10 +169,12 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         this.main = main;
         Manufacturer = main.Settings.Manufacturer;
+        Updates = new(main.Shell, main.Settings);
         Refresh();
     }
 
     public MainWindowViewModel Main => main;
+    public UpdateViewModel Updates { get; }
     [ObservableProperty] public partial IReadOnlyList<RecentFile> Recent { get; set; } = [];
     public void Refresh() => (Recent, Recovered) = ([.. main.Settings.Recent], Recovery.Find());
 

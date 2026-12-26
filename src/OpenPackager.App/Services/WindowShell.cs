@@ -125,6 +125,12 @@ public sealed partial class WindowShell(Window window) : ObservableObject, IShel
         timer.Start();
     }
 
+    public void OpenWebPage(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception) { Notify($"No browser could be opened. The address is {url}"); }
+    }
+
     public void OpenInExplorer(string path)
     {
         try { Process.Start(new ProcessStartInfo("explorer.exe", Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = true })?.Dispose(); }

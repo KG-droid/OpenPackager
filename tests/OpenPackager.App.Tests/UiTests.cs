@@ -182,6 +182,51 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public Task New_versions_are_announced() => Run(async () =>
+    {
+        var find = UpdateViewModel.Find;
+        try
+        {
+            var asked = 0;
+            AppRelease? latest = new(new(99, 1, 0), $"https://github.com/{UpdateCheck.Repository}/releases/tag/v99.1.0");
+            UpdateViewModel.Find = () => { asked++; return Task.FromResult<AppRelease?>(latest); };
+            var (window, main) = Open();
+            var updates = main.Home.Updates;
+            Assert.False(updates.IsAvailable);
+            await updates.CheckDailyAsync();
+            Assert.Contains("99.1.0", updates.Title);
+            await Shoot(window, "update");
+            // Once a day is enough, and the notice is still there after a restart.
+            await updates.CheckDailyAsync();
+            Assert.Equal(1, asked);
+            Assert.True(new UpdateViewModel(window.Shell, AppSettings.Load()).IsAvailable);
+
+            updates.SkipCommand.Execute(null);
+            Assert.False(updates.IsAvailable);
+            await updates.CheckCommand.ExecuteAsync(null);
+            Assert.True(updates.IsAvailable);
+
+            latest = new(UpdateCheck.Current, latest.Url);
+            await updates.CheckCommand.ExecuteAsync(null);
+            Assert.False(updates.IsAvailable);
+            Assert.Equal("You have the latest version.", window.Shell.Message);
+
+            // Without a connection only someone who asked hears about it.
+            UpdateViewModel.Find = () => { asked++; throw new HttpRequestException(); };
+            main.Settings.LastUpdateCheck = default;
+            await updates.CheckDailyAsync();
+            Assert.Equal("You have the latest version.", window.Shell.Message);
+            await updates.CheckCommand.ExecuteAsync(null);
+            Assert.Contains("could not be reached", window.Shell.Message);
+
+            (asked, updates.Automatic) = (0, false);
+            await updates.CheckDailyAsync();
+            Assert.Equal(0, asked);
+        }
+        finally { UpdateViewModel.Find = find; }
+    });
+
+    [Fact]
     public Task The_guide_covers_every_page() => Run(async () =>
     {
         var (window, main) = Open();
@@ -736,6 +781,7 @@ public sealed class UiTests : IDisposable
         public Task<string?> PromptAsync(string title, string label, string initial = "", string confirm = "OK") => Task.FromResult<string?>(null);
         public async Task<bool> RunAsync(string title, Func<IProgress<BuildProgress>, CancellationToken, Task> work) { await work(new Progress<BuildProgress>(), CancellationToken.None); return true; }
         public void Notify(string message) { }
+        public void OpenWebPage(string url) { }
         public void OpenInExplorer(string path) { }
     }
 

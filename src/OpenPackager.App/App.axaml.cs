@@ -26,6 +26,7 @@ public partial class App : Application
             var viewModel = new MainWindowViewModel(window.Shell, settings);
             window.DataContext = viewModel;
             desktop.MainWindow = window;
+            window.Opened += async (_, _) => await viewModel.Home.Updates.CheckDailyAsync();
             // Lets Explorer's "Open with" and the command line open a file directly.
             if (desktop.Args is [var file, ..]) window.Opened += async (_, _) =>
             {

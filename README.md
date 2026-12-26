@@ -16,6 +16,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Distribute.** Create the `.intunewin` file for Intune with the commands and the detection rule to fill in, a winget manifest, or an `.appinstaller` file that keeps an MSIX up to date from a web address or a share.
 - **Learn as you go.** A tour makes a small practice package with you. Every page has its part of the [guide](docs/guide.md) next to it.
 - **Problems lead to their fix.** Click one, or press Build, and the cursor is in the box that needs filling in.
+- **Hear about new versions.** The start page says when there is a new release on GitHub. It checks once a day, and you can turn that off.
 - **Start quickly.** Templates for a desktop app, a Windows service, a command-line tool or a driver, and any project can be saved as a template of your own.
 - **Describe it in your own words.** An assistant looks at the files, asks what it needs to know and fills in a project. It is a small language model that runs on your computer, so nothing you type leaves it. It is optional: an extra of the setup, or a download when you first use it.
 - **Capture an installer.** Compare the computer before and after any setup program and turn the difference into a project: files, registry, shortcuts, services and variables. Runs in Windows Sandbox, in your own Hyper-V machine or on this computer.

@@ -27,6 +27,12 @@ You can change everything later. Nothing is installed on your computer until you
 - A star next to the name means there are changes you have not saved. They are also copied as you work, so a crash does not lose them.
 - Undo with Ctrl+Z, redo with Ctrl+Y, save with Ctrl+S, and press F5 to go to Build.
 
+## Updating the app <!-- app-update -->
+
+The start page tells you when there is a new version. **See what's new** opens its page on GitHub, where you download the setup. Run it and it replaces the old version. Your projects and the assistant's model stay.
+
+The app asks GitHub once a day. To ask now, or to turn that off, press the version number at the bottom of the start page.
+
 ## Changing a package you already have <!-- edit -->
 
 Press **Open** on the start page, or drop an MSI, MSIX or MST onto the window. Change what you need and save. Only what you changed is written.

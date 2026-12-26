@@ -12,7 +12,7 @@
   <Panel>
     <!-- Start -->
     <ScrollViewer IsVisible="{Binding !IsCreating}">
-    <Grid ColumnDefinitions="340,*" RowDefinitions="Auto,Auto,Auto" MaxWidth="920" VerticalAlignment="Top" Margin="32,64,32,32">
+    <Grid ColumnDefinitions="340,*" RowDefinitions="Auto,Auto,Auto,Auto" MaxWidth="920" VerticalAlignment="Top" Margin="32,64,32,32">
       <Border Grid.ColumnSpan="2" Classes="card" Margin="0,0,0,36" IsVisible="{Binding HasRecovered}">
         <StackPanel Spacing="12">
           <TextBlock Classes="section" Text="Unsaved work from last time" />
@@ -30,13 +30,19 @@
           </ItemsControl>
         </StackPanel>
       </Border>
-      <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="card" Margin="0,0,0,36" IsVisible="{Binding OffersTour}">
+      <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="card" Margin="0,0,0,36" IsVisible="{Binding Updates.IsAvailable}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="20,0,0,0"><Button Classes="quiet" Content="Skip this version" Command="{Binding Updates.SkipCommand}" /><Button Classes="accent" Content="See what's new" Command="{Binding Updates.OpenCommand}" /></StackPanel>
+          <StackPanel Spacing="4"><TextBlock Classes="section" Text="{Binding Updates.Title}" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Opens the download page on GitHub. Your projects and the assistant's model stay." /></StackPanel>
+        </DockPanel>
+      </Border>
+      <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="card" Margin="0,0,0,36" IsVisible="{Binding OffersTour}">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="20,0,0,0"><Button Classes="quiet" Content="No thanks" Command="{Binding HideTourOfferCommand}" /><Button Classes="accent" Content="Take the tour" Command="{Binding Main.StartTourCommand}" /></StackPanel>
           <StackPanel Spacing="4"><TextBlock Classes="section" Text="New to OpenPackager?" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Make a small practice package in a few minutes. The tour shows you where everything is." /></StackPanel>
         </DockPanel>
       </Border>
-      <StackPanel Grid.Row="2" Spacing="10">
+      <StackPanel Grid.Row="3" Spacing="10">
         <TextBlock Classes="title" Text="Build and edit installers" Margin="0,0,0,12" />
         <Button c:TourLayer.Id="new" Classes="start" Command="{Binding StartNewCommand}">
           <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.New}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New project" /><TextBlock Classes="detail" Text="Create an MSI, an MSIX or both" /></StackPanel></StackPanel>
@@ -58,8 +64,16 @@
         <TextBlock Classes="section" Text="Learn" Margin="0,18,0,2" />
         <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.StartTourCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Tour}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Take the tour" /></StackPanel></Button>
         <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.GuideCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Help}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Read the guide" /></StackPanel></Button>
+        <Button Classes="quiet" Margin="0,18,0,0" HorizontalAlignment="Left" ToolTip.Tip="Updates">
+          <TextBlock Classes="detail" Text="{Binding Updates.VersionText}" />
+          <Button.Flyout><Flyout Placement="TopEdgeAlignedLeft"><StackPanel Spacing="12" Margin="6">
+            <Button Content="Check for updates now" Command="{Binding Updates.CheckCommand}" />
+            <CheckBox Content="Check once a day" IsChecked="{Binding Updates.Automatic}" />
+            <TextBlock Classes="muted" MaxWidth="280" TextWrapping="Wrap" Text="The app only asks GitHub for the latest version. Nothing about you or your projects is sent." />
+          </StackPanel></Flyout></Button.Flyout>
+        </Button>
       </StackPanel>
-      <StackPanel Grid.Row="2" Grid.Column="1" Margin="48,6,0,0" Spacing="6">
+      <StackPanel Grid.Row="3" Grid.Column="1" Margin="48,6,0,0" Spacing="6">
         <TextBlock Classes="section" Text="Recent" Margin="12,0,0,14" />
         <TextBlock Classes="muted" Margin="12,0" Text="Projects and packages you open appear here. You can also drop one onto this window." IsVisible="{Binding !Recent.Count}" />
         <ItemsControl ItemsSource="{Binding Recent}">

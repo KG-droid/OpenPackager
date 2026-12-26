@@ -32,6 +32,7 @@ public interface IShell
     Task<bool> RunAsync(string title, Func<IProgress<BuildProgress>, CancellationToken, Task> work);
     void Notify(string message);
     void OpenInExplorer(string path);
+    void OpenWebPage(string url);
 }
 
 public sealed class RecentFile
@@ -55,6 +56,14 @@ public sealed class AppSettings
     public bool ShowGuide { get; set; }
     /// <summary>Whether the start page has offered the tour.</summary>
     public bool TourOffered { get; set; }
+
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTime LastUpdateCheck { get; set; }
+    /// <summary>What the last check found.</summary>
+    public string LatestVersion { get; set; } = "";
+    public string LatestVersionPage { get; set; } = "";
+    /// <summary>The version the user does not want to hear about.</summary>
+    public string SkippedVersion { get; set; } = "";
 
     /// <summary>Tests redirect this so they never touch the user's profile.</summary>
     public static string FilePath { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "settings.json");
