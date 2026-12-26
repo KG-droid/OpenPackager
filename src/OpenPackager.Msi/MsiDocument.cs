@@ -450,6 +450,13 @@ public sealed class MsiDocument : PackageDocument
             }
         }
 
+        if (project.Warning.LogoInPackage)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "binaries"));
+            database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", Path.Combine(folder, "binaries", "Warning logo.png"), WarningFiles.Logo);
+            (project.Warning.LogoPath, project.Warning.LogoInPackage) = (Path.Combine("binaries", "Warning logo.png"), false);
+        }
+
         project.Formats = PackageFormats.Both;
         project.Msix.IdentityName = Names.MsixIdentity(project.Product.Manufacturer, project.Product.Name);
         project.Msix.Publisher = "CN=" + project.Product.Manufacturer.Replace(",", "").Replace("\"", "");

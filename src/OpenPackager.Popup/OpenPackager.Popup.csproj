@@ -15,9 +15,16 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'"><DebugType>none</DebugType></PropertyGroup>
+  <!-- Only needed to draw with the graphics card. -->
+  <Target Name="LeaveOutGraphicsLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'av_libglesv2' or '%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\OpenPackager.Popup.Ui\OpenPackager.Popup.Ui.csproj" />
     <PackageReference Include="Avalonia.Win32" />
+    <PackageReference Include="Avalonia.HarfBuzz" />
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
   </ItemGroup>

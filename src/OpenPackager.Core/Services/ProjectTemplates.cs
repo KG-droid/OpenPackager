@@ -148,6 +148,7 @@ public static class ProjectPaths
         foreach (var item in project.SetupLanguages) item.LicensePath = Move(item.LicensePath);
         project.SetupDesign.SideImagePath = Move(project.SetupDesign.SideImagePath);
         project.SetupDesign.LogoPath = Move(project.SetupDesign.LogoPath);
+        project.Warning.LogoPath = Move(project.Warning.LogoPath);
         project.Msix.LogoPath = Move(project.Msix.LogoPath);
         project.Signing.PfxPath = Move(project.Signing.PfxPath);
     }

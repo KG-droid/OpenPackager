@@ -9,7 +9,23 @@
   <ItemGroup>
     <EmbeddedResource Include="Building\schema.txt" LogicalName="schema.txt" />
     <EmbeddedResource Include="Native\ScriptHost.dll" LogicalName="ScriptHost.dll" />
+    <EmbeddedResource Include="Native\Warning.dll" LogicalName="Warning.dll" />
     <EmbeddedResource Include="Native\Setup.exe" LogicalName="Setup.exe" />
     <EmbeddedResource Include="Native\Setup.manifest" LogicalName="Setup.manifest" />
   </ItemGroup>
+
+  <!-- The popup of the user warning is a program of its own. It is published here once, and goes into the folder Popup of every program that uses this library. -->
+  <PropertyGroup><PopupProject>..\OpenPackager.Popup\OpenPackager.Popup.csproj</PopupProject><PopupFolder>$(MSBuildProjectDirectory)\obj\Popup\</PopupFolder></PropertyGroup>
+  <ItemGroup>
+    <!-- For the restore, and so that Visual Studio builds it first. -->
+    <ProjectReference Include="$(PopupProject)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishDir;OutputPath" Private="false" ExcludeAssets="all" />
+    <PopupSource Include="..\OpenPackager.Popup\*.cs;..\OpenPackager.Popup\*.csproj;..\OpenPackager.Popup\app.manifest;..\OpenPackager.Popup.Ui\*.cs;..\OpenPackager.Popup.Ui\*.axaml;..\OpenPackager.Popup.Ui\*.csproj;..\..\Directory.Packages.props;..\..\Directory.Build.props" />
+  </ItemGroup>
+  <Target Name="PublishPopup" Inputs="@(PopupSource)" Outputs="$(PopupFolder)OpenPackager.Popup.exe" DependsOnTargets="ResolveProjectReferences">
+    <MSBuild Projects="$(PopupProject)" Targets="Publish" Properties="Configuration=Release;PublishDir=$(PopupFolder)" RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;IncludeNativeLibrariesForSelfExtract;EnableCompressionInSingleFile;DebugType;OutputPath;OutDir;TargetFramework" />
+    <Touch Files="$(PopupFolder)OpenPackager.Popup.exe" />
+  </Target>
+  <Target Name="AddPopup" DependsOnTargets="PublishPopup" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems">
+    <ItemGroup><None Include="$(PopupFolder)*.exe;$(PopupFolder)*.dll" Link="Popup\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" /></ItemGroup>
+  </Target>
 </Project>

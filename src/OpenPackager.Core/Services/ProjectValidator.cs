@@ -24,6 +24,7 @@ public static class ProjectValidator
         CheckSource(project.Product.IconPath, "Product icon", "logo", null, PackageFormats.Both);
         CheckLanguages();
         if (project.Msi.Ui == InstallerUi.Wizard) CheckWizard();
+        if (project.Warning.Enabled) CheckWarning();
 
         // References
         var features = project.Features.Select(f => f.Id).ToHashSet();
@@ -281,6 +282,21 @@ public static class ProjectValidator
                 CheckSource(language.LicensePath, $"Licence in {SetupTexts.NameOf(language.Code)}", section, language.Id, msi);
                 if (SetupTexts.Missing(project, language.Code) is { Count: > 0 } missing) Warn($"{missing.Count} {(missing.Count == 1 ? "text has" : "texts have")} no translation in {SetupTexts.NameOf(language.Code)}: {missing[0].Split('\n')[0]}{(missing.Count > 1 ? " and others" : "")}", section, language.Id, msi);
             }
+        }
+        void CheckWarning()
+        {
+            const string section = "warning";
+            var warning = project.Warning;
+            if (string.IsNullOrWhiteSpace(warning.Message)) Error("The user warning needs a message.", section, null, msi, field: "Message");
+            if (string.IsNullOrWhiteSpace(warning.Action)) Error("The user warning needs a word for what is about to happen, such as Update.", section, null, msi, field: "Action");
+            if (warning.Minutes is < 1 or > UserWarning.MaxMinutes) Error($"The user warning can wait for 1 to {UserWarning.MaxMinutes} minutes.", section, null, msi, field: "Minutes to answer");
+            if (warning.DelayDays is < 0 or > UserWarning.MaxDays) Error($"An installation can be delayed for up to {UserWarning.MaxDays} days.", section, null, msi, field: "Days it can be delayed");
+            if (!SetupLayout.TryParseColor(warning.Accent, out _)) Error($"'{warning.Accent}' is not a colour such as {SetupDesign.DefaultAccent}.", section, null, msi, field: "Colour");
+            CheckSource(warning.LogoPath, "Company logo", section, null, msi);
+            var programs = warning.Programs.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (programs.FirstOrDefault(p => p.AsSpan().ContainsAny("\\/:*?\"<>|")) is { } wrong) Error($"'{wrong}' is not the name of a program, such as teams.exe.", section, null, msi, field: "Programs");
+            if (warning.ClosePrograms && programs.Length == 0) Warn("There are no programs to close.", section, null, msi, field: "Programs");
+            if (project.Msi.Scope == InstallScope.PerUser) Warn("The user warning only appears when the system installs the package, and a package for one person is not installed that way.", section, null, msi);
         }
         void CheckWizard()
         {

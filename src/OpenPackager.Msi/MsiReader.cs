@@ -126,6 +126,7 @@ public static class MsiReader
                 });
 
         ReadCustomActions(database, project);
+        ReadWarning(database, project);
         return project;
     }
 
@@ -204,6 +205,16 @@ public static class MsiReader
             item.ImportedPlacement = item.Placement;
             project.CustomActions.Add(item);
         }
+    }
+
+    private static void ReadWarning(MsiDatabase database, PackageProject project)
+    {
+        if (project.CustomActions.FirstOrDefault(a => a.Name == WarningFiles.Name) is not { } action || project.Properties.FirstOrDefault(p => p.Name == WarningFiles.Name) is not { } settings) return;
+        if (ProjectSerializer.DeserializeWarning(settings.Value) is not { } warning) return;
+        (warning.Enabled, warning.LogoInPackage) = (true, database.ReadTable("Binary").Any(r => r.Text("Name") == WarningFiles.Logo));
+        project.Warning = warning;
+        project.CustomActions.Remove(action);
+        project.Properties.Remove(settings);
     }
 
     internal static List<SequenceRow> ReadSequence(MsiDatabase database, string table) =>

@@ -74,6 +74,7 @@ public sealed partial class MsiGenerator
         WritePermissions();
         WriteConditions();
         WriteCustomActions();
+        WriteWarning();
         if (existing is null)
         {
             WriteUpgrades();
@@ -733,6 +734,24 @@ public sealed partial class MsiGenerator
                 Diagnostics.Add(new(Severity.Error, $"Custom action '{a.Name}' was not scheduled because '{a.Anchor}' is not in {table}.", "actions", a.Id, PackageFormats.Msi));
             }
         }
+    }
+
+    /// <summary>Shows a message to the person at the computer before anything changes. See Native/Warning.c.</summary>
+    private void WriteWarning()
+    {
+        var warning = project.Warning;
+        if (!warning.Enabled) return;
+        Rows.Set("Property", WarningFiles.Name, ProjectSerializer.SerializeWarning(warning));
+        Rows.Set("Binary", WarningFiles.Name, new StreamFile(WarningFiles.Library));
+        Rows.Set("Binary", WarningFiles.Files, new StreamFile(WarningFiles.PopupCabinet));
+        // A logo that came with an opened package stays where it is.
+        if (warning.LogoPath.Length > 0 || warning.LogoInPackage) Rows.Set("Binary", WarningFiles.Logo, new StreamFile(warning.LogoPath));
+        if (Path.GetExtension(project.Product.IconPath).ToLowerInvariant() is ".ico" or ".png") Rows.Set("Binary", WarningFiles.Icon, new StreamFile(project.Product.IconPath));
+        Rows.Set("CustomAction", WarningFiles.Name, 1, WarningFiles.Name, "Warn");
+        // After the requirements, so that nobody is asked about an installation that cannot work. People who install by hand see the installer itself.
+        const string condition = "NOT Installed AND NOT UPGRADINGPRODUCTCODE AND UILevel < 5";
+        if (!execute.Add(WarningFiles.Name, condition, "LaunchConditions") && !execute.Add(WarningFiles.Name, condition, "CostInitialize", before: true))
+            throw new BuildException("The user warning has no place in this package, because it has neither LaunchConditions nor CostInitialize.");
     }
 
     private void WriteUpgrades()
