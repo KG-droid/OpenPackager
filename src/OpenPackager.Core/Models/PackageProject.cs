@@ -108,6 +108,8 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<ProtocolItem> Protocols { get; set; } = [];
     public ObservableCollection<MsixApplication> Applications { get; set; } = [];
     public ObservableCollection<MsixCapability> Capabilities { get; set; } = [];
+    public ObservableCollection<PermissionItem> Permissions { get; set; } = [];
+    public ObservableCollection<PermissionEntry> PermissionEntries { get; set; } = [];
     public ObservableCollection<SetupPage> SetupPages { get; set; } = SetupPage.CreateDefaults();
     public ObservableCollection<SetupQuestion> SetupQuestions { get; set; } = [];
 
@@ -146,7 +148,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, SetupPages, SetupQuestions
+        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, SetupDesign];

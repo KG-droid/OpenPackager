@@ -168,6 +168,27 @@ public static class ProjectValidator
             if (!files.Contains(item.FileId)) Error($"The {item.Scheme}: link needs an app from this package.", "associations", item.Id);
         }
 
+        // Permissions
+        foreach (var item in project.Permissions)
+        {
+            var found = item.Target switch
+            {
+                PermissionTarget.Folder => directories.Contains(item.TargetId), PermissionTarget.File => files.Contains(item.TargetId),
+                PermissionTarget.RegistryKey => project.Registry.Any(r => r.Id == item.TargetId), _ => project.Services.Any(s => s.Id == item.TargetId)
+            };
+            if (!found && !item.IsImported) Error("A permission applies to something that is no longer in the package.", "permissions", item.Id, msi);
+            var entries = project.PermissionEntries.Where(e => e.PermissionId == item.Id).ToList();
+            if (item.CustomSddl.Length > 0)
+            {
+                if (!item.IsImported && !System.Text.RegularExpressions.Regex.IsMatch(item.CustomSddl, @"^([OG]:[^:]+)*D:\w*(\([^()]+\))*")) Error("The security descriptor must look like D:PAI(A;OICI;FA;;;BA).", "permissions", item.Id, msi);
+            }
+            else if (entries.Count == 0) Error("Choose who gets the permission.", "permissions", item.Id, msi);
+            if (entries.Any(e => string.IsNullOrWhiteSpace(e.Account) || e.Account.IndexOfAny(['<', '>', '(', ')', ';']) >= 0)) Error("A permission needs the name of a user or group.", "permissions", item.Id, msi);
+            if (!item.IsImported && item.Target is PermissionTarget.Folder && WellKnownFolders.Find(item.TargetId) is { } system) Error($"Changing the permissions of {system.DisplayName} itself would affect other programs. Choose a folder of your own.", "permissions", item.Id, msi);
+            if (perUser) Error("Per-user installs cannot change permissions.", "permissions", item.Id, msi);
+        }
+        foreach (var group in project.Permissions.Where(p => p.Condition.Length == 0).GroupBy(p => (p.Target, p.TargetId)).Where(g => g.Count() > 1)) Error("The same item has two sets of permissions. Combine them.", "permissions", group.Last().Id, msi);
+
         // MSIX
         if (project.Msix.IdentityName.Length is < 3 or > 50 || project.Msix.IdentityName.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-'))) Error("The MSIX identity needs 3 to 50 letters, digits, dots or dashes.", "general", null, msix);
         if (!project.Msix.Publisher.Contains('=')) Error("The MSIX publisher must be a certificate subject such as CN=Contoso.", "general", null, msix);
@@ -183,6 +204,7 @@ public static class ProjectValidator
         Skipped(project.Certificates.Count, "certificate", "certificates");
         Skipped(project.Drivers.Count, "driver", "drivers");
         Skipped(project.Users.Count + project.Groups.Count, "account", "users");
+        Skipped(project.Permissions.Count, "permission", "permissions");
         Skipped(project.CustomActions.Count, "custom action", "actions");
 
         // Signing

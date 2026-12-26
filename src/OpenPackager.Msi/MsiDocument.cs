@@ -377,6 +377,7 @@ public sealed class MsiDocument : PackageDocument
         foreach (var d in project.Directories) { if (d.Id == from) d.Id = to; if (d.ParentId == from) d.ParentId = to; }
         foreach (var f in project.Files.Where(f => f.DirectoryId == from)) f.DirectoryId = to;
         foreach (var s in project.Shortcuts) { if (s.DirectoryId == from) s.DirectoryId = to; if (s.WorkingDirectoryId == from) s.WorkingDirectoryId = to; }
+        foreach (var p in project.Permissions.Where(p => p.TargetId == from)) p.TargetId = to;
         foreach (var r in project.Registry) r.Value = r.Value.Replace($"[{from}]", $"[{to}]");
         foreach (var e in project.Environment) e.Value = e.Value.Replace($"[{from}]", $"[{to}]");
         foreach (var a in project.CustomActions) { if (a.Source == from) a.Source = to; a.Target = a.Target.Replace($"[{from}]", $"[{to}]"); }

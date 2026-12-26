@@ -97,6 +97,15 @@ public static class MsiReader
             project.Environment.Add(item);
         }
 
+        foreach (var r in database.ReadTable("MsiLockPermissionsEx"))
+        {
+            PermissionTarget? target = r.Text("Table") switch { "CreateFolder" => PermissionTarget.Folder, "File" => PermissionTarget.File, "Registry" => PermissionTarget.RegistryKey, "ServiceInstall" => PermissionTarget.Service, _ => null };
+            if (target is null) continue;
+            var item = new PermissionItem { Id = r.Text("MsiLockPermissionsEx"), IsImported = true, Target = target.Value, TargetId = r.Text("LockObject"), Condition = r.Text("Condition") };
+            foreach (var entry in Sddl.Read(item, r.Text("SDDLText"))) project.PermissionEntries.Add(entry);
+            project.Permissions.Add(item);
+        }
+
         foreach (var r in database.ReadTable("LaunchCondition"))
             project.LaunchConditions.Add(new() { Id = "lc_" + Names.Hash(r.Text("Condition")), IsImported = true, Condition = r.Text("Condition"), Message = r.Text("Description") });
 

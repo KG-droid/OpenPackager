@@ -18,7 +18,7 @@ public sealed record ExistingPackage(IReadOnlyDictionary<string, IReadOnlyList<S
 /// editing, and only the difference is written, so anything the model does not describe is left alone.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class MsiGenerator
+public sealed partial class MsiGenerator
 {
     private const string PowerShellPath = "\"[WindowsFolder]System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass";
 
@@ -70,6 +70,7 @@ public sealed class MsiGenerator
         WriteTasks();
         WriteAssociations();
         WriteEmptyFolders();
+        WritePermissions();
         WriteConditions();
         WriteCustomActions();
         if (existing is null)
@@ -214,6 +215,21 @@ public sealed class MsiGenerator
         }
     }
 
+    private void WritePermissions()
+    {
+        foreach (var p in project.Permissions)
+        {
+            if (p is { Target: PermissionTarget.Folder, IsImported: false } && project.Directories.Any(d => d.Id == p.TargetId))
+            {
+                // The folder is created first, so files installed later inherit from it.
+                Rows.Set("CreateFolder", p.TargetId, Component(p, "cp_", p.TargetId, null, 0, $"perm:{project.GetDisplayPath(p.TargetId)}\\"));
+                EnsureStandardAction("CreateFolders"); EnsureStandardAction("RemoveFolders");
+            }
+            var table = p.Target switch { PermissionTarget.Folder => "CreateFolder", PermissionTarget.File => "File", PermissionTarget.RegistryKey => "Registry", _ => "ServiceInstall" };
+            Rows.Set("MsiLockPermissionsEx", Names.MsiIdentifier(p.IsImported ? p.Id : "perm_" + p.Id), p.TargetId, table, Sddl.Build(p, project.PermissionEntries.Where(e => e.PermissionId == p.Id)), p.Condition.Length > 0 ? p.Condition : null);
+        }
+    }
+
     // ---- Registry, shortcuts, environment -------------------------------------------------------------------------------
 
     private static int RootNumber(RegistryRoot root) => root switch { RegistryRoot.ClassesRoot => 0, RegistryRoot.CurrentUser => 1, RegistryRoot.LocalMachine => 2, RegistryRoot.Users => 3, _ => -1 };
@@ -341,12 +357,20 @@ public sealed class MsiGenerator
     private void WriteAccounts()
     {
         const string install = "NOT Installed", remove = "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
+        // Before any files, because permissions can name these accounts.
+        string? anchor = null;
+        void AddAccountCommand(string id, string command, string condition, bool ignoreExitCode = false, bool hide = false)
+        {
+            EnsureStandardAction("InstallInitialize");
+            AddCommand(id, command, condition, anchor ?? "InstallInitialize", false, ignoreExitCode, hide);
+            anchor = Names.MsiIdentifier(id);
+        }
         foreach (var g in project.Groups)
-            AddInstallCommand("group_" + g.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalGroup -Name <0> -ErrorAction SilentlyContinue)) { New-LocalGroup -Name <0> -Description <1> }", g.Name, g.Description), install);
+            AddAccountCommand("group_" + g.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalGroup -Name <0> -ErrorAction SilentlyContinue)) { New-LocalGroup -Name <0> -Description <1> }", g.Name, g.Description), install);
         foreach (var u in project.Users)
         {
             var password = u.Password.Length > 0 ? "-Password (ConvertTo-SecureString <1> -AsPlainText -Force)" + (u.PasswordNeverExpires ? " -PasswordNeverExpires" : "") : "-NoPassword";
-            AddInstallCommand("user_" + u.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalUser -Name <0> -ErrorAction SilentlyContinue)) { New-LocalUser -Name <0> -FullName <2> -Description <3> " + password + " }", u.Name, u.Password, u.FullName, u.Description), install, hide: u.Password.Length > 0);
+            AddAccountCommand("user_" + u.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalUser -Name <0> -ErrorAction SilentlyContinue)) { New-LocalUser -Name <0> -FullName <2> -Description <3> " + password + " }", u.Name, u.Password, u.FullName, u.Description), install, hide: u.Password.Length > 0);
             var number = 0;
             foreach (var group in ProjectResolver.Split(u.Groups)) AddMember($"user_{u.Id}_{++number}", group, u.Name);
             if (u.RemoveOnUninstall) AddRemoveCommand("user_" + u.Id + "_rm", PowerShell("Remove-LocalUser -Name <0>", u.Name), remove);
@@ -358,7 +382,7 @@ public sealed class MsiGenerator
             if (g.RemoveOnUninstall) AddRemoveCommand("group_" + g.Id + "_rm", PowerShell("Remove-LocalGroup -Name <0>", g.Name), remove);
         }
         void AddMember(string id, string group, string member) =>
-            AddInstallCommand(id, PowerShell("Add-LocalGroupMember -Group <0> -Member <1>", group, member), install, ignoreExitCode: true);
+            AddAccountCommand(id, PowerShell("Add-LocalGroupMember -Group <0> -Member <1>", group, member), install, ignoreExitCode: true);
     }
 
     /// <summary>Adds a supporting file to a hidden-from-the-user folder next to the product.</summary>
@@ -497,6 +521,34 @@ public sealed class MsiGenerator
         if (project.LaunchConditions.Any(c => !c.IsImported)) EnsureStandardAction("LaunchConditions");
     }
 
+    /// <summary>
+    /// Builds the command for a user's script. The script is encoded, so its quotes and brackets need no care. Windows Installer
+    /// cannot see into it, so the values of the properties it mentions are passed next to it and filled in when it runs.
+    /// </summary>
+    private string PowerShellScript(string script)
+    {
+        static string Encode(string text) => Convert.ToBase64String(Encoding.Unicode.GetBytes(text));
+        var references = PropertyReference().Matches(script).Select(m => m.Value).Distinct().Where(IsReference).ToList();
+        if (references.Count == 0) return $"{PowerShellPath} -EncodedCommand {Encode(script)}";
+        // Here-strings take any value as it is, apostrophes included.
+        var fill = string.Concat(references.Select(r => $"$s=$s.Replace('{r.Replace("[", "'+[char]91+'").Replace("]", "'+[char]93+'")}',@'\r\n{r}\r\n'@)\r\n"));
+        return $"{PowerShellPath} -Command \"$s=[\\[]Text.Encoding[\\]]::Unicode.GetString([\\[]Convert[\\]]::FromBase64String('{Encode(script)}'))\r\n{fill.Replace("[char]91", "[\\[]char[\\]]91").Replace("[char]93", "[\\[]char[\\]]93")}& ([\\[]scriptblock[\\]]::Create($s))\"";
+    }
+
+    /// <summary>Tells [INSTALLDIR] from PowerShell's own brackets, such as [int] and $list[0].</summary>
+    private bool IsReference(string text)
+    {
+        var name = text[1..^1];
+        if (name[0] is '#' or '!') return files.ContainsKey(name[1..]);
+        if (name[0] == '%') return true;
+        if (project.Properties.Any(p => p.Name == name) || project.Directories.Any(d => d.Id == name) || project.SetupQuestions.Any(q => q.Property == name) || WellKnownFolders.Find(name) is not null) return true;
+        return name is "ProductName" or "ProductVersion" or "ProductCode" or "Manufacturer" or "ComputerName" or "LogonUser" or "SourceDir" or "WindowsFolder" or "SystemFolder" or "System64Folder" or "TempFolder"
+            || (name.Length > 1 && name == name.ToUpperInvariant() && name is not ("XML" or "ADSI" or "ADSISEARCHER" or "WMI" or "WMICLASS" or "GUID" or "INT" or "INT32" or "INT64" or "LONG" or "STRING" or "BOOL" or "CHAR" or "BYTE" or "ARRAY" or "HASHTABLE" or "REGEX" or "VOID" or "PSCUSTOMOBJECT" or "DATETIME" or "MATH" or "CONVERT"));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[[#!%]?[A-Za-z_][A-Za-z0-9_.]*\]")]
+    private static partial System.Text.RegularExpressions.Regex PropertyReference();
+
     private void WriteCustomActions()
     {
         // The generated commands share the "after InstallFiles" spot; user actions are placed relative to whatever they name.
@@ -513,7 +565,7 @@ public sealed class MsiGenerator
                 case CustomActionKind.RunCommand when source.Length == 0: source = DirectoryExtensions.Root; break;
                 case CustomActionKind.PowerShell:
                     source = DirectoryExtensions.Root;
-                    target = $"{PowerShellPath} -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(a.Target))}";
+                    target = PowerShellScript(a.Target);
                     break;
                 case CustomActionKind.ShowError: source = ""; break;
             }

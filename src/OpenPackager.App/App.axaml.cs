@@ -48,7 +48,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(GeneralPage)] = () => new GeneralView(), [typeof(FeaturesPage)] = () => new FeaturesView(), [typeof(FilesPage)] = () => new FilesView(), [typeof(RegistryPage)] = () => new RegistryView(),
         [typeof(ShortcutsPage)] = () => new ShortcutsView(), [typeof(AssociationsPage)] = () => new AssociationsView(), [typeof(ServicesPage)] = () => new ServicesView(), [typeof(EnvironmentPage)] = () => new EnvironmentView(),
         [typeof(TasksPage)] = () => new TasksView(), [typeof(CertificatesPage)] = () => new CertificatesView(), [typeof(DriversPage)] = () => new DriversView(), [typeof(AccountsPage)] = () => new AccountsView(),
-        [typeof(RequirementsPage)] = () => new RequirementsView(), [typeof(PropertiesPage)] = () => new PropertiesView(), [typeof(ActionsPage)] = () => new ActionsView(), [typeof(SetupUiPage)] = () => new SetupUiView(), [typeof(TablesPage)] = () => new TablesView(),
+        [typeof(RequirementsPage)] = () => new RequirementsView(), [typeof(PropertiesPage)] = () => new PropertiesView(), [typeof(ActionsPage)] = () => new ActionsView(), [typeof(PermissionsPage)] = () => new PermissionsView(), [typeof(SetupUiPage)] = () => new SetupUiView(), [typeof(TablesPage)] = () => new TablesView(),
         [typeof(ApplicationsPage)] = () => new ApplicationsView(), [typeof(CapabilitiesPage)] = () => new CapabilitiesView(), [typeof(ManifestPage)] = () => new ManifestView(), [typeof(SigningPage)] = () => new SigningView(), [typeof(BuildPage)] = () => new BuildView()
     };
     public bool Match(object? data) => data is not null && Views.ContainsKey(data.GetType());

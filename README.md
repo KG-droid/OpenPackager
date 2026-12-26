@@ -4,7 +4,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 
 - **One project, two formats.** Build an MSI, an MSIX or both. The filter at the top of the navigation bar shows the pages for one format or for both.
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
-- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, users and groups, requirements, properties, custom actions, a table editor and the MSIX manifest.
+- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash.
 - **Made for automation too.** The engine is a set of libraries, with a command line on top.

@@ -68,7 +68,7 @@ public sealed partial class FilesPage : PageViewModel
     partial void OnSearchTextChanged(string value) => RefreshRows();
     partial void OnSelectedRowChanged(FileRow? value) { if (value is null) return; SelectedLink = value.Link; }
 
-    private void NotifyFolder() { RenameFolderCommand.NotifyCanExecuteChanged(); RemoveFolderCommand.NotifyCanExecuteChanged(); }
+    private void NotifyFolder() { RenameFolderCommand.NotifyCanExecuteChanged(); RemoveFolderCommand.NotifyCanExecuteChanged(); FolderPermissionsCommand.NotifyCanExecuteChanged(); }
 
     public override void Activated() { BuildTree(); RefreshRows(); }
     public override void ProjectChanged() { base.ProjectChanged(); if (!IsCurrent) return; BuildTree(); RefreshRows(); }
@@ -136,6 +136,12 @@ public sealed partial class FilesPage : PageViewModel
     }
 
     private void Refresh() { BuildTree(); RefreshRows(); }
+
+    /// <summary>Opens the permissions of the selected file, or of the folder when no file is selected.</summary>
+    [RelayCommand] private void FilePermissions() { if (SelectedFile is { } file) EditPermissions(PermissionTarget.File, file.Id); }
+    [RelayCommand(CanExecute = nameof(CanSecureFolder))] private void FolderPermissions() => EditPermissions(PermissionTarget.Folder, SelectedFolder!.Id);
+    private bool CanSecureFolder() => SelectedFolder is { IsWellKnown: false };
+    private void EditPermissions(PermissionTarget target, string id) { Workspace.NavigateTo("permissions"); Workspace.Page<PermissionsPage>()!.EditFor(target, id); }
 
     // ---- Adding --------------------------------------------------------------------------------------------------------------
 

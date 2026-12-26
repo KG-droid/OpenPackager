@@ -57,7 +57,14 @@ $p.ScheduledTasks = @(@{ Id = 't1'; Name = 'Contoso Test Task'; FileId = $exe; A
 $p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPeople' })
 $p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
-$p.CustomActions = @(@{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "Set-Content -LiteralPath '[INSTALLDIR]marker.txt' -Value 'from script'"; Anchor = 'InstallFiles' })
+$p.CustomActions = @(@{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "[string]`$text = @('from script')[0]`nSet-Content -LiteralPath `"[INSTALLDIR]marker.txt`" -Value `$text"; Anchor = 'InstallFiles' })
+$readme = ($p.Files | Where-Object Name -eq 'readme.txt').Id
+$p.Permissions = @(
+    @{ Id = 'p1'; Target = 'Folder'; TargetId = 'INSTALLDIR' }, @{ Id = 'p2'; Target = 'File'; TargetId = $readme; KeepInherited = $false }
+    @{ Id = 'p3'; Target = 'RegistryKey'; TargetId = 'r1' }, @{ Id = 'p4'; Target = 'Service'; TargetId = 'svc' })
+$p.PermissionEntries = @(
+    @{ Id = 'e1'; PermissionId = 'p1'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e2'; PermissionId = 'p2'; Account = '[ComputerName]\Contoso Testers'; Level = 'Read' }
+    @{ Id = 'e3'; PermissionId = 'p3'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e4'; PermissionId = 'p4'; Account = 'IU'; Level = 'ReadAndRun' })
 $p.SetupPages = @($p.SetupPages[0..3]) + @{ Id = 'Ask'; Kind = 'Questions'; Title = 'A few questions'; Text = 'Tell setup how to configure [ProductName].' } + @($p.SetupPages[4..6])
 $p.SetupQuestions = @(
     @{ Id = 'q1'; PageId = 'Ask'; Kind = 'TextBox'; Label = 'Server name (R&D)'; Property = 'SERVER'; DefaultValue = 'localhost'; IsRequired = $true }
@@ -87,6 +94,16 @@ Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$payload" }
 Check 'user' { Get-LocalUser contosotest }
 Check 'group membership' { (Get-LocalGroupMember 'Contoso Testers').Name -like '*\contosotest' }
 Check 'PowerShell action' { (Get-Content "$folder\marker.txt") -eq 'from script' }
+function Rules($path) { (Get-Acl $path).Access }
+Check 'folder permission' { Rules $folder | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and -not $_.IsInherited -and "$($_.FileSystemRights)" -match 'Modify' } }
+Check 'folder keeps its usual permissions' { Rules $folder | Where-Object { $_.IdentityReference -eq 'BUILTIN\Administrators' } }
+Check 'files inside inherit it' { Rules "$folder\contoso.exe" | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and $_.IsInherited -and "$($_.FileSystemRights)" -match 'Modify' } }
+Check 'file permission for a new group' { Rules "$folder\readme.txt" | Where-Object { $_.IdentityReference -like '*\Contoso Testers' } }
+Check 'file is limited to the chosen accounts' { -not (Rules "$folder\readme.txt" | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' }) }
+Check 'registry permission' { Rules HKLM:\SOFTWARE\ContosoTest | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and "$($_.RegistryRights)" -match 'SetValue' } }
+Check 'registry keeps its usual permissions' { Rules HKLM:\SOFTWARE\ContosoTest | Where-Object { $_.IdentityReference -eq 'BUILTIN\Administrators' } }
+Check 'service permission' { "$(sc.exe sdshow ContosoTestSvc)" -match '\(A;;[A-Z]*RP[A-Z]*;;;IU\)' }
+if ($failures) { icacls $folder; icacls "$folder\readme.txt"; sc.exe sdshow ContosoTestSvc; (Get-Acl HKLM:\SOFTWARE\ContosoTest).Sddl; Get-Content "$work\msi.log" | Select-String 'WriteMarker', 'LockPermissions', 'error' | Select-Object -First 20 }
 Check 'password is not in the log' { -not (Select-String -Path "$work\msi.log" -SimpleMatch $secret -Quiet) }
 
 Write-Host 'Removing the MSI'

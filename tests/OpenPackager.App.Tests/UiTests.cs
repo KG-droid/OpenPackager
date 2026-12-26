@@ -182,6 +182,37 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Permissions_are_edited_from_the_files_page() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("files");
+        workspace.Page<FilesPage>()!.FolderPermissionsCommand.Execute(null);
+        var page = Assert.IsType<PermissionsPage>(workspace.CurrentPage);
+        Assert.Equal("INSTALLDIR", page.TargetId);
+        Assert.Equal("BU", Assert.Single(page.Entries).Account);
+        page.AddEntryCommand.Execute(null);
+        page.Entries[1].Account = "?";
+        page.Entries[1].CustomName = "CONTOSO\\Editors";
+        page.Entries[1].Kind = "Deny";
+        var item = Assert.Single(workspace.Model.Permissions);
+        Assert.Equal("D:AI(D;OICI;FR;;;<CONTOSO\\Editors>)(A;OICI;0x1301bf;;;BU)", Sddl.Build(item, workspace.Model.PermissionEntries));
+        await Shoot(window, "70-permissions");
+        Assert.NotEmpty(window.GetVisualDescendants().OfType<ListBoxItem>());
+
+        page.IsCustom = true;
+        Assert.Contains("CONTOSO", item.CustomSddl);
+        page.IsCustom = false;
+        page.Target = PermissionTarget.Service;
+        Assert.Equal(workspace.Model.Services[0].Id, item.TargetId);
+        await Shoot(window, "71-permissions-service");
+        Assert.DoesNotContain(ProjectValidator.Validate(workspace.Model, workspace.Paths), d => d is { Section: "permissions", Severity: Severity.Error });
+        page.Editor.RemoveCommand.Execute(null);
+        Assert.Empty(workspace.Model.PermissionEntries);
+    });
+
+    [Fact]
     public Task The_wizard_designer_adds_pages_and_questions() => Run(async () =>
     {
         var (window, main) = Open();

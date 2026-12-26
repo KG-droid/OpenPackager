@@ -30,6 +30,7 @@ public static class Text
         [CustomActionSequence.Execute] = "Every install", [CustomActionSequence.UserInterface] = "Only when the wizard is shown", [CustomActionSequence.Both] = "Both", [CustomActionSequence.NotScheduled] = "Never (not scheduled)",
         [ActionPosition.After] = "After", [ActionPosition.Before] = "Before",
         [SetupQuestionKind.TextBox] = "Text box", [SetupQuestionKind.Password] = "Password", [SetupQuestionKind.CheckBox] = "Check box", [SetupQuestionKind.RadioButtons] = "Options", [SetupQuestionKind.DropDown] = "Drop-down list", [SetupQuestionKind.Text] = "Text only",
+        [PermissionTarget.Folder] = "Folder", [PermissionTarget.File] = "File", [PermissionTarget.RegistryKey] = "Registry key", [PermissionTarget.Service] = "Service",
         [SigningSource.None] = "Do not sign", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
         [PackageFormats.Both] = "Both", [PackageFormats.Msi] = "MSI", [PackageFormats.Msix] = "MSIX"
     };
@@ -55,6 +56,7 @@ public static class Text
     public static ActionPosition[] Positions { get; } = System.Enum.GetValues<ActionPosition>();
     public static SigningSource[] SigningSources { get; } = System.Enum.GetValues<SigningSource>();
 
+    public static PermissionTarget[] PermissionTargets { get; } = System.Enum.GetValues<PermissionTarget>();
     public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();
     public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#334155"];
 

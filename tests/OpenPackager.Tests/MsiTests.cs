@@ -62,9 +62,9 @@ public class MsiTests
         Assert.Contains("USERPASSWORD", db.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'MsiHiddenProperties'"));
         Assert.Equal(3, db.ReadTable("File").Count(r => r.Text("File").StartsWith("drv_")));
 
-        // Accounts must exist before services start, and every scheduled action must exist.
+        // Accounts must exist before files, whose permissions can name them, and services, and every scheduled action must exist.
         var order = db.ReadTable("InstallExecuteSequence").ToDictionary(r => r.Text("Action"), r => r.Int("Sequence"));
-        Assert.True(order["InstallFiles"] < order["group_g1"] && order["group_g1"] < order["user_u1"] && order["user_u1"] < order["InstallServices"]);
+        Assert.True(order["InstallInitialize"] < order["group_g1"] && order["group_g1"] < order["user_u1"] && order["user_u1"] < order["CreateFolders"]);
         Assert.True(order["cert_c1_rm"] < order["RemoveFiles"]);
         Assert.Equal(order.Count, order.Values.Distinct().Count());
         foreach (var name in actions.Keys) Assert.Contains(name, order.Keys);
@@ -125,6 +125,55 @@ public class MsiTests
         p.SetupDesign.LogoPath = sample.Write("logo.png", "x");
         var messages = ProjectValidator.Validate(p, sample.Paths).Where(d => d.Section == "setup-ui").Select(d => d.Message).ToList();
         foreach (var part in new[] { "capitals", "two choices", "more questions than fit", "in SAME", "BMP and JPEG" }) Assert.Contains(messages, m => m.Contains(part));
+    }
+
+    [Fact]
+    public async Task Scripts_pass_properties_without_touching_powershell_brackets()
+    {
+        using var sample = new Sample(true);
+        sample.Project.CustomActions.Add(new() { Id = "ps", Name = "Script", Kind = CustomActionKind.PowerShell, Target = "[int]$n = $list[0]; [XML]$x = Get-Content \"[INSTALLDIR]a.xml\"" });
+        sample.Project.CustomActions.Add(new() { Id = "plain", Name = "Plain", Kind = CustomActionKind.PowerShell, Target = "[int]1" });
+        using var db = MsiDatabase.Open(await Build(sample));
+        var actions = db.ReadTable("CustomAction").ToDictionary(r => r.Text("Action"), r => r.Text("Target"));
+        Assert.Contains("@'\r\n[INSTALLDIR]\r\n'@", actions["Script"]);
+        Assert.DoesNotContain("[int]", actions["Script"]);
+        Assert.DoesNotContain("[XML]", actions["Script"]);
+        Assert.Contains("-EncodedCommand", actions["Plain"]);
+    }
+
+    [Fact]
+    public async Task Permissions_survive_a_round_trip()
+    {
+        using var sample = new Sample(true);
+        var p = sample.Project;
+        void Add(PermissionTarget target, string id, bool keep, params (string Account, PermissionLevel Level, bool Deny)[] entries)
+        {
+            var item = new PermissionItem { Id = "p" + p.Permissions.Count, Target = target, TargetId = id, KeepInherited = keep };
+            p.Permissions.Add(item);
+            foreach (var e in entries) p.PermissionEntries.Add(new() { Id = $"{item.Id}e{p.PermissionEntries.Count}", PermissionId = item.Id, Account = e.Account, Level = e.Level, Deny = e.Deny });
+        }
+        Add(PermissionTarget.Folder, p.GetOrAddDirectory("INSTALLDIR\\data").Id, true, ("BU", PermissionLevel.Modify, false));
+        Add(PermissionTarget.File, "NotesExe", false, ("CONTOSO\\Editors", PermissionLevel.FullControl, false), ("WD", PermissionLevel.Write, true));
+        Add(PermissionTarget.RegistryKey, "r1", true, ("AU", PermissionLevel.Modify, false));
+        Add(PermissionTarget.Service, "svc", true, ("IU", PermissionLevel.ReadAndRun, false));
+        p.Permissions.Add(new() { Id = "raw", Target = PermissionTarget.File, TargetId = "Readme", CustomSddl = "D:P(A;;GR;;;WD)" });
+        Assert.DoesNotContain(ProjectValidator.Validate(p, sample.Paths), d => d.Section == "permissions" && d.Severity == Severity.Error);
+
+        var path = await Build(sample);
+        using (var db = MsiDatabase.Open(path))
+        {
+            Assert.Empty(MsiChecker.Check(db).Select(x => x.Message));
+            var text = db.ReadTable("MsiLockPermissionsEx").ToDictionary(r => r.Text("LockObject"), r => r.Text("SDDLText"));
+            Assert.Equal("D:PAI(D;;FW;;;WD)(A;;FA;;;<CONTOSO\\Editors>)(A;;FA;;;SY)(A;;FA;;;BA)", text["NotesExe"]);
+        }
+        var before = Dump(path);
+        using var document = MsiDocument.Open(path);
+        Assert.Equal(5, document.Model.Permissions.Count);
+        Assert.Equal("D:P(A;;GR;;;WD)", Assert.Single(document.Model.Permissions, x => x.CustomSddl.Length > 0).CustomSddl);
+        Assert.Equal(7, document.Model.PermissionEntries.Count);
+        var copy = Path.Combine(sample.Folder, "copy.msi");
+        document.Save(copy, CabCompression.MsZip, cancellationToken: Token);
+        Assert.Equal(before, Dump(copy));
     }
 
     [Fact]

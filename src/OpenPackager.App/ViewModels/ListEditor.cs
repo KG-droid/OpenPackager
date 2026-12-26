@@ -50,6 +50,9 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
     [ObservableProperty] public partial string SearchText { get; set; } = "";
 
     public event Action? SelectionChanged;
+    public event Action<T>? Removed;
+    /// <summary>Raised with the original and its copy.</summary>
+    public event Action<T, T>? Duplicated;
 
     partial void OnSelectedChanged(T? value) { removeCommand.NotifyCanExecuteChanged(); duplicateCommand.NotifyCanExecuteChanged(); SelectionChanged?.Invoke(); }
     partial void OnSearchTextChanged(string value) => Refresh();
@@ -71,6 +74,7 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
         if (Selected is not { } item) return;
         var index = Visible.IndexOf(item);
         items.Remove(item);
+        Removed?.Invoke(item);
         Selected = Visible.Count > 0 ? Visible[Math.Clamp(index, 0, Visible.Count - 1)] : null;
     }
 
@@ -81,6 +85,7 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
         (copy.Id, copy.IsImported, copy.ComponentId) = (NewId(), false, null);
         if (copy.GetType().GetProperty("Name") is { CanWrite: true } name && typeof(T) != typeof(RegistryItem)) name.SetValue(copy, name.GetValue(copy) + (typeof(T) == typeof(CustomActionItem) || typeof(T) == typeof(PropertyItem) ? "_COPY" : " copy"));
         items.Insert(items.IndexOf(item) + 1, copy);
+        Duplicated?.Invoke(item, copy);
         Selected = copy;
     }
 

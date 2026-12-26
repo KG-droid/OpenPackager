@@ -42,6 +42,8 @@ public partial class RegistryView : UserControl
     }
 }
 
+public partial class PermissionsView : UserControl { public PermissionsView() => InitializeComponent(); }
+
 public partial class SetupUiView : UserControl
 {
     public SetupUiView()
