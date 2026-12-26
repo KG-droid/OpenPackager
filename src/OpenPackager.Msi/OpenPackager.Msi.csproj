@@ -26,6 +26,9 @@
     <Touch Files="$(PopupFolder)OpenPackager.Popup.exe" />
   </Target>
   <Target Name="AddPopup" DependsOnTargets="PublishPopup" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems">
-    <ItemGroup><None Include="$(PopupFolder)*.exe;$(PopupFolder)*.dll" Link="Popup\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" /></ItemGroup>
+    <ItemGroup>
+      <PopupFile Include="$(PopupFolder)*.exe;$(PopupFolder)*.dll" />
+      <None Include="@(PopupFile)" Link="Popup\%(PopupFile.Filename)%(PopupFile.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
   </Target>
 </Project>

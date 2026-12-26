@@ -71,6 +71,8 @@ public static class PackageComparer
             if (before.Kind == DocumentKind.Msix && what == "MSI settings" || before.Kind is DocumentKind.Msi or DocumentKind.Transform && what == "MSIX settings") continue;
             foreach (var d in Differences(a, x, b, y)) changes.Add(new("general", "General", ChangeKind.Changed, d.Name, [d]));
         }
+        if (a.Warning.Enabled || b.Warning.Enabled)
+            foreach (var d in Differences(a, a.Warning, b, b.Warning)) changes.Add(new("warning", "User warning", ChangeKind.Changed, d.Name, [d]));
 
         foreach (var section in Sections)
         {

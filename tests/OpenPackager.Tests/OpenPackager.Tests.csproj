@@ -10,5 +10,8 @@
     <ProjectReference Include="..\..\src\OpenPackager.Msi\OpenPackager.Msi.csproj" />
     <ProjectReference Include="..\..\src\OpenPackager.Msix\OpenPackager.Msix.csproj" />
   </ItemGroup>
+  <!-- The popup is a program of its own that carries its own .NET, so only its decisions come in here. -->
+  <ItemGroup><Compile Include="..\..\src\OpenPackager.Popup\Decision.cs;..\..\src\OpenPackager.Popup\WarningSettings.cs;..\..\src\OpenPackager.Popup\Installation.cs" LinkBase="Popup" /></ItemGroup>
+  <PropertyGroup><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>
 </Project>

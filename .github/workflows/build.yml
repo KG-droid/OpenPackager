@@ -60,6 +60,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: tests/behaviour-test.ps1 -Opkg "$PWD/publish/opkg.exe"
+      - name: Install as SYSTEM with a user warning
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: tests/warning-test.ps1 -Opkg "$PWD/publish/opkg.exe" -Pictures "$PWD/pictures"
       - name: Use the app with mouse and keyboard
         if: ${{ !cancelled() }}
         shell: pwsh
