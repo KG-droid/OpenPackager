@@ -558,6 +558,87 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Pages_remember_the_open_folder_and_key() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        async Task Settle() { await Task.Delay(30); Dispatcher.UIThread.RunJobs(); await Task.Delay(30); Dispatcher.UIThread.RunJobs(); }
+        for (var i = 0; i < 4; i++)
+        {
+            foreach (var key in new[] { "files", "registry" })
+            {
+                workspace.NavigateTo(key);
+                await Settle();
+                var tree = window.GetVisualDescendants().OfType<TreeView>().Single(t => t.IsEffectivelyVisible);
+                var open = key == "files" ? (object?)workspace.Page<FilesPage>()!.SelectedFolder : workspace.Page<RegistryPage>()!.SelectedKey;
+                Assert.True(open is not null, $"{key} forgot what was open on visit {i + 1}.");
+                Assert.True(tree.SelectedItem == open, $"{key} does not show what is open on visit {i + 1}.");
+            }
+            if (i % 2 == 0) { workspace.NavigateTo("general"); await Settle(); }
+        }
+    });
+
+    [Fact]
+    public Task Something_new_can_be_named_at_once() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        async Task Type(string text) { await Task.Delay(50); Dispatcher.UIThread.RunJobs(); window.KeyTextInput(text); Dispatcher.UIThread.RunJobs(); }
+        workspace.NavigateTo("registry", "r2");
+        await Type("");
+        await workspace.Page<RegistryPage>()!.NewValueCommand.ExecuteAsync(RegistryValueType.String);
+        await Type("Colour");
+        Assert.Equal("Colour", workspace.Page<RegistryPage>()!.Selected!.Name);
+        workspace.NavigateTo("environment");
+        await Type("");
+        workspace.Page<EnvironmentPage>()!.Editor.AddCommand.Execute(null);
+        await Type("CONTOSO_HOME");
+        Assert.Equal("CONTOSO_HOME", workspace.Page<EnvironmentPage>()!.Editor.Selected!.Name);
+    });
+
+    [Fact]
+    public Task Nothing_covers_anything_else() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        var found = new List<string>();
+        foreach (var width in new[] { window.MinWidth, 1280 })
+        {
+            window.Width = width;
+            foreach (var page in workspace.Groups.SelectMany(g => g.Pages).ToList())
+            {
+                workspace.NavigateTo(page.Key);
+                await Task.Delay(20);
+                Dispatcher.UIThread.RunJobs();
+                if (page is RegistryPage registry) registry.Reveal("r2");
+                if (page is FilesPage files) files.Reveal("readme.txt");
+                if (page.GetType().GetProperty("Editor")?.GetValue(page) is { } editor && editor.GetType().GetProperty("Visible")!.GetValue(editor) is System.Collections.IList { Count: > 0 } items) editor.GetType().GetProperty("Selected")!.SetValue(editor, items[0]);
+                await Shoot(window, $"narrow-{width}-{page.Key}");
+                // The part of each control that is really on the screen.
+                var controls = window.GetVisualDescendants().OfType<Control>().Where(c => c is Button or TextBox or ComboBox or CheckBox && c.IsEffectivelyVisible && c.TemplatedParent is not (TextBox or ComboBox or Avalonia.Controls.Primitives.ScrollBar)).ToList();
+                var seen = controls.Select(c => (Control: c, Area: Area(c, window))).Where(c => c.Area is { Width: > 0, Height: > 0 }).ToList();
+                foreach (var (i, a) in seen.Index())
+                    foreach (var b in seen.Skip(i + 1))
+                        if (a.Area.Intersect(b.Area) is { Width: > 2, Height: > 2 } && !a.Control.IsVisualAncestorOf(b.Control) && !b.Control.IsVisualAncestorOf(a.Control))
+                            found.Add($"{width} {page.Key}: {Name(a.Control)} and {Name(b.Control)}");
+            }
+        }
+        Assert.True(found.Count == 0, string.Join("\n", found));
+
+        static string Name(Control c) => $"{c.GetType().Name} \"{(c as TextBox)?.PlaceholderText ?? (c as ContentControl)?.Content as string ?? Avalonia.Automation.AutomationProperties.GetName(c) ?? c.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text}\"";
+        static Rect Area(Visual visual, Visual root)
+        {
+            var area = new Rect(visual.TranslatePoint(default, root) ?? default, visual.Bounds.Size);
+            for (var parent = visual.GetVisualParent(); parent is not null && parent != root; parent = parent.GetVisualParent())
+                if (parent.ClipToBounds) area = area.Intersect(new(parent.TranslatePoint(default, root) ?? default, parent.Bounds.Size));
+            return area;
+        }
+    });
+
+    [Fact]
     public Task Undo_and_redo_restore_the_project() => Run(async () =>
     {
         var (_, main) = Open();

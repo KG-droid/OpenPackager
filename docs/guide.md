@@ -113,7 +113,7 @@ The folders on the left are places on the computer you install on. The one with 
 - Drop files and folders from Explorer onto the list, or press **Add files**.
 - **Mirror directory**, under **Add folder**, keeps the package the same as a folder on your computer. New files are included at the next build and deleted ones are left out. Use it for your publish folder.
 - **Add the files of a folder once** copies the list as it is now. Later changes in the folder are not picked up.
-- **Another place on the computer** adds folders such as Program Files, AppData or Windows.
+- **Another place** adds folders such as Program Files, AppData or Windows.
 - Select a file to choose its feature, who may change it, and whether it stays when the program is removed.
 
 In a package you opened, **Extract** saves the selected files.

@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.FilesView"
              xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:v="using:OpenPackager.App.Views"
              x:DataType="vm:FilesPage">
-  <Grid ColumnDefinitions="250,12,*,Auto">
-    <Border Classes="card" Padding="0" ClipToBounds="True">
+  <Grid x:Name="Layout" RowDefinitions="*,Auto" ColumnDefinitions="250,12,*,Auto">
+    <Border Grid.RowSpan="2" Classes="card" Padding="0" ClipToBounds="True">
       <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="14,8,6,4" LastChildFill="False">
           <TextBlock Text="Folders" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -15,9 +15,9 @@
           <Button.Flyout><Flyout Placement="TopEdgeAlignedLeft"><ScrollViewer MaxHeight="420"><ItemsControl ItemsSource="{Binding Locations}"><ItemsControl.ItemTemplate><DataTemplate DataType="m:WellKnownFolder">
             <Button Classes="quiet" HorizontalAlignment="Stretch" Command="{Binding $parent[UserControl].((vm:FilesPage)DataContext).AddLocationCommand}" CommandParameter="{Binding}" Content="{Binding DisplayName}" />
           </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Flyout></Button.Flyout>
-          <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Another place on the computer" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Another place" /></StackPanel>
         </Button>
-        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedFolder}" Margin="4,0">
+        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding TreeSelection}" Margin="4,0">
           <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:FolderNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
           <TreeView.ItemTemplate>
             <TreeDataTemplate DataType="vm:FolderNode" ItemsSource="{Binding Children}">
@@ -34,14 +34,13 @@
       </DockPanel>
     </Border>
 
-    <DockPanel Grid.Column="2">
+    <DockPanel Grid.Column="2" MinHeight="200">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
         <Button Classes="accent" Command="{Binding AddFilesCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add files" /></StackPanel></Button>
         <Button Margin="8,0,0,0" IsVisible="{Binding CanLink}"><Button.Flyout><MenuFlyout><MenuItem Header="Mirror directory" Command="{Binding LinkFolderCommand}" /><MenuItem Header="Add the files of a folder once" Command="{Binding CopyFolderCommand}" /></MenuFlyout></Button.Flyout><TextBlock Text="Add folder" /></Button>
         <Button Margin="8,0,0,0" IsVisible="{Binding IsPackage}" Command="{Binding CopyFolderCommand}" Content="Add folder" />
         <Button Margin="8,0,0,0" IsVisible="{Binding IsPackage}" Command="{Binding ExtractSelectedCommand}" Content="Extract" />
         <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveFilesCommand}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove files"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
-        <TextBox DockPanel.Dock="Right" Width="170" Margin="0,0,4,0" PlaceholderText="Search all files" Text="{Binding SearchText}" />
       </DockPanel>
       <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" IsVisible="{Binding Workspace.MirrorChanges.Count}"><DockPanel>
         <Button DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="OK" ToolTip.Tip="Hide this until something changes again" Command="{Binding Workspace.AcceptMirrorsCommand}" />
@@ -49,6 +48,7 @@
       </DockPanel></Border>
       <Border x:Name="DropArea" Classes="card" Padding="0" ClipToBounds="True">
         <DockPanel>
+          <TextBox DockPanel.Dock="Top" Margin="10,10,10,0" PlaceholderText="Search all files" Text="{Binding SearchText}" />
           <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding FolderPath}" Margin="14,10" />
           <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Links}">
             <ItemsControl.ItemTemplate><DataTemplate DataType="m:FolderSource">
@@ -75,7 +75,7 @@
       </Border>
     </DockPanel>
 
-    <Border Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="320" IsVisible="{Binding HasSelection}">
+    <Border x:Name="Details" Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="320" IsVisible="{Binding HasSelection}">
       <ScrollViewer>
         <Panel Margin="18">
           <StackPanel Spacing="16" IsVisible="{Binding SelectedFile, Converter={x:Static ObjectConverters.IsNotNull}}">

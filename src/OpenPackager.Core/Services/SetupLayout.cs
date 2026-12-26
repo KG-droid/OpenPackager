@@ -13,7 +13,7 @@ public sealed record SetupScreen(SetupPage Page, IReadOnlyList<SetupElement> Ele
 /// <summary>Places the controls of the setup wizard. The MSI and the preview in the app both use it, so they agree.</summary>
 public static class SetupLayout
 {
-    public const int Width = 370, Height = 270, FooterTop = 234, HeaderHeight = 44, SideWidth = 123, RadioHeight = 14;
+    public const int Width = 370, Height = 270, FooterTop = 234, HeaderHeight = 48, SideWidth = 123, RadioHeight = 14;
     private const int Left = 20, Wide = 330, BodyTop = 56, BodyBottom = 230;
 
     public static bool IsFull(SetupPageKind kind) => kind is SetupPageKind.Welcome or SetupPageKind.Finish;
@@ -129,9 +129,10 @@ public static class SetupLayout
         [
             new("Panel", SetupElementKind.Panel, 0, 0, Width, HeaderHeight),
             new("Accent", SetupElementKind.Accent, 0, HeaderHeight, Width, 2),
-            .. design.LogoPath.Length > 0 ? [new SetupElement("Logo", SetupElementKind.Logo, 326, 6, 32, 32)] : Array.Empty<SetupElement>(),
+            .. design.LogoPath.Length > 0 ? [new SetupElement("Logo", SetupElementKind.Logo, 326, 8, 32, 32)] : Array.Empty<SetupElement>(),
             new("Heading", SetupElementKind.Heading, 14, 5, 300, 18, heading),
-            new("Intro", SetupElementKind.Text, 14, 24, 300, 18, text),
+            // Room for two lines.
+            new("Intro", SetupElementKind.Text, 14, 22, 300, 25, text),
             new("Rule", SetupElementKind.Line, 0, FooterTop, Width, 0)
         ];
 

@@ -50,6 +50,8 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
     [ObservableProperty] public partial string SearchText { get; set; } = "";
 
     public event Action? SelectionChanged;
+    /// <summary>Raised when the user added something, so that its first box can be filled in at once.</summary>
+    public event Action? Added;
     public event Action<T>? Removed;
     /// <summary>Raised with the original and its copy.</summary>
     public event Action<T, T>? Duplicated;
@@ -64,6 +66,7 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
             if (item.Id.Length == 0) item.Id = NewId();
             if (!items.Contains(item)) items.Add(item);
             Selected = item;
+            Added?.Invoke();
         }
     }
 

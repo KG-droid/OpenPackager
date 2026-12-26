@@ -5,6 +5,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenPackager.Core.Models;
 
 namespace OpenPackager.App.Controls;
@@ -29,6 +31,7 @@ public class Field : ContentControl
 /// <summary>What a list page needs to offer for <see cref="ListDetail"/> to drive it.</summary>
 public interface IListEditor
 {
+    event Action? Added;
     ICommand AddCommand { get; }
     ICommand RemoveCommand { get; }
     ICommand DuplicateCommand { get; }
@@ -56,6 +59,28 @@ public class ListDetail : TemplatedControl
     public Control? EmptyTools { get => GetValue(EmptyToolsProperty); set => SetValue(EmptyToolsProperty, value); }
     public double DetailWidth { get => GetValue(DetailWidthProperty); set => SetValue(DetailWidthProperty, value); }
     public Geometry? Icon { get => GetValue(IconProperty); set => SetValue(IconProperty, value); }
+
+    private IListEditor? watched;
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); Watch(Editor); }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); Watch(null); }
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == EditorProperty && this.IsAttachedToVisualTree()) Watch(Editor);
+    }
+
+    private void Watch(IListEditor? editor)
+    {
+        if (watched is not null) watched.Added -= FillIn;
+        if ((watched = editor) is not null) watched.Added += FillIn;
+    }
+
+    private void FillIn() => Dispatcher.UIThread.Post(() =>
+    {
+        if (Detail?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) is not { } box) return;
+        box.Focus();
+        box.SelectAll();
+    }, DispatcherPriority.Background);
 
     protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
     {

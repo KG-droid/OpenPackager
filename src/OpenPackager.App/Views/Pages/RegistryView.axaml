@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.RegistryView"
              xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
              x:DataType="vm:RegistryPage">
-  <Grid ColumnDefinitions="290,12,*,Auto">
-    <Border Classes="card" Padding="0" ClipToBounds="True">
+  <Grid x:Name="Layout" RowDefinitions="*,Auto" ColumnDefinitions="290,12,*,Auto">
+    <Border Grid.RowSpan="2" Classes="card" Padding="0" ClipToBounds="True">
       <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="14,8,6,4" LastChildFill="False">
           <TextBlock Text="Keys" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -10,13 +10,13 @@
           <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RenameKeyCommand}" ToolTip.Tip="Rename key" AutomationProperties.Name="Rename key"><PathIcon Data="{StaticResource Icon.Edit}" /></Button>
           <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding NewKeyCommand}" ToolTip.Tip="New key" AutomationProperties.Name="New key"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button>
         </DockPanel>
-        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedKey}" Margin="4,0,4,8">
+        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding TreeSelection}" Margin="4,0,4,8">
           <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:KeyNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
           <TreeView.ItemTemplate><TreeDataTemplate DataType="vm:KeyNode" ItemsSource="{Binding Children}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></TreeDataTemplate></TreeView.ItemTemplate>
         </TreeView>
       </DockPanel>
     </Border>
-    <DockPanel Grid.Column="2">
+    <DockPanel Grid.Column="2" MinHeight="200">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
         <Button Classes="accent"><Button.Flyout><MenuFlyout>
           <MenuItem Header="Text" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.String}" /><MenuItem Header="Number (DWORD)" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.DWord}" />
@@ -24,10 +24,10 @@
         </MenuFlyout></Button.Flyout><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add value" /></StackPanel></Button>
         <Button Margin="8,0,0,0" Content="Import" ToolTip.Tip="Import a .reg file" Command="{Binding ImportCommand}" />
         <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveValuesCommand}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove values"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
-        <TextBox DockPanel.Dock="Right" Width="160" Margin="0,0,4,0" PlaceholderText="Search" Text="{Binding SearchText}" />
       </DockPanel>
       <Border Classes="card" Padding="0" ClipToBounds="True">
         <DockPanel>
+          <TextBox DockPanel.Dock="Top" Margin="10,10,10,0" PlaceholderText="Search" Text="{Binding SearchText}" />
           <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding KeyPath}" Margin="14,10" />
           <Panel>
             <DataGrid x:Name="Grid" ItemsSource="{Binding Values}" SelectedItem="{Binding Selected}" SelectionMode="Extended" IsVisible="{Binding !IsEmpty}">
@@ -46,7 +46,7 @@
         </DockPanel>
       </Border>
     </DockPanel>
-    <Border Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="320" IsVisible="{Binding HasSelection}">
+    <Border x:Name="Details" Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="320" IsVisible="{Binding HasSelection}">
       <ScrollViewer><Panel Margin="18">
         <TextBlock Classes="muted" IsVisible="{Binding IsKeyAction}" Text="This entry creates the key without a value. Add a value to replace it." />
         <StackPanel Spacing="16" IsVisible="{Binding !IsKeyAction}">

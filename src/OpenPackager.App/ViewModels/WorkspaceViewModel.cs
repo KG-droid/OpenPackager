@@ -340,6 +340,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     }
     /// <summary>Asks the view to put the cursor into the box with this label.</summary>
     public event Action<string>? FieldRequested;
+    /// <summary>Puts the cursor into the box with this label.</summary>
+    public void RequestField(string label) => FieldRequested?.Invoke(label);
 
     // ---- Saving --------------------------------------------------------------------------------------------------------------
 

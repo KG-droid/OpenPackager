@@ -34,7 +34,9 @@ public sealed partial class RegistryPage : PageViewModel
     public override int Count => Model.Registry.Count;
 
     public ObservableCollection<KeyNode> Roots { get; } = [];
-    [ObservableProperty] public partial KeyNode? SelectedKey { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TreeSelection))] public partial KeyNode? SelectedKey { get; set; }
+    /// <summary>For the tree, which reports "nothing" whenever it is taken off the screen.</summary>
+    public KeyNode? TreeSelection { get => SelectedKey; set { if (value is not null) SelectedKey = value; } }
     [ObservableProperty] public partial IReadOnlyList<RegistryItem> Values { get; set; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(IsKeyAction), nameof(ValueHint))]
@@ -69,7 +71,19 @@ public sealed partial class RegistryPage : PageViewModel
         Selected = item;
     }
 
-    private void Refresh() { BuildTree(); RefreshValues(); }
+    private void Refresh()
+    {
+        BuildTree();
+        if (SelectedKey is { } key && !Contains(Roots, key))
+        {
+            // Undo took the key away, or put it back as a new one.
+            var path = key.Path;
+            while (Find(key.Root, path) is null && path.Length > 0) path = path.LastIndexOf('\\') is > 0 and var i ? path[..i] : "";
+            SelectedKey = Find(key.Root, path) ?? Roots[0];
+        }
+        RefreshValues();
+        static bool Contains(IEnumerable<KeyNode> nodes, KeyNode node) => nodes.Any(n => n == node || Contains(n.Children, node));
+    }
 
     private void BuildTree()
     {
@@ -154,6 +168,7 @@ public sealed partial class RegistryPage : PageViewModel
         Model.Registry.Add(item);
         Refresh();
         Selected = item;
+        Workspace.RequestField("Name");
     }
 
     private bool CanChangeKey() => SelectedKey is { IsRoot: false };

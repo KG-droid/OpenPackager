@@ -7,11 +7,32 @@ using OpenPackager.Core.Models;
 
 namespace OpenPackager.App.Views.Pages;
 
+/// <summary>Moves the details of a row below the list when the window is too narrow for both beside the tree.</summary>
+internal static class NarrowLayout
+{
+    public static void Adapt(Grid grid, Border details)
+    {
+        var width = grid.ColumnDefinitions[0].Width;
+        grid.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 860;
+            grid.ColumnDefinitions[0].Width = narrow ? new(220) : width;
+            Grid.SetColumn(details, narrow ? 2 : 3);
+            Grid.SetRow(details, narrow ? 1 : 0);
+            Grid.SetRowSpan(details, narrow ? 1 : 2);
+            details.Margin = narrow ? new(0, 12, 0, 0) : new(12, 0, 0, 0);
+            details.Width = narrow ? double.NaN : 320;
+            details.MaxHeight = narrow ? e.NewSize.Height * 0.45 : double.PositiveInfinity;
+        };
+    }
+}
+
 public partial class FilesView : UserControl
 {
     public FilesView()
     {
         InitializeComponent();
+        NarrowLayout.Adapt(Layout, Details);
         Grid.SelectionChanged += (_, _) => { if (DataContext is FilesPage page) page.Selection = [.. Grid.SelectedItems.OfType<FileRow>()]; };
         Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && DataContext is FilesPage page) { page.RemoveFilesCommand.Execute(null); e.Handled = true; } };
         DragDrop.SetAllowDrop(DropArea, true);
@@ -44,6 +65,7 @@ public partial class RegistryView : UserControl
     public RegistryView()
     {
         InitializeComponent();
+        NarrowLayout.Adapt(Layout, Details);
         Grid.SelectionChanged += (_, _) => { if (DataContext is RegistryPage page) page.Selection = [.. Grid.SelectedItems.OfType<RegistryItem>()]; };
         Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && DataContext is RegistryPage page) { page.RemoveValuesCommand.Execute(null); e.Handled = true; } };
         DragDrop.SetAllowDrop(this, true);

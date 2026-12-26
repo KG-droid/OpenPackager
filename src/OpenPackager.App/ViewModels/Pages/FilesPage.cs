@@ -57,7 +57,9 @@ public sealed partial class FilesPage : PageViewModel
     public bool IsPackage => !Workspace.IsProject;
 
     public ObservableCollection<FolderNode> Roots { get; } = [];
-    [ObservableProperty] public partial FolderNode? SelectedFolder { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TreeSelection))] public partial FolderNode? SelectedFolder { get; set; }
+    /// <summary>For the tree, which reports "nothing" whenever it is taken off the screen.</summary>
+    public FolderNode? TreeSelection { get => SelectedFolder; set { if (value is not null) SelectedFolder = value; } }
     [ObservableProperty] public partial IReadOnlyList<FileRow> Rows { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<FolderSource> Links { get; set; } = [];
     [ObservableProperty]
@@ -178,6 +180,8 @@ public sealed partial class FilesPage : PageViewModel
                 if (i >= nodes.Count || nodes[i] != now[i]) { if (nodes.IndexOf(now[i]) is >= 0 and var at) nodes.Move(at, i); else nodes.Insert(i, now[i]); }
             foreach (var node in now) Merge(node.Children, node.Item?.Id, node.Mirrors);
         }
+        if (SelectedFolder is { } open && !Contains(Roots, open)) SelectedFolder = Find(Roots, open.Id) ?? Find(Roots, PackageProject.InstallDirId) ?? Roots.FirstOrDefault();
+        static bool Contains(IEnumerable<FolderNode> nodes, FolderNode node) => nodes.Any(n => n == node || Contains(n.Children, node));
     }
 
     public static FolderNode? Find(IEnumerable<FolderNode> nodes, string id)

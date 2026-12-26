@@ -82,8 +82,9 @@ public sealed class TourLayer : Panel, ICustomHitTest
         var x = Math.Clamp(Hole.X, Gap, Math.Max(Gap, all.Width - box.Width - Gap));
         var y = Math.Clamp(Hole.Y, Gap, Math.Max(Gap, all.Height - box.Height - Gap));
         if (Hole.Right + Gap + box.Width + Gap <= all.Width) return new(Hole.Right + Gap, y);
+        // Before the place below, because a list would open on top of the explanation there.
+        if (Hole.Y > TitleBar && Hole.X - Gap - box.Width >= Gap) return new(Hole.X - Gap - box.Width, y);
         if (Hole.Bottom + Gap + box.Height + Gap <= all.Height) return new(x, Hole.Bottom + Gap);
-        if (Hole.X - Gap - box.Width >= Gap) return new(Hole.X - Gap - box.Width, y);
         if (Hole.Y - Gap - box.Height >= Gap) return new(x, Hole.Y - Gap - box.Height);
         return new(Hole.Right - box.Width - 2 * Gap, Hole.Bottom - box.Height - 2 * Gap);
     }
