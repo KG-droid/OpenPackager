@@ -27,6 +27,11 @@ function Picture {
     $image.Save((Join-Path $Pictures ('ui-{0:00}.png' -f $script:shots++)))
 }
 function Texts {
+    # A page that changes while it is being read gives an error.
+    for ($try = 0; $try -lt 5; $try++) { try { return @(ReadTexts) } catch { Start-Sleep -Milliseconds 300 } }
+    ReadTexts
+}
+function ReadTexts {
     $all = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id))
     foreach ($window in $all) { foreach ($e in $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { try { if ($e.Current.Name -and -not $e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Width -gt 0) { $e.Current } } catch { } } }
 }

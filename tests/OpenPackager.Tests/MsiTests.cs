@@ -43,6 +43,15 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task There_is_one_top_folder_even_when_the_project_leaves_it_out()
+    {
+        using var sample = new Sample();
+        sample.Project.Directories.First(d => WellKnownFolders.Find(d.Id) is not null).ParentId = null;
+        using var db = MsiDatabase.Open(await Build(sample));
+        Assert.Equal("TARGETDIR", db.ReadTable("Directory").Single(r => r.TextOrNull("Directory_Parent") is null).Text("Directory"));
+    }
+
+    [Fact]
     public async Task A_file_that_is_never_replaced_stays_during_upgrades_only()
     {
         using var sample = new Sample();

@@ -153,8 +153,10 @@ public sealed partial class MsiGenerator
         if (project.Directories.All(d => d.Id != DirectoryExtensions.Root)) Rows.Set("Directory", DirectoryExtensions.Root, null, "SourceDir");
         foreach (var d in project.Directories)
         {
-            var name = d.ParentId is null || d.Name is "." or "SourceDir" || d.Id == d.ParentId ? d.Name : shortNames.Format("D|" + d.ParentId, d.Name);
-            Rows.Set("Directory", d.Id, d.ParentId, name.Length == 0 ? "." : name);
+            // Windows cannot install into a second top folder, which is what a project written by hand easily gets.
+            var parent = string.IsNullOrEmpty(d.ParentId) ? existing is null && d.Id != DirectoryExtensions.Root ? DirectoryExtensions.Root : null : d.ParentId;
+            var name = parent is null || d.Name is "." or "SourceDir" || d.Id == d.ParentId ? d.Name : shortNames.Format("D|" + parent, d.Name);
+            Rows.Set("Directory", d.Id, parent, name.Length == 0 ? "." : name);
         }
     }
 
