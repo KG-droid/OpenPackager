@@ -31,7 +31,36 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         settle.Tick += (_, _) => Settle();
         Filter = document.Kind switch { DocumentKind.Msi or DocumentKind.Transform => PackageFormats.Msi, DocumentKind.Msix => PackageFormats.Msix, _ => PackageFormats.Both };
         origin = Recovery.Describe(document);
+        mirrorHistory = MirrorHistory.Load(IsProject ? document.FilePath : null);
         Attach("general");
+        _ = CheckMirrorsAsync(true);
+    }
+
+    // ---- Mirrored directories --------------------------------------------------------------------------------------------------
+
+    private readonly MirrorHistory mirrorHistory;
+    private readonly SemaphoreSlim mirrorGate = new(1);
+    /// <summary>What changed in mirrored directories since the user last saw it.</summary>
+    [ObservableProperty] public partial IReadOnlyList<MirrorReport> MirrorChanges { get; set; } = [];
+
+    /// <param name="tell">Whether to point the user to it.</param>
+    public async Task CheckMirrorsAsync(bool tell = false)
+    {
+        if (!IsProject) return;
+        // Copies, because the search runs next to the user's edits.
+        var (paths, mirrors) = (Paths, Model.FolderSources.Select(ProjectSerializer.CloneItem).ToList());
+        await mirrorGate.WaitAsync();
+        try { MirrorChanges = await Task.Run(() => mirrorHistory.Check(mirrors, paths)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        finally { mirrorGate.Release(); }
+        if (tell && MirrorChanges.Count > 0) Shell.Notify($"{string.Join(". ", MirrorChanges.Take(3).Select(r => r.Summary))}. The Files page has the list.");
+    }
+
+    [RelayCommand]
+    public void AcceptMirrors()
+    {
+        mirrorHistory.Accept(MirrorChanges);
+        MirrorChanges = [];
     }
 
     // ---- Automatic recovery copies --------------------------------------------------------------------------------------------
@@ -320,7 +349,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         {
             var from = Document.BaseFolder;
             if (Document.FilePath is null || !string.Equals(from, Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase)) Rebase(from, Path.GetDirectoryName(path)!);
-            try { Document.Save(path); }
+            try { Document.Save(path); mirrorHistory.MoveTo(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Shell.AskAsync("The project could not be saved", ex.Message, "OK"); return false; }
             if (settle.IsEnabled) Settle();
         }

@@ -34,7 +34,11 @@ public static class ProjectValidator
         {
             var folder = paths.Resolve(source.SourceFolder);
             if (!Directory.Exists(folder)) Error($"Folder not found: {folder}", "files", source.Id);
-            else foreach (var relative in ProjectResolver.EnumerateFiles(source, folder)) files.Add(ProjectResolver.FolderFileId(source, relative));
+            else
+            {
+                foreach (var relative in ProjectResolver.EnumerateFiles(source, folder)) files.Add(ProjectResolver.FolderFileId(source, relative));
+                if ((target & msix) != 0 && ProjectResolver.EnumerateEmptyFolders(source, folder) is { Count: > 0 } empty) Warn($"{Path.GetFileName(Path.TrimEndingDirectorySeparator(folder))} has {(empty.Count == 1 ? $"an empty folder, {empty[0].Replace('/', '\\')}" : $"{empty.Count} empty folders")}. An MSIX cannot contain empty folders.", "files", source.Id, msix);
+            }
         }
         foreach (var item in project.AllCollections().SelectMany(c => c.Cast<PackageItem>()))
             if (item.FeatureId.Length > 0 && !features.Contains(item.FeatureId)) Error($"'{item.Id}' belongs to a feature that no longer exists.", "features", item.Id, msi);

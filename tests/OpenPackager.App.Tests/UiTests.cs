@@ -35,7 +35,7 @@ public sealed class HeadlessApp
 public sealed class UiTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("opui-").FullName;
-    public UiTests() => AppSettings.FilePath = Path.Combine(folder, "settings.json");
+    public UiTests() => (AppSettings.FilePath, MirrorHistory.Folder) = (Path.Combine(folder, "settings.json"), Path.Combine(folder, "mirrors"));
     public void Dispose() => Directory.Delete(folder, true);
 
     private readonly List<(MainWindow Window, MainWindowViewModel Main)> opened = [];
@@ -236,6 +236,66 @@ public sealed class UiTests : IDisposable
         Assert.True(tool.CreateProjectCommand.CanExecute(null));
         tool.UndoCommand.Execute(null);
         Assert.DoesNotContain(tool.Plan, l => l.What == "Service");
+    });
+
+    [Fact]
+    public Task Mirrored_directory_shows_its_folders_and_changes() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var source = Path.Combine(folder, "testpackage");
+        foreach (var file in new[] { "Tool.exe", "help/en/start.html", "help/de/start.html", "plugins/one.dll" }) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(source, file))!); File.WriteAllText(Path.Combine(source, file), file); }
+        Directory.CreateDirectory(Path.Combine(source, "data", "empty"));
+        var project = PackageProject.CreateNew("Mirror", "Contoso");
+        project.FolderSources.Add(new() { Id = "m", SourceFolder = source, DirectoryId = PackageProject.InstallDirId });
+        var path = Path.Combine(folder, "mirror.opkg");
+        ProjectSerializer.Save(project, path);
+        main.Show(ProjectDocument.Open(path));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("files");
+        var files = workspace.Page<FilesPage>()!;
+        await workspace.CheckMirrorsAsync();
+        Assert.Empty(workspace.MirrorChanges);
+        var install = files.SelectedFolder!;
+        Assert.True(install.IsInstallFolder);
+        Assert.Equal(["data", "help", "plugins"], install.Children.Select(c => c.Name));
+        Assert.Equal(["empty"], install.Children[0].Children.Select(c => c.Name));
+        Assert.Equal(["Tool.exe"], files.Rows.Select(r => r.Name));
+        files.SelectedFolder = install.Children[1].Children.Single(c => c.Name == "de");
+        install.Children[1].IsExpanded = true;
+        Assert.Equal(["start.html"], files.Rows.Select(r => r.Name));
+        Assert.False(files.RenameFolderCommand.CanExecute(null));
+        Assert.False(files.RemoveFolderCommand.CanExecute(null));
+        Assert.EndsWith(@"\help\de", files.FolderPath);
+
+        // Something of one's own next to the mirrored files.
+        await files.DropAsync([Path.Combine(source, "Tool.exe")]);
+        Assert.Equal(["start.html", "Tool.exe"], files.Rows.Select(r => r.Name));
+        Assert.EndsWith(@"\help\de", workspace.Model.GetDisplayPath(workspace.Model.Files.Single().DirectoryId));
+        Assert.Same(files.SelectedFolder, install.Children[1].Children.Single(c => c.Name == "de"));
+        Assert.True(await workspace.SaveCoreAsync(false));
+
+        File.WriteAllText(Path.Combine(source, "Tool.exe"), "a new version");
+        File.WriteAllText(Path.Combine(source, "plugins", "two.dll"), "2");
+        File.Delete(Path.Combine(source, "plugins", "one.dll"));
+        main.Show(ProjectDocument.Open(path));
+        workspace = main.Workspace!;
+        workspace.NavigateTo("files");
+        files = workspace.Page<FilesPage>()!;
+        await workspace.CheckMirrorsAsync();
+        Assert.Equal("testpackage: 1 new, 1 changed, 1 removed since last time", workspace.MirrorChanges.Single().Summary);
+        FilesPage.Find(files.Roots, PackageProject.InstallDirId)!.Children[1].IsExpanded = true;
+        await Shoot(window, "80-mirror");
+        var show = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Show files" && b.IsEffectivelyVisible);
+        show.Flyout!.ShowAt(show);
+        await Shoot(window, "81-mirror-list");
+        show.Flyout.Hide();
+        workspace.NavigateTo("build");
+        var build = workspace.Page<BuildPage>()!;
+        build.PickedUp = workspace.MirrorChanges;
+        await Shoot(window, "82-mirror-build");
+        workspace.AcceptMirrorsCommand.Execute(null);
+        await workspace.CheckMirrorsAsync();
+        Assert.Empty(workspace.MirrorChanges);
     });
 
     [Fact]

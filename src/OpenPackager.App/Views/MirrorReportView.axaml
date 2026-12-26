@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.MirrorReportView"
+             xmlns:core="using:OpenPackager.Core.Services" x:DataType="core:MirrorReport">
+  <DockPanel>
+    <Button DockPanel.Dock="Right" Classes="link" Margin="12,0,0,0" Content="Show files" VerticalAlignment="Center">
+      <Button.Flyout><Flyout Placement="BottomEdgeAlignedRight"><ScrollViewer MaxHeight="360" MaxWidth="560"><ItemsControl ItemsSource="{Binding Changes}" Margin="4">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate DataType="core:MirrorChange"><StackPanel Orientation="Horizontal" Spacing="12" Margin="0,2"><TextBlock Classes="muted" Width="64" Text="{Binding Kind}" /><TextBlock Text="{Binding Path}" /></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl></ScrollViewer></Flyout></Button.Flyout>
+    </Button>
+    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip.Tip="{Binding Folder}" />
+  </DockPanel>
+</UserControl>

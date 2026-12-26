@@ -3,6 +3,7 @@
 A free, open-source Windows app for creating and editing MSI and MSIX packages, and for making MSI transforms.
 
 - **One project, two formats.** Build an MSI, an MSIX or both. The filter at the top of the navigation bar shows the pages for one format or for both.
+- **Mirror a directory.** Point the Files page at a folder, and the package has all its files and subfolders. The app says what is new, changed or gone when you open the project, and every build takes the folder as it is then.
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
 - **Import MSIs made with other tools.** Unpack an MSI from WiX, Advanced Installer, InstallShield or anything else into a new project. The app lists what could not be carried over.
 - **One picture for every logo.** Choose a logo and the app makes the MSI icon and all MSIX sizes, with a preview of each. Replace any of them with your own.

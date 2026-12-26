@@ -53,6 +53,7 @@ namespace OpenPackager.App.Views
             PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) Box.Focus(); };
         }
     }
+    public partial class MirrorReportView : UserControl { public MirrorReportView() => InitializeComponent(); }
     public partial class CaptureView : UserControl { public CaptureView() => InitializeComponent(); }
 
     public partial class ConditionBuilderView : UserControl { public ConditionBuilderView() => InitializeComponent(); }

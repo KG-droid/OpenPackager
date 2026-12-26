@@ -50,6 +50,14 @@ public static class ProjectResolver
                 ids.Add(id);
                 project.Files.Add(new FileItem { Id = id, SourcePath = path, DirectoryId = directoryId, Name = parts[^1], FeatureId = source.FeatureId, NeverOverwrite = source.NeverOverwrite, AlwaysOverwrite = source.AlwaysOverwrite });
             }
+            foreach (var relative in EnumerateEmptyFolders(source))
+            {
+                var directory = project.Directories.First(d => d.Id == source.DirectoryId);
+                foreach (var part in relative.Split('/')) directory = project.GetOrAddChild(directory.Id, part);
+                if (project.Files.Any(f => f.DirectoryId == directory.Id)) continue;
+                directory.CreateIfEmpty = true;
+                if (directory.FeatureId.Length == 0) directory.FeatureId = source.FeatureId;
+            }
         }
         project.FolderSources.Clear();
     }
@@ -58,14 +66,31 @@ public static class ProjectResolver
     public static string FolderFileId(FolderSource source, string relativePath) =>
         Names.MsiIdentifier($"{Path.GetFileName(relativePath)}_{Names.Hash(source.Id + "|" + relativePath.Replace('\\', '/').ToLowerInvariant())[..8]}");
 
+    /// <summary>The files of a mirrored directory, relative to it.</summary>
     public static IEnumerable<string> EnumerateFiles(FolderSource source, string? resolvedFolder = null)
     {
         var folder = resolvedFolder ?? source.SourceFolder;
         if (!Directory.Exists(folder)) return [];
+        return MatcherFor(source).GetResultsInFullPath(folder).Select(p => Path.GetRelativePath(folder, p).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The folders of a mirrored directory that have nothing in them, relative to it.</summary>
+    public static IReadOnlyList<string> EnumerateEmptyFolders(FolderSource source, string? resolvedFolder = null)
+    {
+        var folder = resolvedFolder ?? source.SourceFolder;
+        if (!Directory.Exists(folder)) return [];
+        var matcher = MatcherFor(source);
+        // The patterns are about files, so a folder counts when any file in it would.
+        return [.. Directory.EnumerateDirectories(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            .Where(d => !Directory.EnumerateFileSystemEntries(d).Any()).Select(d => Path.GetRelativePath(folder, d).Replace('\\', '/')).Where(d => matcher.Match(d + "/x").HasMatches).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static Matcher MatcherFor(FolderSource source)
+    {
         var matcher = new Matcher(StringComparison.OrdinalIgnoreCase);
         matcher.AddIncludePatterns(Split(source.Include.Length == 0 ? "**/*" : source.Include));
         matcher.AddExcludePatterns(Split(source.Exclude));
-        return matcher.GetResultsInFullPath(folder).Select(p => Path.GetRelativePath(folder, p).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase);
+        return matcher;
     }
 
     public static string[] Split(string list) => list.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

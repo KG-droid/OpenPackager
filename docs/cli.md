@@ -41,7 +41,7 @@ opkg new Contoso.opkg --name "Contoso Desk" --manufacturer Contoso --from publis
 | --- | --- |
 | `--name` | The product's name. Without it, the name of the project file |
 | `--manufacturer` | Who makes it. Without it, your Windows user name |
-| `--from` | The folder with the program. Everything in it is packaged, also what is added later |
+| `--from` | The folder with the program. It is mirrored: all its files and subfolders are packaged, as they are at each build |
 | `--exe` | The main program, relative to that folder. It gets a Start menu entry |
 | `--template` | `desktop` (the default), `service`, `tool`, `driver`, or the name of a template you saved in the app |
 | `--inf` | For the driver template: the `.inf` file, relative to the folder |
@@ -67,6 +67,8 @@ opkg build Contoso.opkg --version 2.4.0 --out artifacts
 | `--var NAME=VALUE` | Sets a variable that paths in the project use as `${NAME}`. Can be given several times |
 | `--no-sign` | Leave the packages unsigned |
 
+For each mirrored directory it lists what is new, changed or gone since the last build on this computer. This is only for your information: a build always takes the directory as it is now.
+
 When the project signs with a `.pfx` file, its password comes from the environment variable `OPENPACKAGER_PFX_PASSWORD`.
 
 ### validate
@@ -77,7 +79,7 @@ Lists problems in a project without building it. The exit code is 1 when there a
 opkg validate Contoso.opkg
 ```
 
-It takes `--var` too.
+It takes `--var` too, and it also lists what changed in mirrored directories since the last build.
 
 ### assist
 

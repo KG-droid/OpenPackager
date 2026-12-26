@@ -191,11 +191,14 @@ public sealed partial class BuildPage : PageViewModel
             return;
         }
         Results.Clear();
+        PickedUp = [];
         OnPropertyChanged(nameof(HasResults));
         var (project, paths) = (Model, Workspace.Paths);
         var copy = ProjectSerializer.Clone(project);
         copy.Signing.PfxPassword = project.Signing.PfxPassword;
         var done = new List<BuildResult>();
+        await Workspace.CheckMirrorsAsync();
+        var mirrored = Workspace.MirrorChanges;
         var ok = await Shell.RunAsync("Building", (progress, cancel) => Task.Run(async () =>
         {
             foreach (var builder in new IPackageBuilder[] { new MsiBuilder(), new MsixBuilder() }.Where(b => copy.Formats.HasFlag(b.Format)))
@@ -203,8 +206,13 @@ public sealed partial class BuildPage : PageViewModel
         }, cancel));
         foreach (var result in done) foreach (var path in (string[])[result.Path, .. result.AlsoCreated]) Results.Add(new(path, result.Format, new FileInfo(path).Length, result.Duration));
         OnPropertyChanged(nameof(HasResults));
+        PickedUp = ok ? mirrored : [];
+        if (ok) Workspace.AcceptMirrors();
         if (ok) Shell.Notify(Results.Count == 1 ? "The package is ready." : $"{Results.Count} packages are ready.");
     }
+
+    /// <summary>What the last build found new or changed in mirrored directories.</summary>
+    [ObservableProperty] public partial IReadOnlyList<MirrorReport> PickedUp { get; set; } = [];
 
     [RelayCommand] private void ShowOutput(BuildOutput output) => Shell.OpenInExplorer(output.Path);
     [RelayCommand] private async Task ChooseFolder() { if (await Shell.PickFolderAsync("Output folder") is { } folder) Output.Folder = Workspace.Relative(folder); }

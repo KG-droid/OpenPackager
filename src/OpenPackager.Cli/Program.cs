@@ -106,6 +106,8 @@ async Task<int> Run(string[] args)
             var (project, paths) = LoadProject(line);
             if (line.Option("version") is { } version) project.Product.Version = version;
             if (line.Option("out") is { } output) project.Output.Folder = Path.GetFullPath(output);
+            var history = MirrorHistory.Load(line.ProjectPath);
+            var mirrors = PrintMirrors(history, project, paths);
             var formats = (line.Flag("msi") ? PackageFormats.Msi : 0) | (line.Flag("msix") ? PackageFormats.Msix : 0);
             if (formats == 0) formats = project.Formats;
             var options = new BuildOptions { Sign = !line.Flag("no-sign") };
@@ -114,12 +116,14 @@ async Task<int> Run(string[] args)
                 var result = await builder.BuildAsync(project, paths, options, progress, cancel.Token);
                 foreach (var d in result.Diagnostics) Print(d);
             }
+            history.Accept(mirrors);
             return 0;
         }
 
         case "validate":
         {
             var (project, paths) = LoadProject(line);
+            PrintMirrors(MirrorHistory.Load(line.ProjectPath), project, paths);
             var diagnostics = ProjectValidator.Validate(project, paths);
             foreach (var d in diagnostics) Print(d);
             var errors = diagnostics.Count(d => d.Severity == Severity.Error);
@@ -411,9 +415,21 @@ async Task<int> Run(string[] args)
     }
 }
 
+/// <summary>Says what changed in mirrored directories since the last build.</summary>
+static IReadOnlyList<MirrorReport> PrintMirrors(MirrorHistory history, PackageProject project, PathResolver paths)
+{
+    var reports = history.Check(project.FolderSources, paths);
+    foreach (var report in reports)
+    {
+        Console.WriteLine(report.Summary);
+        foreach (var change in report.Changes.Take(50)) Console.WriteLine("  " + change);
+        if (report.Changes.Count > 50) Console.WriteLine($"  and {report.Changes.Count - 50} more");
+    }
+    return reports;
+}
 static (PackageProject, PathResolver) LoadProject(Arguments line)
 {
-    var path = Path.GetFullPath(line.Next("project file"));
+    var path = line.ProjectPath = Path.GetFullPath(line.Next("project file"));
     var variables = line.Options("var").Select(v => v.Split('=', 2)).ToDictionary(v => v[0], v => v.Length > 1 ? v[1] : throw new UsageException($"--var needs NAME=VALUE, not '{v[0]}'."));
     return (ProjectSerializer.Load(path), new PathResolver(Path.GetDirectoryName(path)!, variables));
 }
@@ -471,6 +487,7 @@ sealed class Arguments
     }
 
     public string Command { get; }
+    public string ProjectPath { get; set; } = "";
     public string Next(string what) => positional.TryDequeue(out var value) ? value : throw new UsageException($"Missing {what}.");
     public string? NextOrNull() => positional.TryDequeue(out var value) ? value : null;
     public string? Option(string name) => options.LastOrDefault(o => o.Name == name).Value;

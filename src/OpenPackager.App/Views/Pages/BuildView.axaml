@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.BuildView"
-             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:v="using:OpenPackager.App.Views"
              x:DataType="vm:BuildPage">
   <UserControl.Styles><Style Selector="PathIcon.error"><Setter Property="Foreground" Value="{DynamicResource Op.Error}" /></Style></UserControl.Styles>
   <ScrollViewer>
@@ -10,6 +10,7 @@
         <c:Field Label="Output folder"><c:PathBox Value="{Binding Output.Folder}" /></c:Field>
         <c:Field Label="File name" Hint="${Name}, ${Version} and ${Architecture} are filled in."><TextBox Text="{Binding Output.FileName}" /></c:Field>
         <StackPanel Orientation="Horizontal"><Button Classes="accent" Command="{Binding BuildCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Build}" /><TextBlock Text="Build" /></StackPanel></Button></StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding PickedUp.Count}"><TextBlock Classes="muted" Text="This build picked up changes in mirrored directories:" /><ItemsControl ItemsSource="{Binding PickedUp}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:MirrorReport"><v:MirrorReportView Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
         <ItemsControl ItemsSource="{Binding Results}" IsVisible="{Binding HasResults}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:BuildOutput">
           <Border Classes="note" Margin="0,0,0,8"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Test in sandbox" IsVisible="{Binding CanTest}" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).TestCommand}" CommandParameter="{Binding}" ToolTip.Tip="Install it in a clean copy of Windows that is thrown away afterwards" /><Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).ShowOutputCommand}" CommandParameter="{Binding}" /><c:FormatBadge Formats="{Binding Format}" Margin="0,0,10,0" /><StackPanel><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Size, Converter={x:Static s:Text.Size}}" /></StackPanel></DockPanel></Border>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
