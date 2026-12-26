@@ -1,0 +1,7 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.SandboxView" xmlns:vm="using:OpenPackager.App.ViewModels" x:DataType="vm:SandboxViewModel">
+  <Border Classes="card" VerticalAlignment="Top"><StackPanel Spacing="16" MaxWidth="640" HorizontalAlignment="Left">
+    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsWaiting}" />
+    <TextBlock Classes="muted" Text="The sandbox stays open so you can try the program. Uninstall.cmd on its desktop removes an MSI again. Everything in it is deleted when you close its window." />
+  </StackPanel></Border>
+</UserControl>

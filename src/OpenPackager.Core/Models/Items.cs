@@ -217,7 +217,7 @@ public sealed partial class FirewallRuleItem : PackageItem
     [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
     /// <summary>Why an MSIX cannot contain the rule, or null when it can.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string? MsixProblem => Action == FirewallAction.Block ? "it blocks connections" : FileId.Length == 0 ? "it is not for one program" : RemoteAddresses.Trim().Length > 0 ? "it is limited to certain addresses" : null;
+    public string? MsixProblem => Action == FirewallAction.Block ? "it blocks connections" : FileId.Length == 0 ? "it is not for one program" : RemoteAddresses.Trim().Length > 0 ? "it is limited to certain addresses" : Ports.Contains('[') ? "its ports are chosen during setup" : null;
 }
 
 public sealed partial class UserItem : PackageItem

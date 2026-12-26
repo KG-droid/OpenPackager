@@ -534,7 +534,7 @@ public sealed partial class MsiGenerator
             var component = r.FileId.Length > 0 ? FileComponent(r.FileId, $"Firewall rule '{r.Name}'") : null;
             var program = component is null ? "" : $" program=\"[#{r.FileId}]\"";
             const string tool = "\"[WindowsFolder]System32\\netsh.exe\" advfirewall firewall";
-            var ports = FirewallPorts.Format(FirewallPorts.Parse(r.Ports) ?? []);
+            var ports = FirewallPorts.Normalize(r.Ports) ?? "";
             var outbound = r.Direction == FirewallDirection.Outbound;
             var profiles = string.Join(',', new[] { (r.OnDomain, "domain"), (r.OnPrivate, "private"), (r.OnPublic, "public") }.Where(p => p.Item1).Select(p => p.Item2));
             var name = MsiText.Escape(r.Name);

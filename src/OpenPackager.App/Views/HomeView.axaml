@@ -40,6 +40,9 @@
         <Button Classes="start" Command="{Binding Main.NewTransformCommand}">
           <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Transform}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New transform" /><TextBlock Classes="detail" Text="Customize an MSI without changing it" /></StackPanel></StackPanel>
         </Button>
+        <TextBlock Classes="section" Text="Tools" Margin="0,18,0,2" />
+        <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.CompareCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Compare}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Compare two packages" /></StackPanel></Button>
+        <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Main.ReadLogCommand}"><StackPanel Orientation="Horizontal" Spacing="12"><PathIcon Data="{StaticResource Icon.Document}" Foreground="{DynamicResource Op.Accent}" /><TextBlock Text="Find out why an installation failed" /></StackPanel></Button>
       </StackPanel>
       <StackPanel Grid.Row="1" Grid.Column="1" Margin="48,6,0,0" Spacing="6">
         <TextBlock Classes="section" Text="Recent" Margin="12,0,0,14" />

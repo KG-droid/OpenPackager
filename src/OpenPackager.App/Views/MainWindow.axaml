@@ -13,7 +13,7 @@
       <Panel DockPanel.Dock="Top" Height="48">
         <Border Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
         <DockPanel Margin="10,0,146,0" LastChildFill="False" VerticalAlignment="Center">
-          <Button Classes="quiet" Command="{Binding GoHomeCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip.Tip="Start page">
+          <Button Classes="quiet" Command="{Binding GoHomeCommand}" IsEnabled="{Binding CanGoHome}" ToolTip.Tip="Start page">
             <StackPanel Orientation="Horizontal" Spacing="9"><Image Source="/Assets/icon.png" Width="20" Height="20" /><TextBlock Text="OpenPackager" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource Op.Text}" /></StackPanel>
           </Button>
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0,0,0" IsVisible="{Binding HasWorkspace}" IsHitTestVisible="False">

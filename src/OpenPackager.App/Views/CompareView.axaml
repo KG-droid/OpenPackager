@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.CompareView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:CompareViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="*,Auto,*">
+        <c:Field Label="Older version"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseBeforeCommand}" AutomationProperties.Name="Choose the older version" /><TextBox Text="{Binding Before}" IsReadOnly="True" PlaceholderText="Not chosen" /></DockPanel></c:Field>
+        <Button Grid.Column="1" Classes="quiet icon" VerticalAlignment="Bottom" Margin="8,0" Command="{Binding SwapCommand}" ToolTip.Tip="Swap" AutomationProperties.Name="Swap the two versions"><PathIcon Data="{StaticResource Icon.Refresh}" /></Button>
+        <c:Field Grid.Column="2" Label="Newer version"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseAfterCommand}" AutomationProperties.Name="Choose the newer version" /><TextBox Text="{Binding After}" IsReadOnly="True" PlaceholderText="Not chosen" /></DockPanel></c:Field>
+      </Grid>
+    </Border>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" IsVisible="{Binding IsDone}">
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Save list" Command="{Binding SaveReportCommand}" IsVisible="{Binding HasChanges}" />
+      <TextBox DockPanel.Dock="Right" Width="220" Text="{Binding Search}" PlaceholderText="Filter this list" IsVisible="{Binding HasChanges}" />
+      <TextBlock Classes="section" VerticalAlignment="Center" Text="{Binding Summary}" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Bottom" Classes="detail" Margin="0,10,0,0" TextWrapping="Wrap" Text="In an MSI, files that have a version are compared by version and size, so a file rebuilt under the same version and size is not noticed." IsVisible="{Binding IsDone}" />
+    <Border Classes="card flush" IsVisible="{Binding HasChanges}">
+      <ListBox ItemsSource="{Binding Rows}" Classes="plain">
+        <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="Padding" Value="16,0" /><Setter Property="Focusable" Value="False" /><Setter Property="IsHitTestVisible" Value="True" /></Style><Style Selector="ListBoxItem /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style><Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style></ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:CompareRow">
+            <Panel>
+              <TextBlock Classes="section" Margin="0,16,0,6" Text="{Binding Heading}" IsVisible="{Binding IsHeading}" />
+              <DockPanel Margin="0,6" IsVisible="{Binding !IsHeading}">
+                <c:ChangeBadge Kind="{Binding Change.Kind, FallbackValue=Changed}" VerticalAlignment="Top" Margin="0,1,12,0" />
+                <StackPanel Spacing="3">
+                  <SelectableTextBlock Text="{Binding Change.Name, FallbackValue=''}" TextWrapping="Wrap" />
+                  <ItemsControl ItemsSource="{Binding Details}">
+                    <ItemsControl.ItemTemplate><DataTemplate DataType="core:ChangeDetail">
+                      <Grid ColumnDefinitions="170,*,24,*" Margin="0,1">
+                        <TextBlock Classes="detail" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Classes="detail" Text="{Binding Before, Converter={x:Static s:Text.OrNothing}}" MaxLines="4" TextWrapping="Wrap" ToolTip.Tip="{Binding Before}" />
+                        <PathIcon Grid.Column="2" Width="9" Height="9" Data="{StaticResource Icon.Right}" Foreground="{DynamicResource Op.Muted}" VerticalAlignment="Top" Margin="0,4,0,0" />
+                        <TextBlock Grid.Column="3" FontSize="12" Text="{Binding After, Converter={x:Static s:Text.OrNothing}}" MaxLines="4" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" ToolTip.Tip="{Binding After}" />
+                      </Grid>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="detail" Text="{Binding More}" IsVisible="{Binding More, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </DockPanel>
+            </Panel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </DockPanel>
+</UserControl>

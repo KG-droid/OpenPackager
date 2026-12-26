@@ -5,6 +5,45 @@ namespace OpenPackager.App.Views
 {
     public partial class HomeView : UserControl { public HomeView() => InitializeComponent(); }
 
+    public partial class ToolView : UserControl { public ToolView() => InitializeComponent(); }
+    public partial class SandboxView : UserControl { public SandboxView() => InitializeComponent(); }
+    public partial class LogView : UserControl
+    {
+        private ViewModels.LogViewModel? model;
+        public LogView()
+        {
+            InitializeComponent();
+            AvaloniaEdit.Search.SearchPanel.Install(Editor);
+            DataContextChanged += (_, _) =>
+            {
+                if (model is not null) { model.PropertyChanged -= OnModel; model.LineRequested -= ShowLine; }
+                model = DataContext as ViewModels.LogViewModel;
+                if (model is null) return;
+                model.PropertyChanged += OnModel;
+                model.LineRequested += ShowLine;
+                Load();
+            };
+        }
+
+        private void OnModel(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(ViewModels.LogViewModel.Log)) Load(); }
+        private void Load()
+        {
+            Editor.Document = new AvaloniaEdit.Document.TextDocument(model?.Log?.Text ?? "");
+            if (model?.Log is { KeyLine: > 0 } log) ShowLine(log.KeyLine);
+        }
+
+        private void ShowLine(int number) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (number < 1 || number > Editor.Document.LineCount) return;
+            var line = Editor.Document.GetLineByNumber(number);
+            Editor.Select(line.Offset, line.Length);
+            Editor.TextArea.Caret.Offset = line.Offset;
+            // Leave what led up to it in view.
+            Editor.ScrollTo(number, 0);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+    public partial class CompareView : UserControl { public CompareView() => InitializeComponent(); }
+
     public partial class ConditionBuilderView : UserControl { public ConditionBuilderView() => InitializeComponent(); }
 
     public partial class WorkspaceView : UserControl

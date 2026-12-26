@@ -16,6 +16,10 @@ public abstract class PackageDocument : IDisposable
     public abstract PackageFormats SupportedFormats { get; }
     public string BaseFolder => FilePath is null ? Environment.CurrentDirectory : Path.GetDirectoryName(Path.GetFullPath(FilePath))!;
     public abstract void Save(string path, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default);
+    /// <summary>The MD5 hash of a file's contents, or null when it is not known without unpacking.</summary>
+    public virtual string? GetContentHash(FileItem file) => null;
+    /// <summary>Contents that the model does not cover.</summary>
+    public virtual IEnumerable<TableContent> GetOtherContent() => [];
     public virtual void Dispose() => GC.SuppressFinalize(this);
 }
 
@@ -26,6 +30,7 @@ public sealed class ProjectDocument : PackageDocument
     public static ProjectDocument Open(string path) => new(ProjectSerializer.Load(path), Path.GetFullPath(path));
     public override DocumentKind Kind => DocumentKind.Project;
     public override PackageFormats SupportedFormats => PackageFormats.Both;
+    public override string? GetContentHash(FileItem file) => new PathResolver(BaseFolder).Resolve(file.SourcePath) is { Length: > 0 } path && File.Exists(path) ? PackageComparer.HashFile(path) : null;
     public override void Save(string path, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ProjectSerializer.Save(Model, path);

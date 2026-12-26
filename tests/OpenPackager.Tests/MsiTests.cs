@@ -233,6 +233,41 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task Comparing_two_versions_lists_only_what_changed()
+    {
+        using var sample = new Sample(true);
+        var path = await Build(sample);
+        var old = Path.Combine(sample.Folder, "old.msi");
+        File.Move(path, old);
+        using (var a = MsiDocument.Open(old)) using (var b = MsiDocument.Open(old)) Assert.Empty(PackageComparer.Compare(a, b));
+        var p = sample.Project;
+        p.Product.Version = "1.3.0";
+        p.Directories.Single(d => d.Id == "INSTALLDIR").Name = "Contoso Notes 1.3";
+        sample.Write("data/set0/file0.dat", new string('z', 5000));
+        File.Delete(Path.Combine(sample.Folder, "data/set1/file1.dat"));
+        p.Registry.Single(r => r.Name == "Count").Value = "5";
+        p.Services[0].Start = ServiceStart.Disabled;
+        p.Environment.RemoveAt(1);
+        p.Properties.Add(new() { Id = "NEW", Name = "NEW", Value = "1" });
+        p.Msi.ProductCode = "";
+        var now = await Build(sample);
+        using var before = MsiDocument.Open(old);
+        using var after = MsiDocument.Open(now);
+        var changes = PackageComparer.Compare(before, after);
+        PackageChange One(string section, ChangeKind kind, string name) => Assert.Single(changes, c => c.Section == section && c.Kind == kind && c.Name.EndsWith(name, StringComparison.Ordinal));
+        Assert.Equal(new("Version", "1.2.3", "1.3.0"), One("general", ChangeKind.Changed, "Version").Details[0]);
+        Assert.Contains(One("files", ChangeKind.Changed, "file0.dat").Details, d => d is { Name: "Contents", After: "different" });
+        One("files", ChangeKind.Removed, "file1.dat");
+        // The install folder was renamed, which is not the same as every file being new.
+        Assert.DoesNotContain(changes, c => c.Section == "files" && c.Kind == ChangeKind.Added);
+        Assert.Equal(new("Value", "-1", "5"), One("registry", ChangeKind.Changed, "Count").Details.Single());
+        Assert.Equal("Start", One("services", ChangeKind.Changed, "ContosoNotes").Details.Single().Name);
+        One("environment", ChangeKind.Removed, "CONTOSO_HOME");
+        One("properties", ChangeKind.Added, "NEW");
+        Assert.DoesNotContain("Password", PackageComparer.ToText(changes, old, now));
+    }
+
+    [Fact]
     public async Task Firewall_rules_of_wix_packages_are_imported()
     {
         using var sample = new Sample(true);
@@ -259,7 +294,9 @@ public class MsiTests
     [InlineData("90-80", null)]
     [InlineData("70000", null)]
     [InlineData("http", null)]
-    public void Port_lists_are_checked(string text, string? expected) => Assert.Equal(expected, FirewallPorts.Parse(text) is { } ports ? FirewallPorts.Format(ports) : null);
+    [InlineData("[HTTP_PORT], 90", "[HTTP_PORT],90")]
+    [InlineData("[A] & del", null)]
+    public void Port_lists_are_checked(string text, string? expected) => Assert.Equal(expected, FirewallPorts.Normalize(text));
 
     [Fact]
     public async Task Scripts_from_an_opened_msi_can_be_edited()

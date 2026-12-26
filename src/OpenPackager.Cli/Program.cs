@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
 using OpenPackager.Core.Signing;
+using OpenPackager.Core.Testing;
 using OpenPackager.Msi;
 using OpenPackager.Msix;
 
@@ -20,6 +21,12 @@ const string help = """
       opkg extract <package> <folder>
       opkg convert <file.msi> <folder>            Turn an MSI into an editable project
       opkg check <file.msi>                       Look for structural problems
+      opkg compare <older> <newer>                List what changed between two packages or projects
+
+    Testing
+      opkg test <package> [--show] [--args "NAME=VALUE"] [--no-network] [--transform <file.mst>] [--prepare <folder>]
+                                                  Install it in Windows Sandbox and explain the result
+      opkg log <install.log>                      Explain why an installation failed
 
     MSI tables
       opkg tables <file.msi> [table]
@@ -149,6 +156,33 @@ async Task<int> Run(string[] args)
             return problems.Any(p => p.Severity == Severity.Error) ? 1 : 0;
         }
 
+        case "test":
+        {
+            var options = new SandboxOptions { ShowSetup = line.Flag("show"), Network = !line.Flag("no-network"), Arguments = line.Option("args") ?? "", TransformPath = line.Option("transform") is { } mst ? Path.GetFullPath(mst) : "" };
+            SandboxTest.CleanUp();
+            var test = SandboxTest.Prepare(line.Next("package"), options, line.Option("prepare"));
+            if (line.Option("prepare") is not null) { Console.WriteLine($"Open {test.ConfigPath} to run the test."); return 0; }
+            test.Start();
+            Console.WriteLine("Windows Sandbox is starting.");
+            if (await test.WaitAsync(cancel.Token) is not { } result) throw new BuildException("The sandbox was closed before the installation finished.");
+            return PrintLog(File.Exists(result.LogPath) ? InstallLog.Load(result.LogPath, result.ExitCode) : InstallLog.Parse("", result.ExitCode), result.LogPath);
+        }
+
+        case "log":
+        {
+            var path = Path.GetFullPath(line.Next("log file"));
+            return PrintLog(InstallLog.Load(path), path);
+        }
+
+        case "compare":
+        {
+            var (older, newer) = (Path.GetFullPath(line.Next("older version")), Path.GetFullPath(line.Next("newer version")));
+            using var a = OpenDocument(older);
+            using var b = OpenDocument(newer);
+            Console.Write(PackageComparer.ToText(PackageComparer.Compare(a, b), older, newer));
+            return 0;
+        }
+
         case "tables":
         {
             using var database = MsiDatabase.Open(line.Next("MSI file"));
@@ -249,6 +283,17 @@ static (PackageProject, PathResolver) LoadProject(Arguments line)
 
 static OpenPackager.Core.PackageDocument OpenPackage(string path) => path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? MsiDocument.Open(path) : MsixDocument.Open(path);
 
+static OpenPackager.Core.PackageDocument OpenDocument(string path) => path.EndsWith(ProjectSerializer.Extension, StringComparison.OrdinalIgnoreCase) ? OpenPackager.Core.ProjectDocument.Open(path) : OpenPackage(path);
+
+static int PrintLog(InstallLog log, string path)
+{
+    Console.WriteLine(log.Summary);
+    if (log.Message.Length > 0) Console.WriteLine(log.Message);
+    foreach (var e in log.Explanations) Console.WriteLine($"\n{e.Code}: {e.Meaning}\n  {e.Advice}");
+    if (log.KeyLine > 0) Console.WriteLine($"\n{path}, line {log.KeyLine}");
+    return log.Outcome == InstallOutcome.Failed ? 1 : 0;
+}
+
 static void Print(Diagnostic diagnostic) => (diagnostic.Severity == Severity.Error ? Console.Error : Console.Out).WriteLine(diagnostic);
 
 /// <summary>Prints progress in order; the built-in Progress class would reorder messages in a console app.</summary>
@@ -261,7 +306,7 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];
 

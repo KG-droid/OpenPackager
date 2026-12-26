@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.LogView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:core="using:OpenPackager.Core.Services" xmlns:ae="using:AvaloniaEdit" x:DataType="vm:LogViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,14">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" Content="Open a log" Command="{Binding OpenCommand}" />
+        <Panel>
+          <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !HasLog}" Text="Make a log with: msiexec /i package.msi /l*v install.log" />
+          <StackPanel Spacing="12" IsVisible="{Binding HasLog}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <PathIcon Width="20" Height="20" Data="{StaticResource Icon.Error}" Foreground="{DynamicResource Op.Error}" IsVisible="{Binding Failed}" />
+              <PathIcon Width="20" Height="20" Data="{StaticResource Icon.Check}" Foreground="{DynamicResource Op.Success}" IsVisible="{Binding Succeeded}" />
+              <TextBlock Classes="section" VerticalAlignment="Center" Text="{Binding Log.Summary, FallbackValue=''}" TextWrapping="Wrap" />
+            </StackPanel>
+            <SelectableTextBlock Text="{Binding Log.Message, FallbackValue=''}" TextWrapping="Wrap" MaxLines="6" IsVisible="{Binding HasMessage}" />
+            <ItemsControl ItemsSource="{Binding Log.Explanations, FallbackValue={x:Null}}">
+              <ItemsControl.ItemTemplate><DataTemplate DataType="core:LogExplanation">
+                <Border Classes="note" Margin="0,0,0,6"><StackPanel Spacing="3"><TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="{Binding Code, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Meaning, Mode=OneWay}" /></TextBlock><TextBlock Classes="muted" Text="{Binding Advice}" /></StackPanel></Border>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button HorizontalAlignment="Left" Content="Show it in the log" Command="{Binding ShowProblemCommand}" IsVisible="{Binding Failed}" />
+          </StackPanel>
+        </Panel>
+      </DockPanel>
+    </Border>
+    <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasLog}">
+      <Border Classes="card flush" Width="300" Margin="0,0,14,0" IsVisible="{Binding HasSteps}">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="section" Margin="16,12,16,8" Text="Steps" />
+          <ListBox Classes="items" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}">
+            <ListBox.ItemTemplate><DataTemplate DataType="vm:StepRow">
+              <DockPanel>
+                <PathIcon DockPanel.Dock="Right" Data="{StaticResource Icon.Error}" Foreground="{DynamicResource Op.Error}" IsVisible="{Binding Failed}" Margin="8,0,0,0" ToolTip.Tip="Failed" />
+                <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding Time}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <StackPanel><TextBlock Classes="item" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" /><TextBlock Classes="detail" Text="{Binding Detail}" /></StackPanel>
+              </DockPanel>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="card flush" ClipToBounds="True"><ae:TextEditor x:Name="Editor" Classes="code log" IsReadOnly="True" ShowLineNumbers="True" FontSize="12" Padding="8" AutomationProperties.Name="Log" /></Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -25,15 +25,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public HomeViewModel Home { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Workspace), nameof(HasWorkspace), nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(Workspace), nameof(HasWorkspace), nameof(CanGoHome), nameof(WindowTitle))]
     public partial ObservableObject Current { get; set; }
-    public WorkspaceViewModel? Workspace => Current as WorkspaceViewModel;
-    public bool HasWorkspace => Workspace is not null;
+    public WorkspaceViewModel? Workspace => Current as WorkspaceViewModel ?? (Current as ToolHost)?.Behind as WorkspaceViewModel;
+    /// <summary>Whether the editor is on screen. With a tool in front of it, it is open but hidden.</summary>
+    public bool HasWorkspace => Current is WorkspaceViewModel;
+    public bool CanGoHome => Current != Home;
+    public T ShowTool<T>(T tool) where T : ToolViewModel
+    {
+        if (Current is ToolHost open) { open.Tool.Closed(); Current = open.Behind; }
+        Current = new ToolHost(this, tool, Current);
+        return tool;
+    }
+    public void CloseTool() { if (Current is ToolHost open) { open.Tool.Closed(); Current = open.Behind; } }
+    /// <summary>Opens the log viewer, with a file when one is given.</summary>
+    public async Task ShowLogAsync(string? path = null)
+    {
+        var tool = ShowTool(new LogViewModel(this));
+        if (path is not null) await tool.LoadAsync(path); else await tool.OpenCommand.ExecuteAsync(null);
+    }
+    [RelayCommand] private Task ReadLog() => ShowLogAsync();
+    [RelayCommand] private void Compare() => ShowTool(new CompareViewModel(this));
+
     public string WindowTitle => Workspace is { } w ? $"{w.DisplayTitle} - OpenPackager" : "OpenPackager";
 
     public void Show(PackageDocument document)
     {
+        CloseTool();
         var workspace = new WorkspaceViewModel(document, Shell);
+        workspace.TestRequested += async (package, transform) => await SandboxViewModel.RunAsync(this, package, transform);
+        workspace.CompareRequested += () => ShowTool(new CompareViewModel(this) { After = document.FilePath ?? "" });
         workspace.Saved += path => { Settings.AddRecent(path); Home.Refresh(); OnPropertyChanged(nameof(WindowTitle)); };
         workspace.OpenRequested += async path => await OpenAsync(path);
         workspace.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(WorkspaceViewModel.DisplayTitle)) OnPropertyChanged(nameof(WindowTitle)); };
@@ -67,6 +88,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private async Task GoHome()
     {
         if (!await CanLeaveAsync()) return;
+        CloseTool();
         Workspace?.Page<TablesPage>()?.Close();
         Workspace?.Dispose();
         Home.Refresh();
@@ -91,11 +113,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var kind = Path.GetExtension(path).ToLowerInvariant();
         if (kind == ".mst" && (baseMsi = (await Shell.PickFilesAsync($"Choose the MSI that {Path.GetFileName(path)} belongs to", false, FileKind.Msi)).FirstOrDefault()) is null) return;
         PackageDocument? document = null;
-        if (!await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (_, _) => Task.Run(() => document = kind switch
-        {
-            ".opkg" => ProjectDocument.Open(path), ".msi" => MsiDocument.Open(path), ".mst" => MsiDocument.OpenTransform(baseMsi!, path), ".msix" or ".appx" => MsixDocument.Open(path),
-            _ => throw new BuildException("OpenPackager opens .opkg, .msi, .mst, .msix and .appx files.")
-        }))) return;
+        if (!await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (_, _) => Task.Run(() => document = kind == ".mst" ? MsiDocument.OpenTransform(baseMsi!, path) : PackageFile.Open(path)))) return;
         Settings.AddRecent(path);
         Home.Refresh();
         Show(document!);

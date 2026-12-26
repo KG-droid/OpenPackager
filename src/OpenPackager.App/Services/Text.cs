@@ -73,6 +73,7 @@ public static class Text
     public static IValueConverter FileName { get; } = new FuncValueConverter<string?, string>(v => string.IsNullOrEmpty(v) ? "Not chosen" : v[(v.LastIndexOfAny(['\\', '/']) + 1)..]);
     public static IValueConverter KeyName { get; } = new FuncValueConverter<string?, string>(v => string.IsNullOrEmpty(v) ? "(Default)" : v);
     public static IValueConverter OneLine { get; } = new FuncValueConverter<string?, string>(v => v is null ? "" : v.ReplaceLineEndings(" | "));
+    public static IValueConverter OrNothing { get; } = new FuncValueConverter<string?, string>(v => string.IsNullOrEmpty(v) ? "(nothing)" : v);
     public static IValueConverter SeverityIcon { get; } = new FuncValueConverter<Severity, object?>(v => Avalonia.Application.Current!.FindResource(v == Severity.Error ? "Icon.Error" : v == Severity.Warning ? "Icon.Warning" : "Icon.Check"));
     public static IValueConverter Icon { get; } = new FuncValueConverter<string?, object?>(v => v is null ? null : Avalonia.Application.Current!.FindResource("Icon." + v));
     /// <summary>Scripts get a taller box than single lines.</summary>

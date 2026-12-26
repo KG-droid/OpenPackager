@@ -9,6 +9,9 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, firewall rules, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
+- **Compare two versions.** See which files, registry values, services and settings were added, removed or changed.
+- **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards.
+- **Find out why setup failed.** The log viewer finds the step that went wrong in a Windows Installer log, explains it and says what to try.
 - **Scripts that work with setup.** PowerShell custom actions can read and set MSI properties with `Get-MsiProperty` and `Set-MsiProperty`.
 - **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash.
 - **Made for automation too.** The engine is a set of libraries, with a command line on top.
@@ -40,6 +43,8 @@ To test with real packages from other tools, put some MSI files in a folder and 
 ```
 opkg new Contoso.opkg --name "Contoso Desk" --manufacturer Contoso --from publish --exe Contoso.exe
 opkg build Contoso.opkg --version 2.4.0 --out artifacts
+opkg compare Contoso-2.3.msi Contoso-2.4.msi
+opkg test artifacts/Contoso-2.4.msi
 opkg set Contoso.msi MODE=quiet --out Contoso.mst
 ```
 

@@ -209,6 +209,17 @@ public sealed partial class BuildPage : PageViewModel
     [RelayCommand] private void ShowOutput(BuildOutput output) => Shell.OpenInExplorer(output.Path);
     [RelayCommand] private async Task ChooseFolder() { if (await Shell.PickFolderAsync("Output folder") is { } folder) Output.Folder = Workspace.Relative(folder); }
 
+    [RelayCommand] private void Test(BuildOutput output) => Workspace.RequestTest(output.Path);
+    [RelayCommand]
+    private async Task TestPackage()
+    {
+        // The sandbox installs the file on disk, so that has to be what is on screen.
+        if ((Workspace.IsDirty || Workspace.Document.FilePath is null) && !await Workspace.SaveCoreAsync(false)) return;
+        var path = Workspace.Document.FilePath!;
+        if (Workspace.Document is MsiDocument { Kind: DocumentKind.Transform } transform) Workspace.RequestTest(transform.BasePath, path); else Workspace.RequestTest(path);
+    }
+    [RelayCommand] private void Compare() => Workspace.RequestCompare();
+
     [RelayCommand]
     private async Task ExtractAll()
     {

@@ -146,6 +146,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Op.ControlLine}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="6" />
     <Setter Property="HorizontalScrollBarVisibility" Value="Auto" /><Setter Property="VerticalScrollBarVisibility" Value="Auto" />
   </Style>
+  <Style Selector="ae|TextEditor.log"><Setter Property="Height" Value="NaN" /><Setter Property="BorderThickness" Value="0" /></Style>
   <Style Selector="TextBox.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
 
   <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" /></Style>

@@ -186,6 +186,39 @@ Opkg sign $own --thumbprint $shared.Thumbprint
 Check "certificate from the computer's store" { (Get-AuthenticodeSignature $own).SignerCertificate.Thumbprint -eq $shared.Thumbprint }
 Remove-Item "Cert:\LocalMachine\My\$($shared.Thumbprint)", "Cert:\CurrentUser\My\$($signer.Thumbprint)"
 
+Write-Host 'Testing like the sandbox does'
+# Build servers have no Windows Sandbox, so this runs the script that would run inside it.
+Get-ChildItem out\*.msix | Copy-Item -Destination "$work\self\test.msix"
+foreach ($file in $msi, "$work\self\test.msix") {
+    $root = "$work\sandbox-" + [IO.Path]::GetExtension($file).Trim('.')
+    Opkg test $file --prepare $root --args "USERPASSWORD=$secret MODE=`"from the test`""
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root\Package\Test.ps1" -Root $root | Out-Host
+    Check "sandbox script reports success for $(Split-Path $file -Leaf)" { (Get-Content "$root\Results\result.json" -Raw | ConvertFrom-Json).ExitCode -eq 0 -and (Test-Path "$root\Results\install.log") }
+}
+Check 'sandbox script passes the arguments on' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Mode -eq 'from the test' }
+Check 'the log of a good installation says so' { "$(& $Opkg log "$work\sandbox-msi\Results\install.log")" -match 'Contoso Test .*finished without errors' }
+Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage
+Get-Content "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd" | Out-Host
+Remove-Item "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd"
+Msi "/x `"$msi`""
+
+Write-Host 'Explaining failures'
+Opkg new broken.opkg --name 'Contoso Broken' --manufacturer Contoso --from app --exe contoso.exe
+function Broken([string]$name, [string]$expected, [scriptblock]$change) {
+    $b = Get-Content broken.opkg -Raw | ConvertFrom-Json -AsHashtable
+    & $change
+    $b.Formats = 'Msi'
+    $b | ConvertTo-Json -Depth 20 | Set-Content "$name.opkg"
+    Opkg build "$name.opkg" --out "$work\$name"
+    $exit = (Start-Process msiexec "/i `"$((Get-ChildItem "$work\$name\*.msi").FullName)`" /qn /l*v `"$work\$name.log`"" -PassThru -Wait).ExitCode
+    $text = (& $Opkg log "$work\$name.log") -join "`n"
+    Check "${name}: exit code $exit is explained" { $exit -eq 1603 -and $text -match $expected }
+    Write-Host $text
+}
+Broken 'action' '(?s)StopHere ended with code 7.*1722: A program' { $b.CustomActions = @(@{ Id = 'a'; Name = 'StopHere'; Kind = 'RunCommand'; Target = 'cmd.exe /c exit 7' }) }
+Broken 'requirement' '(?s)This needs the moon\..*LaunchConditions: ' { $b.LaunchConditions = @(@{ Id = 'l'; Condition = 'MOON'; Message = 'This needs the moon.' }) }
+Broken 'service' '1920: A service could not be started' { $b.Services = @(@{ Id = 's'; Name = 'ContosoBroken'; DisplayName = 'Contoso Broken'; FileId = $b.Shortcuts[0].TargetFileId; StartOnInstall = $true }) }
+
 Write-Host 'Upgrading'
 # lib.dll goes back from version 2 to 1; same.dll changes without a new version.
 function Library([string]$path, [string]$version, [string]$text) {

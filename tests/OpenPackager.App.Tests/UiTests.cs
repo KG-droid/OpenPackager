@@ -106,6 +106,75 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public Task Two_packages_can_be_compared() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        project.Certificates.Clear();
+        project.Msi.Compression = CabCompression.MsZip;
+        var (old, now) = (Path.Combine(folder, "Contoso-2.4.0.msi"), Path.Combine(folder, "Contoso-2.5.0.msi"));
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = old, Sign = false });
+        project.Product.Version = "2.5.0";
+        project.Services[0].Start = ServiceStart.Manual;
+        project.Registry.RemoveAt(1);
+        project.Shortcuts[0].Name = "Contoso";
+        project.Msi.ProductCode = "";
+        File.WriteAllText(Path.Combine(folder, "publish", "appsettings.json"), "{ \"telemetry\": false }");
+        File.WriteAllText(Path.Combine(folder, "publish", "Contoso.Export.dll"), "new");
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = now, Sign = false });
+        await main.OpenAsync(now);
+        var workspace = main.Workspace!;
+        workspace.Page<BuildPage>()!.CompareCommand.Execute(null);
+        var tool = Assert.IsType<CompareViewModel>(Assert.IsType<ToolHost>(main.Current).Tool);
+        Assert.Equal(now, tool.After);
+        tool.Before = old;
+        await tool.CompareAsync();
+        await Shoot(window, "60-compare");
+        Assert.True(tool.HasChanges);
+        Assert.Contains(tool.Rows, r => r.Change?.Name.EndsWith("Contoso.Export.dll", StringComparison.Ordinal) == true);
+        tool.Search = "telemetry";
+        Assert.Equal(2, tool.Rows.Count);
+        // The package stays open behind the tool.
+        Assert.Same(workspace, main.Workspace);
+        main.CloseTool();
+        Assert.Same(workspace, main.Current);
+    });
+
+    [Fact]
+    public Task A_log_shows_why_setup_failed() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var path = Path.Combine(folder, "install.log");
+        var filler = string.Join("\n", Enumerable.Range(0, 200).Select(i => $"MSI (s) (A4:B8) [10:21:30:{i:000}]: Executing op: FileCopy(SourceName=file{i}.dll,DestName=file{i}.dll,Attributes=512)"));
+        File.WriteAllText(path, $"""
+            Property(S): ProductName = Contoso Desk
+            Property(S): ProductVersion = 2.4.0
+            Action start 10:21:28: INSTALL.
+            Action start 10:21:28: LaunchConditions.
+            Action ended 10:21:28: LaunchConditions. Return value 1.
+            Action start 10:21:29: InstallFiles.
+            {filler}
+            Action ended 10:21:41: InstallFiles. Return value 1.
+            Action start 10:21:41: StartServices.
+            MSI (s) (A4:B8) [10:22:11:200]: Product: Contoso Desk -- Error 1920. Service 'Contoso Sync' (ContosoSync) failed to start.  Verify that you have sufficient privileges to start system services.
+            {filler}
+            Action ended 10:22:11: StartServices. Return value 3.
+            Action ended 10:22:12: INSTALL. Return value 3.
+            MSI (s) (A4:B8) [10:22:12:100]: MainEngineThread is returning 1603
+            """, System.Text.Encoding.Unicode);
+        await main.ShowLogAsync(path);
+        var tool = Assert.IsType<LogViewModel>(Assert.IsType<ToolHost>(main.Current).Tool);
+        Assert.True(tool.Failed);
+        Assert.Equal("1920", tool.Log!.Explanations.Single().Code);
+        await Shoot(window, "61-log");
+        var editor = window.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>().Single();
+        Assert.Contains("Error 1920", editor.SelectedText);
+        tool.SelectedStep = tool.Steps.Single(s => s.Step.Name == "InstallFiles");
+        await Shoot(window, "62-log-step");
+        Assert.StartsWith("Action start 10:21:29", editor.SelectedText);
+    });
+
+    [Fact]
     public Task Every_page_opens_and_shows_its_items() => Run(async () =>
     {
         var (window, main) = Open();

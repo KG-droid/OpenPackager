@@ -96,6 +96,31 @@ public sealed class MsiDocument : PackageDocument
         return path;
     }
 
+    private Dictionary<string, string>? hashes;
+    public override string? GetContentHash(FileItem file)
+    {
+        // Windows Installer keeps the hash of files without a version, as four numbers.
+        hashes ??= database.ReadTable("MsiFileHash").ToDictionary(r => r.Text("File_"), r => string.Concat(Enumerable.Range(1, 4).Select(i => Convert.ToHexString(BitConverter.GetBytes(r.Int("HashPart" + i))))));
+        return hashes.GetValueOrDefault(file.Id);
+    }
+
+    /// <summary>Tables whose contents the pages show, or that only number and connect other rows.</summary>
+    private static readonly HashSet<string> ShownTables = ["File", "MsiFileHash", "Component", "FeatureComponents", "Feature", "Directory", "Media", "Registry", "Shortcut", "ServiceInstall", "Environment", "Property", "LaunchCondition", "CustomAction",
+        "InstallExecuteSequence", "InstallUISequence", "AdminExecuteSequence", "AdminUISequence", "AdvtExecuteSequence", "AdvtUISequence", "Binary", "Icon", "RegLocator", "AppSearch", "Signature", "MsiDigitalSignature", "MsiDigitalCertificate"];
+
+    public override IEnumerable<TableContent> GetOtherContent()
+    {
+        foreach (var table in database.GetTables().Where(t => !ShownTables.Contains(t) && !t.StartsWith('_')))
+        {
+            var columns = database.GetColumns(table);
+            foreach (var row in database.ReadTable(table))
+            {
+                string Join(bool keys) => string.Join(" | ", columns.Index().Where(c => c.Item.IsKey == keys).Select(c => row.Values[c.Index]?.ToString() ?? ""));
+                yield return new(table, Join(true), Join(false));
+            }
+        }
+    }
+
     /// <summary>True when the model has edits that are not yet in the working copy, or the working copy differs from the original.</summary>
     public bool HasPendingFiles => payloads.Count > 0;
 
@@ -450,11 +475,13 @@ public sealed class MsiDocument : PackageDocument
             string Text(string column) => r.TextOrNull(column) ?? "";
             var program = System.Text.RegularExpressions.Regex.Match(Text("Program"), @"^\[[#!](.+)\]$") is { Success: true } m && project.Files.Any(f => f.Id == m.Groups[1].Value) ? m.Groups[1].Value : "";
             var profile = int.TryParse(Text("Profile"), out var bits) ? bits : int.MaxValue;
+            // One-byte columns can come back with the bits above filled in.
+            var protocol = int.TryParse(Text("Protocol"), out var number) ? number & 0xFF : 0;
             var addresses = Text("RemoteAddresses");
             project.FirewallRules.Add(new()
             {
                 Id = $"firewall_{project.FirewallRules.Count + 1}", Name = Text("Name").Replace("\"", ""), FileId = program, Direction = Text("Direction") == "2" ? FirewallDirection.Outbound : FirewallDirection.Inbound,
-                Protocol = Text("Protocol") switch { "6" => FirewallProtocol.Tcp, "17" => FirewallProtocol.Udp, _ => FirewallProtocol.Any }, Ports = Text("Port") == "*" ? "" : Text("Port"), RemoteAddresses = addresses is "*" ? "" : addresses,
+                Protocol = protocol switch { 6 => FirewallProtocol.Tcp, 17 => FirewallProtocol.Udp, _ => FirewallProtocol.Any }, Ports = Text("Port") == "*" ? "" : Text("Port"), RemoteAddresses = addresses is "*" ? "" : addresses,
                 OnDomain = (profile & 1) != 0, OnPrivate = (profile & 2) != 0, OnPublic = (profile & 4) != 0
             });
         }

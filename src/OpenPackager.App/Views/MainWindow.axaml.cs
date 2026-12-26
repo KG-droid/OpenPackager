@@ -56,6 +56,7 @@ public partial class MainWindow : Window
     {
         if (e.Handled || e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath() is not { } path || ViewModel is null) return;
         if (Path.GetExtension(path).ToLowerInvariant() is ".opkg" or ".msi" or ".mst" or ".msix" or ".appx") await ViewModel.OpenAsync(path);
+        else if (Path.GetExtension(path).ToLowerInvariant() is ".log" or ".txt") await ViewModel.ShowLogAsync(path);
     }
 
     private void ToggleTheme(object? sender, RoutedEventArgs e)

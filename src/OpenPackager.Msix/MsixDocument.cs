@@ -64,6 +64,8 @@ public sealed class MsixDocument : PackageDocument
         Model = project;
     }
 
+    public override string? GetContentHash(FileItem file) => payloads.FirstOrDefault(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()) == file.Id) is { } payload ? PackageComparer.HashFile(payload.SourcePath) : null;
+
     /// <summary>The manifest including the edits made so far.</summary>
     public string GetManifestText()
     {
