@@ -41,7 +41,7 @@ public sealed record RelatedContent(string Section, string? Table, string? Actio
         {
             var (section, what, _) = Known.FirstOrDefault(k => k.Tables.Contains(table));
             // Every authoring tool has tables of its own. Their names usually say what they are for.
-            if (section is null && !MsiSchema.Tables.ContainsKey(table) && !table.StartsWith('_'))
+            if (section is null && !MsiSchema.Tables.ContainsKey(table) && !table.StartsWith('_') && !table.StartsWith("Msi", StringComparison.Ordinal))
                 (section, what) = table switch
                 {
                     _ when table.Contains("ScheduledTask", StringComparison.OrdinalIgnoreCase) => ("tasks", "scheduled task|scheduled tasks"),
