@@ -220,9 +220,10 @@ public class MsiTests
         }
         var before = Dump(path);
         using var document = MsiDocument.Open(path);
-        Assert.Equal(5, document.Model.Permissions.Count);
+        Assert.Equal(3, document.Model.Permissions.Count); // Those that add to the usual permissions are custom actions.
+        Assert.Contains(document.Model.CustomActions, a => a.Name.StartsWith("perm_p0") && a.Target.Contains("SecurityIdentifier 'BU'"));
         Assert.Equal("D:P(A;;GR;;;WD)", Assert.Single(document.Model.Permissions, x => x.CustomSddl.Length > 0).CustomSddl);
-        Assert.Equal(7, document.Model.PermissionEntries.Count);
+        Assert.Equal(5, document.Model.PermissionEntries.Count);
         var copy = Path.Combine(sample.Folder, "copy.msi");
         document.Save(copy, CabCompression.MsZip, cancellationToken: Token);
         Assert.Equal(before, Dump(copy));
