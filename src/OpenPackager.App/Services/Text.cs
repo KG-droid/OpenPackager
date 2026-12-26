@@ -69,6 +69,8 @@ public static class Text
     public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();
     public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#334155"];
 
+    /// <summary>100000 as 100k. Rounded down, so it never promises more than there is.</summary>
+    public static string ShortCount(int count) => count switch { < 10_000 => $"{count}", < 1_000_000 => $"{count / 1000}k", _ => $"{Math.Floor(count / 100_000.0) / 10:0.#}M" };
     public static IValueConverter Brush { get; } = new FuncValueConverter<string?, Avalonia.Media.IBrush?>(v => Avalonia.Media.Color.TryParse(v ?? "", out var color) ? new Avalonia.Media.SolidColorBrush(color) : null);
     public static IValueConverter Dim { get; } = new FuncValueConverter<bool, double>(on => on ? 1 : 0.5);
     public static IValueConverter Enum { get; } = new FuncValueConverter<Enum?, string>(v => v is null ? "" : Of(v));

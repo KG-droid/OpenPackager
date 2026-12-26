@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.Popup.Ui.WarningCard"
+             FontSize="13" FontWeight="Normal" Foreground="{DynamicResource CardText}">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="CardBack" Color="#FFFFFF" /><SolidColorBrush x:Key="CardText" Color="#1B1B1F" /><SolidColorBrush x:Key="CardMuted" Color="#5F6068" />
+          <SolidColorBrush x:Key="CardLine" Color="#DCDDE3" /><SolidColorBrush x:Key="CardSoft" Color="#EFF0F4" /><SolidColorBrush x:Key="CardHover" Color="#E3E5EB" />
+          <BoxShadows x:Key="CardShadow">0 4 18 0 #40000000</BoxShadows>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="CardBack" Color="#1C1D21" /><SolidColorBrush x:Key="CardText" Color="#ECECF0" /><SolidColorBrush x:Key="CardMuted" Color="#A3A5AE" />
+          <SolidColorBrush x:Key="CardLine" Color="#3A3C44" /><SolidColorBrush x:Key="CardSoft" Color="#2A2C32" /><SolidColorBrush x:Key="CardHover" Color="#363941" />
+          <BoxShadows x:Key="CardShadow">0 4 18 0 #A0000000</BoxShadows>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <!-- Their own look, so that the popup is the same in the app's preview and on a computer without the app. -->
+      <ControlTheme x:Key="CardButton" TargetType="Button">
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel>
+              <Border Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
+              <Border Name="Shade" CornerRadius="{TemplateBinding CornerRadius}" />
+              <Border Name="Focus" CornerRadius="{TemplateBinding CornerRadius}" Margin="-3" BorderThickness="2" />
+              <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Shade"><Setter Property="Background" Value="#18808080" /></Style>
+        <Style Selector="^:pressed /template/ Border#Shade"><Setter Property="Background" Value="#38808080" /></Style>
+        <Style Selector="^:focus-visible /template/ Border#Focus"><Setter Property="BorderBrush" Value="{DynamicResource CardText}" /></Style>
+        <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4" /></Style>
+      </ControlTheme>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="Theme" Value="{StaticResource CardButton}" /><Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="Cursor" Value="Hand" />
+      <Setter Property="MinHeight" Value="0" /><Setter Property="MinWidth" Value="0" /><Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="16,8" /><Setter Property="CornerRadius" Value="7" /><Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource CardSoft}" /><Setter Property="BorderBrush" Value="{DynamicResource CardLine}" /><Setter Property="Foreground" Value="{DynamicResource CardText}" />
+    </Style>
+    <Style Selector="Button.main"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="BorderThickness" Value="0" /></Style>
+    <Style Selector="Button.day"><Setter Property="Padding" Value="11,6" /><Setter Property="CornerRadius" Value="14" /><Setter Property="FontSize" Value="12" /><Setter Property="Margin" Value="3" /></Style>
+    <Style Selector="Button.step"><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="52" /><Setter Property="Height" Value="24" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+    <Style Selector="TextBlock.digits"><Setter Property="FontSize" Value="30" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
+    <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  </UserControl.Styles>
+
+  <StackPanel Orientation="Horizontal" Margin="12,14,22,26">
+    <!-- The tab with the company's logo. -->
+    <Panel Name="Tab" Width="60" Height="156" Margin="0,0,-1,0" VerticalAlignment="Center" ZIndex="1">
+      <Path Name="TabShape" Data="M60,0 v155.59 c0,-14.66 -18.1,-33.24 -40,-39.81 C13.67,113.71 -0.16,106.81 0,95.78 v-35.97 c-0.16,-11.03 13.67,-17.93 20,-20 C41.9,33.24 60,14.66 60,0Z" />
+      <Image Name="CompanyLogo" Width="40" Height="40" Margin="4,0,0,0" RenderOptions.BitmapInterpolationMode="HighQuality" />
+    </Panel>
+    <Border Width="340" CornerRadius="14" Padding="18" Background="{DynamicResource CardBack}" BoxShadow="{DynamicResource CardShadow}">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Image Name="ProductIcon" Width="38" Height="38" Margin="0,0,11,0" RenderOptions.BitmapInterpolationMode="HighQuality" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Name="ProductName" FontSize="15" FontWeight="SemiBold" MaxLines="2" TextTrimming="CharacterEllipsis" />
+            <TextBlock Name="Version" FontSize="11" Foreground="{DynamicResource CardMuted}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Name="ActionText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            <Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Name="ActionIcon" Stroke="{DynamicResource CardText}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Name="Question" Spacing="14">
+          <TextBlock Name="Message" LineHeight="19" />
+          <ScrollViewer Name="ProgramsBox" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Programs" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" /></ScrollViewer>
+          <StackPanel Spacing="7">
+            <TextBlock Name="Countdown" FontSize="12" Foreground="{DynamicResource CardMuted}" AutomationProperties.LiveSetting="Polite" />
+            <Border Height="5" CornerRadius="2.5" Background="{DynamicResource CardSoft}" ClipToBounds="True"><Border Name="Bar" CornerRadius="2.5" /></Border>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,10,*">
+            <Button Name="Later" HorizontalAlignment="Stretch" Content="Later" />
+            <Button Name="Continue" Grid.Column="2" Classes="main" HorizontalAlignment="Stretch" Content="Continue" />
+          </Grid>
+          <TextBlock Name="DaysLeft" FontSize="11" Margin="0,-5,0,0" HorizontalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource CardMuted}" />
+        </StackPanel>
+
+        <StackPanel Name="Picker" Spacing="12" IsVisible="False">
+          <TextBlock Name="PickerTitle" />
+          <WrapPanel Name="Days" HorizontalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+            <StackPanel Name="HourBox" Background="Transparent">
+              <Button Name="HourUp" Classes="step" AutomationProperties.Name="Later by an hour"><Path Data="M0,6 L6,0 L12,6" Stroke="{DynamicResource CardMuted}" StrokeThickness="2" /></Button>
+              <TextBlock Name="Hour" Classes="digits" />
+              <Button Name="HourDown" Classes="step" AutomationProperties.Name="Earlier by an hour"><Path Data="M0,0 L6,6 L12,0" Stroke="{DynamicResource CardMuted}" StrokeThickness="2" /></Button>
+            </StackPanel>
+            <TextBlock Classes="digits" Text=":" VerticalAlignment="Center" />
+            <StackPanel Name="MinuteBox" Background="Transparent">
+              <Button Name="MinuteUp" Classes="step" AutomationProperties.Name="Later by five minutes"><Path Data="M0,6 L6,0 L12,6" Stroke="{DynamicResource CardMuted}" StrokeThickness="2" /></Button>
+              <TextBlock Name="Minute" Classes="digits" />
+              <Button Name="MinuteDown" Classes="step" AutomationProperties.Name="Earlier by five minutes"><Path Data="M0,0 L6,6 L12,0" Stroke="{DynamicResource CardMuted}" StrokeThickness="2" /></Button>
+            </StackPanel>
+            <TextBlock Name="HalfDay" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Name="PickerNote" FontSize="12" TextAlignment="Center" Foreground="{DynamicResource CardMuted}" AutomationProperties.LiveSetting="Polite" />
+          <Grid ColumnDefinitions="*,10,*">
+            <Button Name="Back" HorizontalAlignment="Stretch" Content="Back" />
+            <Button Name="Delay" Grid.Column="2" Classes="main" HorizontalAlignment="Stretch" Content="Delay" />
+          </Grid>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

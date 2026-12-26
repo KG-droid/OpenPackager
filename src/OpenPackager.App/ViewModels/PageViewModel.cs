@@ -29,8 +29,8 @@ public abstract partial class PageViewModel(WorkspaceViewModel workspace) : Obse
     public bool HasRelated => Related.Count > 0;
     /// <summary>Opened packages show at a glance which pages have nothing in them. A new project has everything still to come.</summary>
     public bool HasNothing => !Workspace.IsProject && CountsContent && !HasCount && !HasRelated;
-    public string CountText => HasCount ? HasRelated ? $"{Count}+" : $"{Count}" : HasRelated ? "+" : "";
-    public string? CountTip => HasRelated ? "This package also does this in another way. Open the page to see how." : HasCount ? $"{Count} in this {(Workspace.IsProject ? "project" : "package")}" : null;
+    public string CountText => HasCount ? HasRelated ? $"{Text.ShortCount(Count)}+" : Text.ShortCount(Count) : HasRelated ? "+" : "";
+    public string? CountTip => HasRelated ? "This package also does this in another way. Open the page to see how." : HasCount ? $"{Count:N0} in this {(Workspace.IsProject ? "project" : "package")}" : null;
     public bool ShowsCount => HasCount || HasRelated;
 
     [ObservableProperty] public partial bool IsCurrent { get; set; }

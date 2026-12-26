@@ -6,6 +6,8 @@
     <Project Path="src/OpenPackager.Core/OpenPackager.Core.csproj" />
     <Project Path="src/OpenPackager.Msi/OpenPackager.Msi.csproj" />
     <Project Path="src/OpenPackager.Msix/OpenPackager.Msix.csproj" />
+    <Project Path="src/OpenPackager.Popup/OpenPackager.Popup.csproj" />
+    <Project Path="src/OpenPackager.Popup.Ui/OpenPackager.Popup.Ui.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenPackager.Tests/OpenPackager.Tests.csproj" />

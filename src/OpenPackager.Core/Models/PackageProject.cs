@@ -117,6 +117,7 @@ public sealed partial class PackageProject : ObservableObject
     public OutputSettings Output { get; set; } = new();
     public DistributionSettings Distribution { get; set; } = new();
     public SetupDesign SetupDesign { get; set; } = new();
+    public UserWarning Warning { get; set; } = new();
 
     public ObservableCollection<DirectoryItem> Directories { get; set; } = [];
     public ObservableCollection<FeatureItem> Features { get; set; } = [];
@@ -191,5 +192,5 @@ public sealed partial class PackageProject : ObservableObject
         Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, Prerequisites, SetupLanguages, SetupTranslations
     ];
 
-    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, Distribution, SetupDesign];
+    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, Distribution, SetupDesign, Warning];
 }
