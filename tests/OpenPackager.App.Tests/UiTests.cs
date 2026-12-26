@@ -94,6 +94,7 @@ public sealed class UiTests : IDisposable
         p.Services.Add(new() { Id = "ContosoSync", Name = "ContosoSync", DisplayName = "Contoso Sync", FileId = sync, Description = "Keeps documents up to date." });
         p.Environment.Add(new() { Id = "e1", Name = "PATH", Value = "[INSTALLDIR]", Action = EnvironmentAction.Append });
         p.ScheduledTasks.Add(new() { Id = "t1", Name = "Contoso cleanup", FileId = exe, Arguments = "/cleanup", Trigger = TaskTrigger.Weekly });
+        p.FirewallRules.Add(new() { Id = "f1", Name = "Contoso Sync", FileId = sync, Ports = "8443", OnPublic = false });
         p.Users.Add(new() { Id = "u1", Name = "svc_contoso", FullName = "Contoso service", Password = "[USERPASSWORD]", Groups = "Users" });
         p.LaunchConditions.Add(new() { Id = "l1", Condition = "Installed OR VersionNT64", Message = "[ProductName] needs a 64-bit version of Windows." });
         p.Properties.Add(new() { Id = "REBOOT", Name = "REBOOT", Value = "ReallySuppress" });
@@ -118,7 +119,7 @@ public sealed class UiTests : IDisposable
         {
             workspace.CurrentPage = page;
             if (page is TablesPage) await Task.Delay(300);
-            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "certificates" => "c1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
+            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "certificates" => "c1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
             if (id is not null) page.Reveal(id);
             await Shoot(window, $"{i + 10}-{page.Key}");
             Assert.Equal(before, ProjectSerializer.Serialize(workspace.Model));

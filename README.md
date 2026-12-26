@@ -6,7 +6,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
 - **Import MSIs made with other tools.** Unpack an MSI from WiX, Advanced Installer, InstallShield or anything else into a new project. The app lists what could not be carried over.
 - **One picture for every logo.** Choose a logo and the app makes the MSI icon and all MSIX sizes, with a preview of each. Replace any of them with your own.
-- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
+- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, firewall rules, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
 - **Scripts that work with setup.** PowerShell custom actions can read and set MSI properties with `Get-MsiProperty` and `Set-MsiProperty`.
@@ -56,7 +56,7 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 - Windows Installer skips a file when a higher version of it is installed, and the upgrade then removes that one with the old product, so the file ends up missing. If your versions do not always go up, choose Always replace on the General page, or for single files on the Files page. Give it a previous MSI and every build warns about files an upgrade would not replace.
 - Opening an MSI reads its tables only. Its files are only unpacked when you import it or extract them.
 - Only a DLL can set properties, so an MSI whose scripts use those two commands also contains a small helper, `ScriptHost.dll`. Its source is in `src/OpenPackager.Msi/Native`. The scripts run before setup makes changes, and later scripts can use the values as `[NAME]`.
-- Drivers, certificates, scheduled tasks and accounts are installed by custom actions that call `pnputil`, `certutil`, `schtasks` and Windows PowerShell. An MSIX cannot contain them; the build says what it leaves out.
+- Drivers, certificates, scheduled tasks, firewall rules and accounts are installed by custom actions that call `pnputil`, `certutil`, `schtasks`, `netsh` and Windows PowerShell. Of these an MSIX can only contain firewall rules that allow connections for one program; the build says what it leaves out.
 - Do not put passwords in a package. Use a property such as `[SERVICEPASSWORD]` and pass its value when installing. Service passwords typed into a project are also part of its recovery copy; the signing password is never saved.
 - If the window stays blank in a virtual machine, set `OPENPACKAGER_SOFTWARE_RENDERING=1`.
 

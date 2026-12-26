@@ -228,6 +228,56 @@ public sealed partial class DriversPage : PageViewModel
         ? [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Take(200).Select(f => Path.GetRelativePath(folder, f)).Order()] : [];
 }
 
+public sealed partial class FirewallPage : PageViewModel
+{
+    public FirewallPage(WorkspaceViewModel workspace) : base(workspace)
+    {
+        Editor = new(Model.FirewallRules, () => new() { Name = Model.Product.Name, FileId = Workspace.ProgramChoices.FirstOrDefault()?.Id ?? "" }, r => $"{r.Name} {r.Ports}")
+        { AddLabel = "Add rule", EmptyTitle = "No firewall rules", EmptyText = "Windows blocks incoming connections unless a rule allows them. Add one if your program listens on the network." };
+        Editor.SelectionChanged += Watch;
+    }
+
+    private FirewallRuleItem? watched;
+    private void Watch()
+    {
+        if (watched is not null) watched.PropertyChanged -= OnItem;
+        watched = Editor.Selected;
+        if (watched is not null) watched.PropertyChanged += OnItem;
+        Notify();
+        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Notify();
+    }
+    private void Notify() { foreach (var n in (string[])[nameof(Summary), nameof(PortsLabel), nameof(HasPorts)]) OnPropertyChanged(n); }
+
+    public override string Key => "firewall";
+    public override string Title => "Firewall rules";
+    public override string Description => "Network connections Windows Firewall should allow or block.";
+    public override string Icon => "Firewall";
+    public override string Group => "System";
+    public override int Count => Model.FirewallRules.Count;
+    public ListEditor<FirewallRuleItem> Editor { get; }
+    public override void Reveal(string itemId) => Editor.SelectById(itemId);
+
+    [RelayCommand] private void AnyProgram() { if (Editor.Selected is { } rule) rule.FileId = ""; }
+    public bool HasPorts => Editor.Selected?.Protocol != FirewallProtocol.Any;
+    public string PortsLabel => Editor.Selected?.Direction == FirewallDirection.Outbound ? "Ports on the other computer" : "Ports on this computer";
+    /// <summary>The rule in one sentence.</summary>
+    public string Summary
+    {
+        get
+        {
+            if (Editor.Selected is not { } r) return "";
+            var program = Workspace.FileChoices.FirstOrDefault(f => f.Id == r.FileId)?.Name;
+            program = program is null ? "every program" : Path.GetFileName(program);
+            var protocol = r.Protocol == FirewallProtocol.Any ? "" : $" {Text.Of(r.Protocol)}";
+            var ports = r.Protocol == FirewallProtocol.Any || r.Ports.Trim().Length == 0 ? "" : $" on port {r.Ports.Trim()}";
+            string[] networks = [.. new[] { (r.OnDomain, "work"), (r.OnPrivate, "private"), (r.OnPublic, "public") }.Where(n => n.Item1).Select(n => n.Item2)];
+            var where = networks.Length switch { 0 => "on no network yet", 3 => "on every network", _ => $"on {string.Join(" and ", networks)} networks" };
+            var other = r.RemoteAddresses.Trim() is { Length: > 0 } addresses ? $" {(r.Direction == FirewallDirection.Inbound ? "from" : "to")} {addresses}" : "";
+            return $"{Text.Of(r.Action)}s {program} to {(r.Direction == FirewallDirection.Inbound ? "receive" : "make")}{protocol} connections{ports}{other}, {where}.".Replace("Blocks " + program + " to receive", "Stops " + program + " from receiving").Replace("Blocks " + program + " to make", "Stops " + program + " from making");
+        }
+    }
+}
+
 public sealed partial class AccountsPage : PageViewModel
 {
     public AccountsPage(WorkspaceViewModel workspace) : base(workspace)

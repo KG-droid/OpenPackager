@@ -233,6 +233,35 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task Firewall_rules_of_wix_packages_are_imported()
+    {
+        using var sample = new Sample(true);
+        sample.Project.FirewallRules.Clear();
+        var path = await Build(sample);
+        using (var db = MsiDatabase.Open(path, MsiOpenMode.Transact))
+        {
+            db.Execute("CREATE TABLE `WixFirewallException` (`WixFirewallException` CHAR(72) NOT NULL, `Name` CHAR(255), `RemoteAddresses` CHAR(0), `Port` CHAR(0), `Protocol` SHORT, `Program` CHAR(255), `Attributes` LONG, `Profile` LONG NOT NULL PRIMARY KEY `WixFirewallException`)");
+            db.Execute("INSERT INTO `WixFirewallException` (`WixFirewallException`, `Name`, `RemoteAddresses`, `Port`, `Protocol`, `Program`, `Attributes`, `Profile`) VALUES ('a', 'Notes', '*', '22', 6, '[#NotesExe]', 0, 2)");
+            db.Commit();
+        }
+        using var document = MsiDocument.Open(path);
+        Assert.Contains(RelatedContent.Find(document.Database, document.Model), r => r is { Section: "firewall", Table: "WixFirewallException" });
+        var project = document.ConvertToProject(Path.Combine(sample.Folder, "imported"), Token);
+        var rule = Assert.Single(project.FirewallRules);
+        Assert.Equal(("Notes", "NotesExe", "22", "", FirewallProtocol.Tcp, false, true, false), (rule.Name, rule.FileId, rule.Ports, rule.RemoteAddresses, rule.Protocol, rule.OnDomain, rule.OnPrivate, rule.OnPublic));
+        Assert.DoesNotContain(ProjectValidator.Validate(project, new(Path.Combine(sample.Folder, "imported"))), d => d.Section == "firewall" && d.Severity == Severity.Error);
+    }
+
+    [Theory]
+    [InlineData("80, 443,5000-5010", "80,443,5000-5010")]
+    [InlineData("", "")]
+    [InlineData("0", null)]
+    [InlineData("90-80", null)]
+    [InlineData("70000", null)]
+    [InlineData("http", null)]
+    public void Port_lists_are_checked(string text, string? expected) => Assert.Equal(expected, FirewallPorts.Parse(text) is { } ports ? FirewallPorts.Format(ports) : null);
+
+    [Fact]
     public async Task Scripts_from_an_opened_msi_can_be_edited()
     {
         using var sample = new Sample(true);

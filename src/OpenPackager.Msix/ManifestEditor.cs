@@ -12,8 +12,8 @@ public static class ManifestEditor
 {
     private const string Base = "http://schemas.microsoft.com/appx/manifest/";
     private static readonly XNamespace F = Base + "foundation/windows10", Uap = Base + "uap/windows10", Uap3 = Base + "uap/windows10/3", Uap11 = Base + "uap/windows10/11",
-        Desktop = Base + "desktop/windows10", Desktop6 = Base + "desktop/windows10/6", Rescap = Base + "foundation/windows10/restrictedcapabilities";
-    private static readonly (string Prefix, XNamespace Namespace)[] Prefixes = [("uap", Uap), ("uap3", Uap3), ("uap11", Uap11), ("desktop", Desktop), ("desktop6", Desktop6), ("rescap", Rescap)];
+        Desktop = Base + "desktop/windows10", Desktop2 = Base + "desktop/windows10/2", Desktop6 = Base + "desktop/windows10/6", Rescap = Base + "foundation/windows10/restrictedcapabilities";
+    private static readonly (string Prefix, XNamespace Namespace)[] Prefixes = [("uap", Uap), ("uap3", Uap3), ("uap11", Uap11), ("desktop", Desktop), ("desktop2", Desktop2), ("desktop6", Desktop6), ("rescap", Rescap)];
     private const string FullTrust = "Windows.FullTrustApplication";
     public const string Square150 = @"Assets\Square150x150Logo.png", Square44 = @"Assets\Square44x44Logo.png", Store = @"Assets\StoreLogo.png";
 
@@ -69,6 +69,7 @@ public static class ManifestEditor
 
         UpdateApplications(root, f, before, after, pathOfFile);
         UpdateCapabilities(root, f, before, after);
+        UpdateFirewallRules(root, f, before, after, pathOfFile);
 
         static void SetElement(XElement parent, XName name, string value) { if (parent.Element(name) is { } e) e.Value = value; else parent.Add(new XElement(name, value)); }
     }
@@ -225,6 +226,47 @@ public static class ManifestEditor
         if (!element.HasElements) element.Remove();
     }
 
+    private static void UpdateFirewallRules(XElement root, XNamespace f, PackageProject? before, PackageProject after, Func<string, string?> pathOfFile)
+    {
+        IEnumerable<XElement> Lists() => root.Element(f + "Extensions")?.Descendants().Where(e => e.Name.LocalName == "FirewallRules") ?? [];
+        foreach (var item in Removed(before?.FirewallRules, after.FirewallRules))
+        {
+            // The file can be gone by now, so go by the rule alone when its path is unknown.
+            var path = pathOfFile(item.FileId);
+            foreach (var wanted in Rules(item).Select(Key))
+                Lists().Where(l => path is null || string.Equals((string?)l.Attribute("Executable"), path, StringComparison.OrdinalIgnoreCase)).SelectMany(l => l.Elements()).FirstOrDefault(e => Key(e) == wanted)?.Remove();
+        }
+        foreach (var item in Added(before?.FirewallRules, after.FirewallRules))
+        {
+            if (item.MsixProblem is not null || pathOfFile(item.FileId) is not { } path) continue;
+            var list = Lists().FirstOrDefault(l => string.Equals((string?)l.Attribute("Executable"), path, StringComparison.OrdinalIgnoreCase));
+            if (list is null)
+            {
+                var extensions = root.Element(f + "Extensions");
+                if (extensions is null) root.Add(extensions = new XElement(f + "Extensions"));
+                extensions.Add(new XElement(Desktop2 + "Extension", new XAttribute("Category", "windows.firewallRules"), list = new XElement(Desktop2 + "FirewallRules", new XAttribute("Executable", path))));
+            }
+            list.Add(Rules(item));
+        }
+        foreach (var empty in Lists().Where(l => !l.HasElements).ToList()) empty.Parent!.Remove();
+        if (root.Element(f + "Extensions") is { HasElements: false } none) none.Remove();
+
+        static string Key(XElement e) => string.Join('|', e.Attributes().Where(a => !a.IsNamespaceDeclaration).OrderBy(a => a.Name.LocalName, StringComparer.Ordinal).Select(a => a.Name.LocalName + "=" + a.Value));
+    }
+
+    /// <summary>A manifest rule has one protocol, one range of ports and one kind of network, or all.</summary>
+    private static IEnumerable<XElement> Rules(FirewallRuleItem item)
+    {
+        var side = item.Direction == FirewallDirection.Outbound ? "RemotePort" : "LocalPort";
+        string[] profiles = item is { OnDomain: true, OnPrivate: true, OnPublic: true } ? ["all"] : [.. new[] { (item.OnDomain, "domain"), (item.OnPrivate, "private"), (item.OnPublic, "public") }.Where(p => p.Item1).Select(p => p.Item2)];
+        var ranges = FirewallPorts.Parse(item.Ports) is { Count: > 0 } ports ? ports.Cast<(int From, int To)?>() : [null];
+        return from protocol in item.Protocol switch { FirewallProtocol.Tcp => (string[])["TCP"], FirewallProtocol.Udp => ["UDP"], _ => ["TCP", "UDP"] }
+               from range in ranges
+               from profile in profiles
+               select new XElement(Desktop2 + "Rule", new XAttribute("Direction", item.Direction == FirewallDirection.Outbound ? "out" : "in"), new XAttribute("IPProtocol", protocol),
+                   range is null ? null : new XAttribute(side + "Min", range.Value.From), range is null ? null : new XAttribute(side + "Max", range.Value.To), new XAttribute("Profile", profile));
+    }
+
     // ---- Reading -------------------------------------------------------------------------------------------------------
 
     public static void Read(XDocument document, PackageProject project, Func<string, string?> fileOfPath)
@@ -273,6 +315,19 @@ public static class ManifestEditor
                     Account = (string?)service.Attribute("StartAccount") switch { "localService" => ServiceAccount.LocalService, "networkService" => ServiceAccount.NetworkService, _ => ServiceAccount.LocalSystem },
                     Dependencies = string.Join(';', service.Descendants().Where(e => e.Name.LocalName == "DependentService").Select(e => (string?)e.Attribute("Name")))
                 });
+        }
+        foreach (var rule in root.Element(f + "Extensions")?.Descendants().Where(e => e.Name.LocalName == "Rule" && e.Parent!.Name.LocalName == "FirewallRules") ?? [])
+        {
+            var outbound = (string?)rule.Attribute("Direction") == "out";
+            var side = outbound ? "RemotePort" : "LocalPort";
+            var (from, to, profile) = ((string?)rule.Attribute(side + "Min"), (string?)rule.Attribute(side + "Max"), (string?)rule.Attribute("Profile") ?? "all");
+            var (path, protocol) = ((string?)rule.Parent!.Attribute("Executable") ?? "", (string?)rule.Attribute("IPProtocol") ?? "");
+            project.FirewallRules.Add(new()
+            {
+                Id = $"firewall_{project.FirewallRules.Count}", IsImported = true, Name = $"{Path.GetFileNameWithoutExtension(path.Replace('\\', '/'))} {protocol} {from}".Trim(), FileId = fileOfPath(path) ?? "", Direction = outbound ? FirewallDirection.Outbound : FirewallDirection.Inbound,
+                Protocol = protocol.ToUpperInvariant() switch { "TCP" => FirewallProtocol.Tcp, "UDP" => FirewallProtocol.Udp, _ => FirewallProtocol.Any }, Ports = from is null ? "" : to is null || to == from ? from : $"{from}-{to}",
+                OnDomain = profile is "all" or "domain", OnPrivate = profile is "all" or "private", OnPublic = profile is "all" or "public"
+            });
         }
         foreach (var capability in root.Element(f + "Capabilities")?.Elements() ?? [])
         {

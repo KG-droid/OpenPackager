@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.FirewallView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:FirewallPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Firewall}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:FirewallRuleItem"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="detail" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding Ports}" /><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Direction, Converter={x:Static s:Text.Enum}}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Summary}" />
+        <c:Field Label="Name" Hint="Shown in Windows Firewall. An MSIX has no names for its rules."><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="Program"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Any program" Command="{Binding AnyProgramCommand}" /><c:ChoiceBox ItemsSource="{Binding Workspace.ProgramChoices}" Value="{Binding Editor.Selected.FileId}" PlaceholderText="Any program" /></DockPanel></c:Field>
+        <Grid ColumnDefinitions="*,14,*"><c:Field Label="Connections"><ComboBox ItemsSource="{x:Static s:Text.FirewallDirections}" SelectedItem="{Binding Editor.Selected.Direction}" /></c:Field><c:Field Grid.Column="2" Label="What to do"><ComboBox ItemsSource="{x:Static s:Text.FirewallActions}" SelectedItem="{Binding Editor.Selected.Action}" /></c:Field></Grid>
+        <c:Field Label="Protocol"><ComboBox ItemsSource="{x:Static s:Text.FirewallProtocols}" SelectedItem="{Binding Editor.Selected.Protocol}" /></c:Field>
+        <c:Field Label="{Binding PortsLabel}" Hint="Numbers and ranges, for example 80,443,5000-5010. Leave empty for all." IsVisible="{Binding HasPorts}"><TextBox Text="{Binding Editor.Selected.Ports}" PlaceholderText="All ports" /></c:Field>
+        <c:Field Label="Other computers" Hint="Addresses or ranges, for example 192.168.1.0/24, or LocalSubnet for the same network. Leave empty for all. Only for an MSI."><TextBox Text="{Binding Editor.Selected.RemoteAddresses}" PlaceholderText="Any address" /></c:Field>
+        <c:Field Label="Networks"><StackPanel><CheckBox Content="Work (domain)" IsChecked="{Binding Editor.Selected.OnDomain}" /><CheckBox Content="Private, such as home" IsChecked="{Binding Editor.Selected.OnPrivate}" /><CheckBox Content="Public, such as a café" IsChecked="{Binding Editor.Selected.OnPublic}" /></StackPanel></c:Field>
+        <CheckBox Content="Delete when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

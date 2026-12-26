@@ -103,6 +103,7 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<ScheduledTaskItem> ScheduledTasks { get; set; } = [];
     public ObservableCollection<CertificateItem> Certificates { get; set; } = [];
     public ObservableCollection<DriverItem> Drivers { get; set; } = [];
+    public ObservableCollection<FirewallRuleItem> FirewallRules { get; set; } = [];
     public ObservableCollection<UserItem> Users { get; set; } = [];
     public ObservableCollection<GroupItem> Groups { get; set; } = [];
     public ObservableCollection<PropertyItem> Properties { get; set; } = [];
@@ -155,7 +156,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages
+        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, SetupDesign];

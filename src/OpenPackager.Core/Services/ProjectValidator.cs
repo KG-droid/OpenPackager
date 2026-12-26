@@ -126,6 +126,18 @@ public static class ProjectValidator
             var path = paths.Resolve(item.InfPath);
             if (File.Exists(path) && Directory.GetFiles(Path.GetDirectoryName(path)!, "*.cat").Length == 0) Warn($"'{Path.GetFileName(path)}' has no .cat file. Windows refuses unsigned drivers.", "drivers", item.Id, msi);
         }
+        foreach (var item in project.FirewallRules)
+        {
+            var name = item.Name.Length > 0 ? item.Name : "without a name";
+            if (item.Name.Length == 0 && !item.IsImported || item.Name.Contains('"') || item.Name.Equals("all", StringComparison.OrdinalIgnoreCase)) Error("A firewall rule needs a name without quotation marks, and not the word 'all'.", "firewall", item.Id, msi);
+            if (item.FileId.Length > 0 && !files.Contains(item.FileId)) Error($"Firewall rule '{name}' needs a program from this package.", "firewall", item.Id);
+            if (FirewallPorts.Parse(item.Ports) is not { } ports) Error($"The ports of firewall rule '{name}' are not valid. Use numbers and ranges such as 80,443,5000-5010.", "firewall", item.Id);
+            else if (ports.Count > 0 && item.Protocol == FirewallProtocol.Any) Error($"Firewall rule '{name}' has ports, so it needs TCP or UDP.", "firewall", item.Id);
+            else if (ports.Count == 0 && item is { FileId: "", Action: FirewallAction.Allow, Direction: FirewallDirection.Inbound }) Warn($"Firewall rule '{name}' lets every program receive connections. Choose a program or ports.", "firewall", item.Id);
+            if (!item.OnDomain && !item.OnPrivate && !item.OnPublic) Error($"Firewall rule '{name}' needs at least one kind of network.", "firewall", item.Id);
+            if (item.RemoteAddresses.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or ':' or '/' or '-' or ',' or ' '))) Error($"The addresses of firewall rule '{name}' are not valid. Use addresses, ranges or LocalSubnet.", "firewall", item.Id, msi);
+            if (item.MsixProblem is { } reason) Warn($"Firewall rule '{name}' is left out of the MSIX because {reason}.", "firewall", item.Id, msix);
+        }
         foreach (var item in project.Users)
         {
             if (item.Name.Length is 0 or > 20) Error("A user name needs 1 to 20 characters.", "users", item.Id, msi);
@@ -133,8 +145,8 @@ public static class ProjectValidator
             if (LooksLikePlainPassword(item.Password)) Warn($"The password for user '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [USERPASSWORD].", "users", item.Id, msi);
         }
         foreach (var item in project.Groups) if (item.Name.Length == 0) Error("A group has no name.", "users", item.Id, msi);
-        if (perUser && project.Certificates.Count + project.Drivers.Count + project.Users.Count + project.Groups.Count + project.ScheduledTasks.Count > 0)
-            Error("Certificates, drivers, accounts and scheduled tasks need a per-machine install.", "general", null, msi);
+        if (perUser && project.Certificates.Count + project.Drivers.Count + project.Users.Count + project.Groups.Count + project.ScheduledTasks.Count + project.FirewallRules.Count > 0)
+            Error("Certificates, drivers, accounts, firewall rules and scheduled tasks need a per-machine install.", "general", null, msi);
 
         foreach (var item in project.Properties)
         {

@@ -60,6 +60,32 @@ public class MsixTests
     }
 
     [Fact]
+    public async Task Firewall_rules_can_be_added_and_removed()
+    {
+        using var sample = new Sample(true);
+        sample.Project.FirewallRules.Add(new() { Id = "b", Name = "Blocked", FileId = "NotesExe", Action = FirewallAction.Block });
+        Assert.Contains(ProjectValidator.Validate(sample.Project, sample.Paths, PackageFormats.Msix), d => d.Section == "firewall" && d.Message.Contains("blocks connections"));
+        var path = await Build(sample);
+        using (var document = MsixDocument.Open(path))
+        {
+            // Two port ranges on two kinds of network.
+            Assert.Equal(["8080", "8080", "9000-9010", "9000-9010"], document.Model.FirewallRules.Select(r => r.Ports).Order());
+            Assert.All(document.Model.FirewallRules, r => Assert.True(!r.OnPublic && r.FileId.Length > 0));
+            foreach (var rule in document.Model.FirewallRules.Where(r => r.Ports == "8080").ToList()) document.Model.FirewallRules.Remove(rule);
+            document.Model.FirewallRules.Add(new() { Id = "new", Name = "x", FileId = document.Model.Applications[0].FileId, Protocol = FirewallProtocol.Udp, Direction = FirewallDirection.Outbound, OnPublic = true });
+            document.Save(path, cancellationToken: Token);
+        }
+        using (var document = MsixDocument.Open(path))
+        {
+            Assert.Equal(3, document.Model.FirewallRules.Count);
+            Assert.Single(document.Model.FirewallRules, r => r is { Protocol: FirewallProtocol.Udp, Direction: FirewallDirection.Outbound, OnPublic: true, Ports: "" });
+            document.Model.FirewallRules.Clear();
+            document.Save(path, cancellationToken: Token);
+        }
+        using (var document = MsixDocument.Open(path)) Assert.DoesNotContain("Extensions><desktop2", document.GetManifestText().Replace("\r", "").Replace("\n", "").Replace(" ", ""));
+    }
+
+    [Fact]
     public async Task Opening_and_saving_preserves_the_manifest_and_files()
     {
         using var sample = new Sample(true);

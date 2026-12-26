@@ -345,6 +345,7 @@ public sealed class MsiDocument : PackageDocument
             project.Product.IconPath = "icon" + Path.GetExtension(icon);
             File.Copy(icon, Path.Combine(folder, project.Product.IconPath), true);
         }
+        ReadFirewallRules(project);
         NoteOmissions(notes);
 
         // Packages may use folders every computer has without listing them.
@@ -439,6 +440,26 @@ public sealed class MsiDocument : PackageDocument
         }
     }
 
+    private static readonly string[] FirewallTables = ["WixFirewallException", "Wix4FirewallException", "Wix5FirewallException"];
+
+    /// <summary>WiX keeps firewall rules in a table of its own that its custom actions work through.</summary>
+    private void ReadFirewallRules(PackageProject project)
+    {
+        foreach (var r in FirewallTables.Where(t => database.GetTables().Contains(t)).SelectMany(t => database.ReadTable(t)))
+        {
+            string Text(string column) => r.TextOrNull(column) ?? "";
+            var program = System.Text.RegularExpressions.Regex.Match(Text("Program"), @"^\[[#!](.+)\]$") is { Success: true } m && project.Files.Any(f => f.Id == m.Groups[1].Value) ? m.Groups[1].Value : "";
+            var profile = int.TryParse(Text("Profile"), out var bits) ? bits : int.MaxValue;
+            var addresses = Text("RemoteAddresses");
+            project.FirewallRules.Add(new()
+            {
+                Id = $"firewall_{project.FirewallRules.Count + 1}", Name = Text("Name").Replace("\"", ""), FileId = program, Direction = Text("Direction") == "2" ? FirewallDirection.Outbound : FirewallDirection.Inbound,
+                Protocol = Text("Protocol") switch { "6" => FirewallProtocol.Tcp, "17" => FirewallProtocol.Udp, _ => FirewallProtocol.Any }, Ports = Text("Port") == "*" ? "" : Text("Port"), RemoteAddresses = addresses is "*" ? "" : addresses,
+                OnDomain = (profile & 1) != 0, OnPrivate = (profile & 2) != 0, OnPublic = (profile & 4) != 0
+            });
+        }
+    }
+
     private void NoteOmissions(ICollection<string>? notes)
     {
         if (notes is null) return;
@@ -449,7 +470,7 @@ public sealed class MsiDocument : PackageDocument
         // Tables that authoring tools add for their own use mean nothing without their custom actions.
         var standard = filled.Where(t => !Carried.Contains(t) && !Dialogs.Contains(t) && MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
         if (standard.Count > 0) notes.Add($"These tables were left out: {string.Join(", ", standard)}.");
-        var custom = filled.Where(t => !MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
+        var custom = filled.Where(t => !MsiSchema.Tables.ContainsKey(t) && !FirewallTables.Contains(t)).Order(StringComparer.Ordinal).ToList();
         if (custom.Count > 0) notes.Add($"These tables of the original authoring tool were left out: {string.Join(", ", custom)}.");
     }
 

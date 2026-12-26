@@ -199,6 +199,27 @@ public sealed partial class DriverItem : PackageItem
     [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
 }
 
+public sealed partial class FirewallRuleItem : PackageItem
+{
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    /// <summary>The program the rule is about. Empty for every program.</summary>
+    [ObservableProperty] public partial string FileId { get; set; } = "";
+    [ObservableProperty] public partial FirewallDirection Direction { get; set; } = FirewallDirection.Inbound;
+    [ObservableProperty] public partial FirewallAction Action { get; set; } = FirewallAction.Allow;
+    [ObservableProperty] public partial FirewallProtocol Protocol { get; set; } = FirewallProtocol.Tcp;
+    /// <summary>Ports such as "80,443,5000-5010": this computer's for incoming connections, the other computer's for outgoing ones. Empty for all.</summary>
+    [ObservableProperty] public partial string Ports { get; set; } = "";
+    /// <summary>Addresses, ranges or LocalSubnet, separated by commas. Empty for any.</summary>
+    [ObservableProperty] public partial string RemoteAddresses { get; set; } = "";
+    [ObservableProperty] public partial bool OnDomain { get; set; } = true;
+    [ObservableProperty] public partial bool OnPrivate { get; set; } = true;
+    [ObservableProperty] public partial bool OnPublic { get; set; }
+    [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
+    /// <summary>Why an MSIX cannot contain the rule, or null when it can.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? MsixProblem => Action == FirewallAction.Block ? "it blocks connections" : FileId.Length == 0 ? "it is not for one program" : RemoteAddresses.Trim().Length > 0 ? "it is limited to certain addresses" : null;
+}
+
 public sealed partial class UserItem : PackageItem
 {
     [ObservableProperty] public partial string Name { get; set; } = "";

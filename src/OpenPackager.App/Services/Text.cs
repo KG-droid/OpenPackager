@@ -30,6 +30,7 @@ public static class Text
         [CustomActionTiming.Deferred] = "While making changes", [CustomActionTiming.Immediate] = "While preparing", [CustomActionTiming.Rollback] = "Only if setup fails", [CustomActionTiming.Commit] = "After setup succeeds",
         [CustomActionSequence.Execute] = "Every install", [CustomActionSequence.UserInterface] = "Only when the wizard is shown", [CustomActionSequence.Both] = "Both", [CustomActionSequence.NotScheduled] = "Never (not scheduled)",
         [ActionPosition.After] = "After", [ActionPosition.Before] = "Before",
+        [FirewallDirection.Inbound] = "Incoming", [FirewallDirection.Outbound] = "Outgoing", [FirewallAction.Allow] = "Allow", [FirewallAction.Block] = "Block", [FirewallProtocol.Any] = "Any", [FirewallProtocol.Tcp] = "TCP", [FirewallProtocol.Udp] = "UDP",
         [SetupQuestionKind.TextBox] = "Text box", [SetupQuestionKind.Password] = "Password", [SetupQuestionKind.CheckBox] = "Check box", [SetupQuestionKind.RadioButtons] = "Options", [SetupQuestionKind.DropDown] = "Drop-down list", [SetupQuestionKind.Text] = "Text only",
         [PermissionTarget.Folder] = "Folder", [PermissionTarget.File] = "File", [PermissionTarget.RegistryKey] = "Registry key", [PermissionTarget.Service] = "Service",
         [SigningSource.None] = "Do not sign", [SigningSource.SelfSigned] = "Sign it myself, for testing", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
@@ -58,6 +59,9 @@ public static class Text
     public static ActionPosition[] Positions { get; } = System.Enum.GetValues<ActionPosition>();
     public static SigningSource[] SigningSources { get; } = [SigningSource.None, SigningSource.SelfSigned, SigningSource.PfxFile, SigningSource.CertificateStore];
 
+    public static FirewallDirection[] FirewallDirections { get; } = System.Enum.GetValues<FirewallDirection>();
+    public static FirewallAction[] FirewallActions { get; } = System.Enum.GetValues<FirewallAction>();
+    public static FirewallProtocol[] FirewallProtocols { get; } = [FirewallProtocol.Tcp, FirewallProtocol.Udp, FirewallProtocol.Any];
     public static PermissionTarget[] PermissionTargets { get; } = System.Enum.GetValues<PermissionTarget>();
     public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();
     public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#334155"];

@@ -68,6 +68,7 @@ public sealed partial class MsiGenerator
         WriteDrivers();
         WriteServices();
         WriteTasks();
+        WriteFirewallRules();
         WriteAssociations();
         WriteEmptyFolders();
         WritePermissions();
@@ -523,6 +524,31 @@ public sealed partial class MsiGenerator
             AddInstallCommand(id + "_undo", delete, "NOT Installed", ignoreExitCode: true, extraType: 0x100);
             AddInstallCommand(id, command.ToString(), component is null ? "NOT Installed OR REINSTALL" : $"${component}=3", hide: t.Password.Length > 0);
             if (t.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2");
+        }
+    }
+
+    private void WriteFirewallRules()
+    {
+        foreach (var r in project.FirewallRules)
+        {
+            var component = r.FileId.Length > 0 ? FileComponent(r.FileId, $"Firewall rule '{r.Name}'") : null;
+            var program = component is null ? "" : $" program=\"[#{r.FileId}]\"";
+            const string tool = "\"[WindowsFolder]System32\\netsh.exe\" advfirewall firewall";
+            var ports = FirewallPorts.Format(FirewallPorts.Parse(r.Ports) ?? []);
+            var outbound = r.Direction == FirewallDirection.Outbound;
+            var profiles = string.Join(',', new[] { (r.OnDomain, "domain"), (r.OnPrivate, "private"), (r.OnPublic, "public") }.Where(p => p.Item1).Select(p => p.Item2));
+            var name = MsiText.Escape(r.Name);
+            var add = $"{tool} add rule name=\"{name}\" dir={(outbound ? "out" : "in")} action={(r.Action == FirewallAction.Block ? "block" : "allow")}{program} enable=yes profile={profiles} protocol={r.Protocol.ToString().ToLowerInvariant()}"
+                + (ports.Length > 0 ? $" {(outbound ? "remoteport" : "localport")}={ports}" : "") + (r.RemoteAddresses.Trim().Length > 0 ? $" remoteip={r.RemoteAddresses.Replace(" ", "")}" : "");
+            // Naming the program too keeps rules of the same name that belong to something else.
+            var delete = $"{tool} delete rule name=\"{name}\" dir={(outbound ? "out" : "in")}{program}";
+            var id = "fw_" + r.Id;
+            var condition = component is null ? "NOT Installed OR REINSTALL" : $"${component}=3";
+            // Windows allows several rules of one name, so a repair would add another. Deleting fails when there is none yet.
+            AddInstallCommand(id + "_old", delete, condition, ignoreExitCode: true);
+            AddInstallCommand(id + "_undo", delete, "NOT Installed", ignoreExitCode: true, extraType: 0x100);
+            AddInstallCommand(id, add, condition);
+            if (r.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2");
         }
     }
 

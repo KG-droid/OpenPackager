@@ -59,4 +59,8 @@ public enum ActionPosition { After, Before }
 /// <summary>SelfSigned makes a certificate on this computer when it is needed, for testing.</summary>
 public enum SigningSource { None, PfxFile, CertificateStore, SelfSigned }
 
+public enum FirewallDirection { Inbound, Outbound }
+public enum FirewallAction { Allow, Block }
+public enum FirewallProtocol { Any, Tcp, Udp }
+
 public enum TableEditAction { Set, Delete }

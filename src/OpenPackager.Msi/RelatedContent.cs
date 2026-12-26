@@ -15,7 +15,7 @@ public sealed record RelatedContent(string Section, string? Table, string? Actio
         ("associations", "file association|file associations", ["Extension"]), ("associations", "registered file type name|registered file type names", ["ProgId"]),
         ("permissions", "permission|permissions", ["LockPermissions", "SecureObjects", "Wix4SecureObject"]),
         ("accounts", "user account|user accounts", ["User", "Wix4User"]), ("accounts", "group|groups", ["Group", "Wix4Group"]),
-        ("certificates", "certificate|certificates", ["Certificate", "Wix4Certificate"]), ("drivers", "driver|drivers", ["MsiDriverPackages"]),
+        ("certificates", "certificate|certificates", ["Certificate", "Wix4Certificate"]), ("drivers", "driver|drivers", ["MsiDriverPackages"]), ("firewall", "firewall rule|firewall rules", ["WixFirewallException", "Wix4FirewallException", "Wix5FirewallException"]),
         ("shortcuts", "web shortcut|web shortcuts", ["WixInternetShortcut", "Wix4InternetShortcut"]), ("registry", "removal of registry keys|removals of registry keys", ["RemoveRegistry"]),
         ("files", "INI file change|INI file changes", ["IniFile"]), ("files", "copied or moved file|copied or moved files", ["DuplicateFile", "MoveFile"]), ("files", "XML file change|XML file changes", ["XmlFile", "XmlConfig", "Wix4XmlFile", "Wix4XmlConfig"])
     ];
@@ -25,6 +25,7 @@ public sealed record RelatedContent(string Section, string? Table, string? Actio
         ("drivers", "drivers", Of(@"\bpnputil\b|\bdpinst(64|32|x64|x86)?(\.exe|\b)|\bdevcon\b[^\r\n]*\binstall\b")),
         ("certificates", "certificates", Of(@"\bcertutil\b[^\r\n]*[-/](addstore|importpfx)|\bcertmgr(\.exe)?\b[^\r\n]*[-/]add\b|\bImport-(Pfx)?Certificate\b")),
         ("tasks", "scheduled tasks", Of(@"\bschtasks\b[^\r\n]*/create\b|\b(Register-ScheduledTask|New-ScheduledTask)\b")),
+        ("firewall", "firewall rules", Of(@"\badvfirewall\b[^\r\n]*\badd\b|\bfirewall\s+(add|set)\b|\bNew-NetFirewallRule\b")),
         ("accounts", "user accounts or groups", Of(@"\bnet1?(\.exe)?""?\s+(user|localgroup)\b[^\r\n]*/add\b|\b(New-LocalUser|New-LocalGroup|Add-LocalGroupMember)\b")),
         ("permissions", "permissions", Of(@"\bicacls\b|\bcacls\b|\bSet-Acl\b")),
         ("services", "services", Of(@"\bsc(\.exe)?""?\s+(create|config)\b|\bNew-Service\b")),
@@ -44,6 +45,7 @@ public sealed record RelatedContent(string Section, string? Table, string? Actio
             if (section is null && !MsiSchema.Tables.ContainsKey(table) && !table.StartsWith('_') && !table.StartsWith("Msi", StringComparison.Ordinal))
                 (section, what) = table switch
                 {
+                    _ when table.Contains("Firewall", StringComparison.OrdinalIgnoreCase) => ("firewall", "firewall setting|firewall settings"),
                     _ when table.Contains("ScheduledTask", StringComparison.OrdinalIgnoreCase) => ("tasks", "scheduled task|scheduled tasks"),
                     _ when table.Contains("Certificate", StringComparison.OrdinalIgnoreCase) => ("certificates", "certificate setting|certificate settings"),
                     _ when table.Contains("Driver", StringComparison.OrdinalIgnoreCase) => ("drivers", "driver setting|driver settings"),

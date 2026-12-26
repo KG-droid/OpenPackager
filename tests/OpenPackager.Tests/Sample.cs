@@ -58,6 +58,7 @@ public sealed class Sample : IDisposable
         p.Environment.Add(new() { Id = "e1", Name = "PATH", Value = "[INSTALLDIR]", Action = EnvironmentAction.Append });
         p.Environment.Add(new() { Id = "e2", Name = "CONTOSO_HOME", Value = "[INSTALLDIR]" });
         p.ScheduledTasks.Add(new() { Id = "t1", Name = "Contoso\\Cleanup", FileId = "NotesExe", Arguments = "--clean \"x y\"" });
+        p.FirewallRules.Add(new() { Id = "f1", Name = "Contoso Notes", FileId = "NotesExe", Ports = "8080, 9000-9010" });
         var cer = Path.Combine(Folder, "test.cer");
         File.WriteAllBytes(cer, Convert.FromBase64String(PublicCertificate));
         p.Certificates.Add(new() { Id = "c1", SourcePath = cer, Store = CertificateStore.TrustedPeople });

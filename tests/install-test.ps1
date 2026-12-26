@@ -60,6 +60,7 @@ $p.Properties = @(@{ Id = 'MODE'; Name = 'MODE'; Value = 'standard'; Secure = $t
 $p.Environment = @(@{ Id = 'e1'; Name = 'CONTOSO_TEST'; Value = '[INSTALLDIR]' })
 $p.Services = @(@{ Id = 'svc'; Name = 'ContosoTestSvc'; DisplayName = 'Contoso Test Service'; FileId = $exe; StartOnInstall = $false; Start = 'Manual' })
 $p.ScheduledTasks = @(@{ Id = 't1'; Name = 'Contoso Test Task'; FileId = $exe; Arguments = 'help "a b"' })
+$p.FirewallRules = @(@{ Id = 'f1'; Name = 'Contoso Test Rule'; FileId = $exe; Ports = '8443, 9000-9010'; RemoteAddresses = 'LocalSubnet' }, @{ Id = 'f2'; Name = 'Contoso Test Out'; FileId = $exe; Direction = 'Outbound'; Protocol = 'Udp'; OnPublic = $true })
 $p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPeople' })
 $p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
@@ -106,6 +107,11 @@ Check 'icon made from the logo' { $icon = (Get-ItemProperty HKLM:\SOFTWARE\Class
 Check 'shortcut to a web address' { [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")) + [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")[1..100000]) -match 'example\.com/help' }
 Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
 Check 'scheduled task and its arguments' { (Get-ScheduledTask 'Contoso Test Task').Actions[0].Arguments -eq 'help "a b"' }
+Check 'firewall rule' {
+    $rule = @(Get-NetFirewallRule -DisplayName 'Contoso Test Rule'); $port = $rule | Get-NetFirewallPortFilter; $address = $rule | Get-NetFirewallAddressFilter
+    $rule.Count -eq 1 -and "$($rule.Direction) $($rule.Action) $($rule.Profile)" -eq 'Inbound Allow Domain, Private' -and "$($port.Protocol) $($port.LocalPort)" -eq 'TCP 8443 9000-9010' -and "$($address.RemoteAddress)" -eq 'LocalSubnet' -and ($rule | Get-NetFirewallApplicationFilter).Program -like '*contoso.exe'
+}
+Check 'outgoing firewall rule' { (Get-NetFirewallRule -DisplayName 'Contoso Test Out').Direction -eq 'Outbound' }
 Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$payload" }
 Check 'user' { Get-LocalUser contosotest }
 Check 'group membership' { (Get-LocalGroupMember 'Contoso Testers').Name -like '*\contosotest' }
@@ -133,6 +139,7 @@ Msi "/x `"$msi`""
 Check 'files are gone' { -not (Test-Path "$folder\contoso.exe") }
 Check 'registry is gone' { -not (Test-Path HKLM:\SOFTWARE\ContosoTest) }
 Check 'service is gone' { -not (Get-Service ContosoTestSvc -ErrorAction Ignore) }
+Check 'firewall rules are gone' { -not (Get-NetFirewallRule -DisplayName 'Contoso Test *' -ErrorAction Ignore) }
 Check 'task is gone' { -not (Get-ScheduledTask 'Contoso Test Task' -ErrorAction Ignore) }
 Check 'certificate is gone' { -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$payload") }
 Check 'user is gone' { -not (Get-LocalUser contosotest -ErrorAction Ignore) }
