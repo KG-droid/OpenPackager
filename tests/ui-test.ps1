@@ -73,6 +73,7 @@ try {
     [void][Mouse]::SetWindowPos($process.MainWindowHandle, [IntPtr]::Zero, 0, 0, 1000, 730, 0x40)
     [void][Mouse]::SetForegroundWindow($process.MainWindowHandle)
     $menu = { $_.BoundingRectangle.X -lt 200 }
+
     $page = { $_.BoundingRectangle.Y -gt 70 -and $_.BoundingRectangle.X -gt 260 }
     Click 'Take the tour' -then 'Make your first package'
     Click 'New project' -then 'Say what you are packaging'
@@ -92,8 +93,9 @@ try {
     Click 'Build' { $_.BoundingRectangle.Y -lt 60 } -then 'Create the packages'
     Click 'Build' { $_.BoundingRectangle.Y -gt 120 -and $_.BoundingRectangle.X -gt 260 } -then 'Your packages are ready'
     Click 'Next' -then 'That was it'
-    Click 'Finish' -then 'Problems'
-    if (@(Texts | Where-Object Name -eq 'Finish')) { Find 'The tour is still open' -seconds 1 }
+    # The menu has a heading with this name too.
+    Click 'Finish' { $_.ControlType.ProgrammaticName -match 'Button' }
+    if (@(Texts | Where-Object Name -eq 'That was it')) { [void](Find 'Finish ended the tour' -seconds 1) }
 
     Write-Host 'Adding a registry value with the keyboard'
     Click 'Registry' $menu -then 'HKEY_LOCAL_MACHINE'

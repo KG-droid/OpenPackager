@@ -194,13 +194,53 @@ $u | ConvertTo-Json -Depth 20 | Set-Content user.opkg
 Opkg build user.opkg --msi --out "$work\user"
 $user = (Get-ChildItem user\*.msi).FullName
 Msi "/i `"$user`""
-$entry = Get-ItemProperty HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction Ignore | Where-Object DisplayName -eq 'Op User'
-Check 'entry of the user' { $entry }
-if (-not $entry) { foreach ($at in 'HKCU:\SOFTWARE', 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node') { Get-ItemProperty "$at\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction Ignore | Where-Object DisplayName -like 'Op*' | ForEach-Object { Write-Host "$($_.DisplayName) $($_.PSPath)" } }; Select-String -Path "$work\msi.log" -Pattern 'ALLUSERS', 'INSTALLPERUSER', 'Assignment' | Select-Object -First 12 | Out-Host }
+# Windows lists it under the user, or for the whole computer when an administrator without account control installs it.
+Check 'entry of the user' { 'HKCU:', 'HKLM:' | ForEach-Object { Get-ItemProperty "$_\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction Ignore } | Where-Object DisplayName -eq 'Op User' }
 Check 'files of the user' { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter opprobe.exe }
 Check 'shortcut of the user' { Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter 'Op User*' }
 Msi "/x `"$user`""
 Check 'files of the user are gone' { -not (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter opprobe.exe -ErrorAction Ignore) }
+
+Write-Host 'Installing for one user without administrator rights'
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
+$hadPolicy = Test-Path $policy
+# Windows Server refuses this unless it is allowed. Windows 10 and 11 always allow it.
+$oldValue = (Get-ItemProperty $policy -ErrorAction Ignore).DisableMSI
+New-Item $policy -Force -ErrorAction Ignore | Out-Null; Set-ItemProperty $policy DisableMSI 0 -Type DWord
+$secretText = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid()) -AsPlainText -Force
+New-LocalUser opplain -Password $secretText | Out-Null
+Add-LocalGroupMember -SID S-1-5-32-545 -Member opplain -ErrorAction Ignore
+$public = 'C:\Users\Public\opplain'
+try {
+    New-Item -ItemType Directory $public -Force | Out-Null
+    Copy-Item $user "$public\user.msi"
+    icacls $public /grant 'opplain:(OI)(CI)M' | Out-Null
+    $steps = @'
+msiexec /i C:\Users\Public\opplain\user.msi /qn /l*v C:\Users\Public\opplain\install.log
+echo installed %errorlevel%
+if exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files there
+if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Op User*" echo shortcut there
+reg query HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall /s /f "Op User" /d
+msiexec /x C:\Users\Public\opplain\user.msi /qn
+echo removed %errorlevel%
+if not exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files gone
+'@
+    $steps | Set-Content "$public\run.cmd"
+    $p = Start-Process cmd.exe "/c $public\run.cmd > $public\out.txt 2>&1" -Credential ([pscredential]::new('opplain', $secretText)) -LoadUserProfile -WorkingDirectory $public -PassThru
+    if (-not $p.WaitForExit(120000)) { Write-Host '  FAIL  the installation did not end'; $failures++ }
+    $said = Get-Content "$public\out.txt" -Raw
+    Check 'installs without administrator rights' { $said -match 'installed 0' }
+    Check 'its files are in the profile' { $said -match 'files there' }
+    Check 'its shortcut is in the profile' { $said -match 'shortcut there' }
+    Check 'it is listed for this user' { $said -match 'DisplayName\s+REG_SZ\s+Op User' }
+    Check 'removes without administrator rights' { $said -match 'removed 0' -and $said -match 'files gone' }
+    if ($said -notmatch 'installed 0') { Write-Host $said; Get-Content "$public\install.log" -ErrorAction Ignore | Select-String 'return value 3', 'error', 'polic' | Select-Object -First 12 | Out-Host }
+}
+finally {
+    if ($null -ne $oldValue) { Set-ItemProperty $policy DisableMSI $oldValue } elseif ($hadPolicy) { Remove-ItemProperty $policy DisableMSI } else { Remove-Item $policy }
+    Remove-LocalUser opplain
+    Remove-Item $public -Recurse -Force -ErrorAction Ignore
+}
 
 # ---- MSIX -----------------------------------------------------------------------------------------------------------------------
 Write-Host 'What the MSIX does'
