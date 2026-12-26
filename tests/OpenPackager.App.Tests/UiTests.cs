@@ -14,6 +14,7 @@ using OpenPackager.App.Views;
 using OpenPackager.Core;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
+using OpenPackager.Core.Signing;
 using OpenPackager.App.Views.Pages;
 using OpenPackager.Msi;
 using OpenPackager.Msix;
@@ -543,6 +544,61 @@ public sealed class UiTests : IDisposable
         Assert.Equal("Contoso Desk 2", main.Workspace!.Model.Product.Name);
         Assert.Equal("changed", main.Workspace.Model.Properties.Single(p => p.Name == "FROMTABLE").Value);
         await main.GoHomeCommand.ExecuteAsync(null);
+    });
+
+    [Fact]
+    public Task Navigation_shows_what_an_opened_msi_contains() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var project = Sample();
+        project.Certificates.Clear();
+        project.ScheduledTasks.Clear();
+        project.Drivers.Clear();
+        project.Environment.Clear();
+        project.CustomActions.Add(new() { Id = "t", Name = "AddTask", Kind = CustomActionKind.RunCommand, Target = "schtasks /create /tn A /tr b" });
+        project.CustomActions.Add(new() { Id = "s", Name = "Choose", Kind = CustomActionKind.PowerShell, Target = "[int]$n = 1", Anchor = "InstallFiles" });
+        var msi = (await new Msi.MsiBuilder().BuildAsync(project, new(folder), new())).Path;
+        var (window, main) = Open();
+        await main.OpenAsync(msi);
+        var workspace = main.Workspace!;
+        PageViewModel Page(string key) => workspace.AllPages.Single(p => p.Key == key);
+        Assert.True(Page("files").HasCount && !Page("files").HasNothing);
+        Assert.True(Page("environment").HasNothing && Page("drivers").HasNothing);
+        Assert.False(Page("general").HasNothing || Page("tables").HasNothing || Page("signing").HasNothing);
+        Assert.Equal(("+", false), (Page("tasks").CountText, Page("tasks").HasNothing));
+        workspace.NavigateTo("tasks");
+        await Shoot(window, "50-opened-msi");
+        workspace.OpenRelatedCommand.Execute(Page("tasks").Related[0]);
+        var actions = Assert.IsType<ActionsPage>(workspace.CurrentPage);
+        Assert.Equal("AddTask", actions.Editor.Selected!.Name);
+
+        // Setting a property moves the script to the stage where that works.
+        actions.Reveal("Choose");
+        await Shoot(window, "51-script");
+        actions.SetPropertyCommand.Execute("INSTALLDIR");
+        Assert.Equal(("[int]$n = 1\nSet-MsiProperty 'INSTALLDIR' 'value'", CustomActionTiming.Immediate, "CostFinalize"), (actions.Editor.Selected.Target.Replace("\r", ""), actions.Editor.Selected.Timing, actions.Editor.Selected.Anchor));
+        actions.ReadPropertyCommand.Execute("Another property");
+        Assert.EndsWith("$myproperty = Get-MsiProperty 'MYPROPERTY'", actions.Editor.Selected.Target);
+        await Shoot(window, "52-script-set");
+
+        workspace.NavigateTo("signing");
+        workspace.Model.Signing.Source = SigningSource.SelfSigned;
+        await Shoot(window, "53-self-signed");
+        if (PackageSigner.FindSignTool() is not null)
+        {
+            // Saving signs with the certificate chosen here, and the choice stays for the next time.
+            Assert.True(await workspace.SaveCoreAsync(false));
+            Assert.Equal(SigningSource.SelfSigned, workspace.Model.Signing.Source);
+#pragma warning disable SYSLIB0057 // The replacement does not read signed files.
+            using var signer = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(msi);
+#pragma warning restore SYSLIB0057
+            using var own = PackageSigner.GetSelfSigned(workspace.Model.Msix.Publisher is { Length: > 0 } publisher ? publisher : "CN=OpenPackager test");
+            using var store = new System.Security.Cryptography.X509Certificates.X509Store(System.Security.Cryptography.X509Certificates.StoreName.My, System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser);
+            store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadWrite);
+            store.Remove(own);
+            Assert.Equal(own.GetCertHashString(), signer.GetCertHashString());
+        }
+        workspace.IsDirty = false;
     });
 
     [Fact]

@@ -29,7 +29,7 @@ public sealed class MsiBuilder : IPackageBuilder
         {
             await Task.Run(() => diagnostics.AddRange(Build(project, paths, temp, progress, cancellationToken)), cancellationToken);
             File.Move(temp, output, true);
-            if (options.Sign) await PackageSigner.SignAsync(output, project.Signing, project.Product.Name, paths, progress, cancellationToken);
+            if (options.Sign) await PackageSigner.SignAsync(output, project.Signing, project.Product.Name, paths, progress, cancellationToken, project.Msix.Publisher);
         }
         finally { File.Delete(temp); }
         progress?.Report(new($"Created {output}", 1));

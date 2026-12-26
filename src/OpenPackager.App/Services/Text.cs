@@ -32,7 +32,7 @@ public static class Text
         [ActionPosition.After] = "After", [ActionPosition.Before] = "Before",
         [SetupQuestionKind.TextBox] = "Text box", [SetupQuestionKind.Password] = "Password", [SetupQuestionKind.CheckBox] = "Check box", [SetupQuestionKind.RadioButtons] = "Options", [SetupQuestionKind.DropDown] = "Drop-down list", [SetupQuestionKind.Text] = "Text only",
         [PermissionTarget.Folder] = "Folder", [PermissionTarget.File] = "File", [PermissionTarget.RegistryKey] = "Registry key", [PermissionTarget.Service] = "Service",
-        [SigningSource.None] = "Do not sign", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
+        [SigningSource.None] = "Do not sign", [SigningSource.SelfSigned] = "Sign it myself, for testing", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
         [PackageFormats.Both] = "Both", [PackageFormats.Msi] = "MSI", [PackageFormats.Msix] = "MSIX"
     };
 
@@ -56,7 +56,7 @@ public static class Text
     public static CustomActionTiming[] Timings { get; } = [CustomActionTiming.Deferred, CustomActionTiming.Immediate, CustomActionTiming.Rollback, CustomActionTiming.Commit];
     public static CustomActionSequence[] Sequences { get; } = System.Enum.GetValues<CustomActionSequence>();
     public static ActionPosition[] Positions { get; } = System.Enum.GetValues<ActionPosition>();
-    public static SigningSource[] SigningSources { get; } = System.Enum.GetValues<SigningSource>();
+    public static SigningSource[] SigningSources { get; } = [SigningSource.None, SigningSource.SelfSigned, SigningSource.PfxFile, SigningSource.CertificateStore];
 
     public static PermissionTarget[] PermissionTargets { get; } = System.Enum.GetValues<PermissionTarget>();
     public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();

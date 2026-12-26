@@ -8,6 +8,7 @@ using OpenPackager.App.ViewModels.Pages;
 using OpenPackager.Core;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
+using OpenPackager.Core.Signing;
 using OpenPackager.Msi;
 using OpenPackager.Msix;
 
@@ -121,6 +122,17 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         if ((page.Formats & Filter) == 0) Filter = PackageFormats.Both;
         CurrentPage = page;
         if (itemId is not null) page.Reveal(itemId);
+    }
+
+    /// <summary>Contents of an opened MSI that belong to a page but that it cannot show.</summary>
+    public IReadOnlyList<RelatedContent> Related => related ??= Document is MsiDocument msi ? RelatedContent.Find(msi.Database, Model) : [];
+    private IReadOnlyList<RelatedContent>? related;
+
+    [RelayCommand]
+    private void OpenRelated(RelatedContent item)
+    {
+        if (item.Table is { } table) Page<TablesPage>()!.Show(table);
+        NavigateTo(item.Table is null ? "actions" : "tables", item.ActionId);
     }
 
     public T? Page<T>() where T : PageViewModel => pages.OfType<T>().FirstOrDefault();
@@ -304,10 +316,19 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
         else
         {
-            var page = CurrentPage?.Key;
+            var signing = Model.Signing;
+            if (signing.PfxPath.Length > 0) signing.PfxPath = Paths.Resolve(signing.PfxPath);
             if (!await Shell.RunAsync("Saving", (progress, cancel) => Task.Run(() => Document.Save(path, progress, cancel), cancel))) return false;
-            if (Document.Kind != DocumentKind.Transform) ModelReplaced();
-            Shell.Notify($"Saved {Path.GetFileName(path)}" + (Document.Kind == DocumentKind.Msix ? ". Sign it before installing." : ""));
+            var signed = false;
+            if (Document.Kind != DocumentKind.Transform)
+            {
+                // The package says nothing about how to sign it, so the choice made here outlives the reload.
+                (Model.Signing.Source, Model.Signing.PfxPath, Model.Signing.PfxPassword, Model.Signing.Thumbprint, Model.Signing.TimestampUrl) = (signing.Source, signing.PfxPath, signing.PfxPassword, signing.Thumbprint, signing.TimestampUrl);
+                ModelReplaced();
+                var (name, publisher) = (Model.Product.Name, Model.Msix.Publisher);
+                signed = signing.Source != SigningSource.None && await Shell.RunAsync("Signing", (progress, cancel) => PackageSigner.SignAsync(path, signing, name, Paths, progress, cancel, publisher));
+            }
+            Shell.Notify($"Saved {(signed ? "and signed " : "")}{Path.GetFileName(path)}" + (Document.Kind == DocumentKind.Msix && !signed ? ". Sign it before installing." : ""));
         }
         IsDirty = false;
         recovery.Clear();

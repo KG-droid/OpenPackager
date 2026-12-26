@@ -49,8 +49,34 @@ public sealed partial class GeneralPage : PageViewModel
     [RelayCommand] private void SuggestIdentity() => (Msix.IdentityName, Msix.Publisher) = (Names.MsixIdentity(Product.Manufacturer, Product.Name), "CN=" + Product.Manufacturer.Replace(",", "").Replace("\"", ""));
 }
 
-public sealed partial class SigningPage(WorkspaceViewModel workspace) : PageViewModel(workspace)
+public sealed partial class SigningPage : PageViewModel
 {
+    public SigningPage(WorkspaceViewModel workspace) : base(workspace) => Signing.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SigningSettings.Source)) CheckTrust(); };
+
+    private string Publisher => Model.Msix.Publisher;
+    [ObservableProperty] public partial bool IsTrusted { get; set; }
+    public string TrustText => IsTrusted ? "This computer trusts your test certificate, so it will install the MSIX."
+        : "This computer does not trust your test certificate yet, so it will refuse the MSIX. Trusting it needs administrator rights.";
+    partial void OnIsTrustedChanged(bool value) => OnPropertyChanged(nameof(TrustText));
+
+    public bool HasRealCertificate => Signing.Source is SigningSource.PfxFile or SigningSource.CertificateStore;
+
+    private void CheckTrust()
+    {
+        OnPropertyChanged(nameof(HasRealCertificate));
+        try { IsTrusted = Signing.Source == SigningSource.SelfSigned && PackageSigner.IsSelfSignedTrusted(Publisher); }
+        catch (System.Security.Cryptography.CryptographicException) { IsTrusted = false; }
+    }
+
+    [RelayCommand]
+    private async Task ChangeTrust()
+    {
+        var trust = !IsTrusted;
+        if (await Shell.RunAsync(trust ? "Trusting the test certificate" : "Removing the test certificate", (_, c) => PackageSigner.SetSelfSignedTrustAsync(Publisher, trust, c)))
+            Shell.Notify(trust ? "This computer now installs packages signed with your test certificate." : "This computer no longer trusts your test certificate.");
+        CheckTrust();
+    }
+
     public override string Key => "signing";
     public override string Title => "Signing";
     public override string Description => "Windows installs an MSIX only when it is signed by a certificate the computer trusts. Signing an MSI is recommended.";
@@ -67,8 +93,9 @@ public sealed partial class SigningPage(WorkspaceViewModel workspace) : PageView
         var tool = PackageSigner.FindSignTool();
         HasSignTool = tool is not null;
         SignToolText = tool is null ? "Signing uses Microsoft's SignTool, which was not found on this computer." : $"Using {tool}";
-        try { StoreCertificates = [.. PackageSigner.GetStoreCertificates().Select(c => new Choice(c.Thumbprint, c.Subject, $"Expires {c.Expires:d}"))]; }
+        try { StoreCertificates = [.. PackageSigner.GetStoreCertificates().Select(c => new Choice(c.Thumbprint, c.Subject, $"Expires {c.Expires:d}" + (c.IsComputer ? ", computer store" : "")))]; }
         catch (System.Security.Cryptography.CryptographicException) { StoreCertificates = []; }
+        CheckTrust();
     }
 
     [RelayCommand]
@@ -118,7 +145,7 @@ public sealed partial class SigningPage(WorkspaceViewModel workspace) : PageView
     {
         if (Signing.Source == SigningSource.None) { Shell.Notify("Choose a certificate first."); return; }
         if ((await Shell.PickFilesAsync("Choose a package to sign", false, new FileKind("Packages", "*.msi", "*.msix", "*.appx"))).FirstOrDefault() is not { } path) return;
-        if (await Shell.RunAsync($"Signing {Path.GetFileName(path)}", (p, c) => PackageSigner.SignAsync(path, Signing, Model.Product.Name, Workspace.Paths, p, c))) Shell.Notify($"Signed {Path.GetFileName(path)}");
+        if (await Shell.RunAsync($"Signing {Path.GetFileName(path)}", (p, c) => PackageSigner.SignAsync(path, Signing, Model.Product.Name, Workspace.Paths, p, c, Publisher))) Shell.Notify($"Signed {Path.GetFileName(path)}");
     }
 }
 

@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.WorkspaceView"
-             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:WorkspaceViewModel">
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi" x:DataType="vm:WorkspaceViewModel">
   <Grid ColumnDefinitions="264,*">
     <DockPanel Margin="10,4,10,0">
       <c:Field DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding CanFilter}">
@@ -20,12 +20,12 @@
                 <ItemsControl ItemsSource="{Binding Pages}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:PageViewModel">
-                      <Button Classes="nav" Classes.current="{Binding IsCurrent}" Command="{Binding Workspace.NavigateCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+                      <Button Classes="nav" Classes.current="{Binding IsCurrent}" Classes.empty="{Binding HasNothing}" ToolTip.Tip="{Binding CountTip}" Command="{Binding Workspace.NavigateCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
                         <DockPanel>
                           <PathIcon Data="{Binding Icon, Converter={x:Static s:Text.Icon}}" Margin="0,0,10,0" />
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="7" Margin="8,0,0,0">
                             <Ellipse Width="7" Height="7" Fill="{DynamicResource Op.Error}" IsVisible="{Binding HasError}" ToolTip.Tip="Something here needs fixing" />
-                            <TextBlock Classes="detail" Text="{Binding Count}" IsVisible="{Binding HasCount}" VerticalAlignment="Center" />
+                            <Border Classes="count" Classes.other="{Binding !HasCount}" IsVisible="{Binding ShowsCount}"><TextBlock Text="{Binding CountText}" /></Border>
                             <c:FormatBadge Formats="{Binding Formats}" />
                           </StackPanel>
                           <TextBlock Classes="navtext" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -47,6 +47,18 @@
           <TextBlock Classes="title" Text="{Binding CurrentPage.Title}" />
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Description}" />
         </StackPanel>
+        <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,16" IsVisible="{Binding CurrentPage.HasRelated, FallbackValue=False}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="This MSI also does the following, in a way this page cannot edit." />
+            <ItemsControl ItemsSource="{Binding CurrentPage.Related}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="msi:RelatedContent">
+                  <DockPanel Margin="0,2"><Button DockPanel.Dock="Right" Content="Show" Command="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).OpenRelatedCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Text, StringFormat='Show {0}'}" /><TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
         <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </DockPanel>
     </Border>

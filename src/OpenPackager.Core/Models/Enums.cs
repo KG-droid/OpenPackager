@@ -56,6 +56,7 @@ public enum CustomActionTiming { Immediate, Deferred, Rollback, Commit }
 public enum CustomActionSequence { Execute, UserInterface, Both, NotScheduled }
 public enum ActionPosition { After, Before }
 
-public enum SigningSource { None, PfxFile, CertificateStore }
+/// <summary>SelfSigned makes a certificate on this computer when it is needed, for testing.</summary>
+public enum SigningSource { None, PfxFile, CertificateStore, SelfSigned }
 
 public enum TableEditAction { Set, Delete }

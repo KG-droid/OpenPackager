@@ -224,6 +224,7 @@ public static class ProjectValidator
         // Signing
         if (project.Signing.Source == SigningSource.PfxFile) CheckSource(project.Signing.PfxPath, "Signing certificate", "signing", null, PackageFormats.Both, required: true);
         if (project.Signing.Source == SigningSource.CertificateStore && project.Signing.Thumbprint.Length == 0) Error("Choose a signing certificate.", "signing");
+        if (project.Signing.Source == SigningSource.SelfSigned) Warn("The packages are signed for testing only. Choose a real certificate before you give them to others.", "signing");
         if (project.Signing.Source == SigningSource.None) Warn("Windows will not install an unsigned MSIX outside developer mode.", "signing", null, msix);
         return list;
 

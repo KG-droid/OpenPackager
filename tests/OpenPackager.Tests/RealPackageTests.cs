@@ -42,6 +42,7 @@ public sealed class RealPackageTests
                 if (changed.Count > 0) problems.Add($"{name}: saving changed {changed.Count} other rows, such as {changed[0]}");
 
                 step = "import";
+                var related = RelatedContent.Find(document.Database, m);
                 var project = document.ConvertToProject(work, TestContext.Current.CancellationToken, notes);
                 // Files listed twice for one folder are merged.
                 var files = m.Files.DistinctBy(f => (f.DirectoryId, f.Name.ToLowerInvariant())).Count();
@@ -55,7 +56,7 @@ public sealed class RealPackageTests
                 if (again.Model.Files.Count != files || again.Model.Services.Count != m.Services.Count || again.Model.Shortcuts.Count != m.Shortcuts.Count)
                     problems.Add($"{name}: the rebuilt package has {again.Model.Files.Count}/{files} files, {again.Model.Services.Count}/{m.Services.Count} services, {again.Model.Shortcuts.Count}/{m.Shortcuts.Count} shortcuts");
                 foreach (var d in MsiChecker.Check(again.Database).Where(d => d.Severity == Severity.Error).Take(3)) problems.Add($"{name}: rebuilt: {d.Message}");
-                report.Add($"{name}: opened in {opened} ms, {m.Files.Count} files, {m.CustomActions.Count} actions. {string.Join(" ", notes)}");
+                report.Add($"{name}: opened in {opened} ms, {m.Files.Count} files, {m.CustomActions.Count} actions. {string.Join(" ", notes)} Related: {string.Join("; ", related.Select(r => $"[{r.Section}] {r.Text}"))}");
             }
             catch (Exception ex) { problems.Add($"{name}: {step}: {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")}" + (ex is BuildException { Diagnostics: { Count: > 0 } list } ? " " + string.Join(" / ", list.Where(d => d.Severity == Severity.Error).Take(3).Select(d => d.Message)) : "") + " @ " + ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("OpenPackager"))?.Trim()); }
             finally { try { Directory.Delete(work, true); } catch (IOException) { } }

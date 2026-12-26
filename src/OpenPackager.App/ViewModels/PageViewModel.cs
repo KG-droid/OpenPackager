@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenPackager.App.Services;
 using OpenPackager.Core.Models;
+using OpenPackager.Msi;
 
 namespace OpenPackager.App.ViewModels;
 
@@ -20,6 +21,17 @@ public abstract partial class PageViewModel(WorkspaceViewModel workspace) : Obse
     public virtual PackageFormats Formats => PackageFormats.Both;
     public virtual int Count => 0;
     public bool HasCount => Count > 0;
+    /// <summary>Whether <see cref="Count"/> says how much the package has of this.</summary>
+    protected virtual bool CountsContent => GetType().GetProperty(nameof(Count))!.DeclaringType != typeof(PageViewModel);
+    /// <summary>What an opened package does about this in ways that this page cannot show.</summary>
+    public IReadOnlyList<RelatedContent> Related => related ??= [.. Workspace.Related.Where(r => r.Section == Key)];
+    private IReadOnlyList<RelatedContent>? related;
+    public bool HasRelated => Related.Count > 0;
+    /// <summary>Opened packages show at a glance which pages have nothing in them. A new project has everything still to come.</summary>
+    public bool HasNothing => !Workspace.IsProject && CountsContent && !HasCount && !HasRelated;
+    public string CountText => HasCount ? HasRelated ? $"{Count}+" : $"{Count}" : HasRelated ? "+" : "";
+    public string? CountTip => HasRelated ? "This package also does this in another way. Open the page to see how." : HasCount ? $"{Count} in this {(Workspace.IsProject ? "project" : "package")}" : null;
+    public bool ShowsCount => HasCount || HasRelated;
 
     [ObservableProperty] public partial bool IsCurrent { get; set; }
     [ObservableProperty] public partial bool HasError { get; set; }
@@ -27,7 +39,7 @@ public abstract partial class PageViewModel(WorkspaceViewModel workspace) : Obse
     /// <summary>Called each time the page is shown.</summary>
     public virtual void Activated() { }
     /// <summary>Called shortly after the project changed.</summary>
-    public virtual void ProjectChanged() { OnPropertyChanged(nameof(Count)); OnPropertyChanged(nameof(HasCount)); }
+    public virtual void ProjectChanged() { OnPropertyChanged(nameof(Count)); OnPropertyChanged(nameof(HasCount)); OnPropertyChanged(nameof(HasNothing)); OnPropertyChanged(nameof(CountText)); OnPropertyChanged(nameof(CountTip)); OnPropertyChanged(nameof(ShowsCount)); }
     /// <summary>Called at once for every change while the page is shown.</summary>
     public virtual void Touched() { }
     /// <summary>Selects the item a diagnostic points to.</summary>

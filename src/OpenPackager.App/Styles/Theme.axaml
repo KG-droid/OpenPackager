@@ -169,6 +169,10 @@
   <Style Selector="Button.nav:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Hover}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /></Style>
   <Style Selector="Button.nav.current /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Selected}" /></Style>
   <Style Selector="Button.nav.current PathIcon"><Setter Property="Foreground" Value="{DynamicResource Op.Accent}" /></Style>
+  <Style Selector="Button.nav.empty PathIcon, Button.nav.empty TextBlock.navtext"><Setter Property="Opacity" Value="0.5" /></Style>
+  <Style Selector="Border.count"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="6,0" /><Setter Property="MinWidth" Value="20" /><Setter Property="Height" Value="18" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.count > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Op.Accent}" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.count.other"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Accent}" /><Setter Property="BorderThickness" Value="1" /></Style>
   <Style Selector="Button.nav.current TextBlock.navtext"><Setter Property="FontWeight" Value="SemiBold" /></Style>
 
   <Style Selector="TextBlock.mono, SelectableTextBlock.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>

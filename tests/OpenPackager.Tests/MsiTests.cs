@@ -193,7 +193,8 @@ public class MsiTests
         }
 
         Assert.SkipWhen(Sample.IsWine, "Wine has no PowerShell.");
-        Assert.Equal(0u, MsiOpenPackageExW(copy, 1, out var product));
+        // A package opened without regard for the state of the machine cannot run custom actions.
+        Assert.Equal(0u, MsiOpenPackageExW(copy, 0, out var product));
         try
         {
             string Get(string name) { var length = 10000u; var value = new char[length]; Assert.Equal(0u, MsiGetPropertyW(product, name, value, ref length)); return new(value, 0, (int)length); }
@@ -205,6 +206,30 @@ public class MsiTests
             Assert.NotEqual(0u, MsiDoActionW(product, "Code"));
         }
         finally { MsiCloseHandle(product); }
+    }
+
+    [Fact]
+    public async Task Work_done_by_other_means_is_found()
+    {
+        using var sample = new Sample(true);
+        void Command(string name, string text) => sample.Project.CustomActions.Add(new() { Id = name, Name = name, Kind = CustomActionKind.RunCommand, Target = text });
+        Command("Drv", "\"[SystemFolder]pnputil.exe\" /add-driver a.inf");
+        Command("Task", "schtasks /create /tn A /tr b");
+        Command("RunTask", "schtasks.exe /run /tn A");
+        Command("Cert", "certutil -f -addstore Root a.cer");
+        sample.Project.CustomActions.Add(new() { Id = "Ps", Name = "Ps", Kind = CustomActionKind.PowerShell, Target = "Register-ScheduledTask -TaskName B" });
+        var path = await Build(sample);
+        using (var db = MsiDatabase.Open(path, MsiOpenMode.Transact))
+        {
+            db.Execute("CREATE TABLE `Wix4User` (`User` CHAR(72) NOT NULL PRIMARY KEY `User`)");
+            db.Execute("INSERT INTO `Wix4User` (`User`) VALUES ('one')");
+            db.Execute("CREATE TABLE `AI_ScheduledTasks` (`Id` CHAR(72) NOT NULL PRIMARY KEY `Id`)");
+            db.Commit();
+        }
+        using var document = MsiDocument.Open(path);
+        // The empty table and the action that only starts a task do not count. Neither do our own actions for certificates.
+        var found = RelatedContent.Find(document.Database, document.Model).Where(r => r.ActionId is null || sample.Project.CustomActions.Any(a => a.Name == r.ActionId));
+        Assert.Equal(["accounts:Wix4User", "certificates:Cert", "drivers:Drv", "tasks:Ps", "tasks:Task"], found.Select(r => $"{r.Section}:{r.Table ?? r.ActionId}").Order());
     }
 
     [Fact]

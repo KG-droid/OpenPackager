@@ -38,8 +38,9 @@ public class CodeBox : TextEditor
     {
         var line = Document.GetLineByOffset(Math.Min(CaretOffset, Document.TextLength));
         var text = line.Length == 0 ? code : "\n" + code;
-        Document.Insert(line.EndOffset, text);
-        CaretOffset = line.EndOffset;
+        var at = line.EndOffset;
+        Document.Insert(at, text);
+        CaretOffset = at + text.Length;
         TextArea.Focus();
     }
 

@@ -44,6 +44,23 @@ public sealed partial class TablesPage(WorkspaceViewModel workspace) : PageViewM
     public override string Group => "Setup behavior";
     public override PackageFormats Formats => PackageFormats.Msi;
     public override int Count => Model.TableEdits.Count;
+    protected override bool CountsContent => false;
+    private string? wanted;
+
+    /// <summary>Selects a table, now or once the tables have been read.</summary>
+    public void Show(string table)
+    {
+        wanted = table;
+        if (TableFilter.Length > 0) TableFilter = "";
+        SelectWanted();
+    }
+
+    private void SelectWanted()
+    {
+        if (wanted is null || Tables.FirstOrDefault(t => t.Name == wanted) is not { } found) return;
+        wanted = null;
+        SelectedTable = found;
+    }
 
     private MsiDatabase? preview;
     private string? previewPath;
@@ -111,6 +128,7 @@ public sealed partial class TablesPage(WorkspaceViewModel workspace) : PageViewM
                 (preview, previewPath) = (built, path);
             }
             ReadTables();
+            SelectWanted();
         }
         catch (Exception ex) when (ex is BuildException or IOException or MsiException or DllNotFoundException or UnauthorizedAccessException or ArgumentException or FormatException)
         {

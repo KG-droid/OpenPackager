@@ -31,8 +31,9 @@ const string help = """
       opkg transform apply <file.msi> <file.mst> <out.msi>
 
     Signing
-      opkg sign <package> (--pfx <file> | --thumbprint <hash>) [--timestamp <url>]
+      opkg sign <package> (--pfx <file> | --thumbprint <hash> | --self-signed) [--timestamp <url>]
       opkg cert <subject> <out.pfx> --password <password>
+      opkg trust <publisher> [--remove]          Let this computer install MSIX packages signed with --self-signed
       opkg tools install                          Download Microsoft's SignTool from nuget.org
 
     The .pfx password is read from the OPENPACKAGER_PFX_PASSWORD environment variable.
@@ -208,7 +209,8 @@ async Task<int> Run(string[] args)
             var path = Path.GetFullPath(line.Next("package"));
             var settings = new SigningSettings { TimestampUrl = line.Option("timestamp") ?? "http://timestamp.digicert.com" };
             if (line.Option("pfx") is { } pfx) (settings.Source, settings.PfxPath) = (SigningSource.PfxFile, Path.GetFullPath(pfx));
-            else (settings.Source, settings.Thumbprint) = (SigningSource.CertificateStore, line.Option("thumbprint") ?? throw new UsageException("Give --pfx or --thumbprint."));
+            else if (line.Flag("self-signed")) settings.Source = SigningSource.SelfSigned;
+            else (settings.Source, settings.Thumbprint) = (SigningSource.CertificateStore, line.Option("thumbprint") ?? throw new UsageException("Give --pfx, --thumbprint or --self-signed."));
             await PackageSigner.SignAsync(path, settings, Path.GetFileNameWithoutExtension(path), new PathResolver(Environment.CurrentDirectory), progress, cancel.Token);
             Console.WriteLine($"Signed {path}");
             return 0;
@@ -218,6 +220,14 @@ async Task<int> Run(string[] args)
         {
             var (pfx, cer) = PackageSigner.CreateTestCertificate(line.Next("subject"), line.Option("password") ?? throw new UsageException("Give --password."), Path.GetFullPath(line.Next("output .pfx")));
             Console.WriteLine($"Created {pfx} and {cer}");
+            return 0;
+        }
+
+        case "trust":
+        {
+            var publisher = line.Next("publisher, for example CN=Contoso");
+            await PackageSigner.SetSelfSignedTrustAsync(publisher, !line.Flag("remove"), cancel.Token);
+            Console.WriteLine(line.Flag("remove") ? $"The test certificate for {publisher} is no longer trusted." : $"This computer trusts the test certificate for {publisher}.");
             return 0;
         }
 
@@ -251,7 +261,7 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];
 

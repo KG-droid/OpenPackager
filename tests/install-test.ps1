@@ -160,6 +160,25 @@ Check 'MSIX logo sizes are indexed' {
 }
 Check 'MSIX uninstalls' { Remove-AppxPackage -Package $package.PackageFullName; -not (Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
 
+Write-Host 'Self-signing'
+$own = "$work\self\own.msix"
+New-Item -ItemType Directory self | Out-Null
+Copy-Item $msix $own
+Opkg sign $own --self-signed
+$signer = (Get-AuthenticodeSignature $own).SignerCertificate
+Check 'self-signed for the publisher' { $signer.Subject -eq 'CN=Contoso' -and $signer.Thumbprint -ne (Get-PfxCertificate $cer).Thumbprint -and (Test-Path "$work\self\own.cer") }
+Check 'not trusted at first' { (Get-AuthenticodeSignature $own).Status -ne 'Valid' }
+Opkg trust CN=Contoso
+Check 'trusted afterwards' { (Get-AuthenticodeSignature $own).Status -eq 'Valid' }
+Check 'self-signed MSIX installs' { Add-AppxPackage -Path $own -ErrorAction Stop; [bool](Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
+Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage
+Opkg trust CN=Contoso --remove
+Check 'no longer trusted' { -not (Test-Path "Cert:\LocalMachine\TrustedPeople\$($signer.Thumbprint)") }
+$shared = New-SelfSignedCertificate -Type CodeSigningCert -Subject CN=Contoso -CertStoreLocation Cert:\LocalMachine\My
+Opkg sign $own --thumbprint $shared.Thumbprint
+Check "certificate from the computer's store" { (Get-AuthenticodeSignature $own).SignerCertificate.Thumbprint -eq $shared.Thumbprint }
+Remove-Item "Cert:\LocalMachine\My\$($shared.Thumbprint)", "Cert:\CurrentUser\My\$($signer.Thumbprint)"
+
 Write-Host 'Upgrading'
 # lib.dll goes back from version 2 to 1; same.dll changes without a new version.
 function Library([string]$path, [string]$version, [string]$text) {
