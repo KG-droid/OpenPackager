@@ -63,7 +63,7 @@ $p.ScheduledTasks = @(@{ Id = 't1'; Name = 'Contoso Test Task'; FileId = $exe; A
 $p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPeople' })
 $p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
-$p.CustomActions = @(@{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "[string]`$text = @('from script')[0]`nSet-Content -LiteralPath `"[INSTALLDIR]marker.txt`" -Value `$text"; Anchor = 'InstallFiles' })
+$p.CustomActions = @(@{ Id = 'a0'; Name = 'ChooseText'; Kind = 'PowerShell'; Timing = 'Immediate'; Anchor = 'CostFinalize'; Target = "Write-Output 'said by the script'`nSet-MsiProperty CHOSENTEXT (`"from {0}`" -f (Get-MsiProperty ProductName))" }, @{ Id = 'a2'; Name = 'WriteChosen'; Kind = 'PowerShell'; Target = 'Set-Content -LiteralPath "[INSTALLDIR]chosen.txt" -Value "[CHOSENTEXT]"'; Anchor = 'InstallFiles' }, @{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "[string]`$text = @('from script')[0]`nSet-Content -LiteralPath `"[INSTALLDIR]marker.txt`" -Value `$text"; Anchor = 'InstallFiles' })
 $readme = 'Readme'
 $p.Files = @(@{ Id = $readme; SourcePath = 'app\readme.txt'; DirectoryId = 'INSTALLDIR'; Name = 'readme.txt' })
 $p.Permissions = @(
@@ -109,6 +109,8 @@ Check 'scheduled task and its arguments' { (Get-ScheduledTask 'Contoso Test Task
 Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$payload" }
 Check 'user' { Get-LocalUser contosotest }
 Check 'group membership' { (Get-LocalGroupMember 'Contoso Testers').Name -like '*\contosotest' }
+Check 'property set by a script' { (Get-Content "$folder\chosen.txt") -eq 'from Contoso Test' }
+Check 'script output is in the log' { Select-String -Path "$work\msi.log" -Pattern 'PowerShell: said by the script' -Quiet }
 Check 'PowerShell action' { (Get-Content "$folder\marker.txt") -eq 'from script' }
 function Rules($path) { (Get-Acl $path).Access }
 Check 'folder permission' { Rules $folder | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and -not $_.IsInherited -and "$($_.FileSystemRights)" -match 'Modify' } }

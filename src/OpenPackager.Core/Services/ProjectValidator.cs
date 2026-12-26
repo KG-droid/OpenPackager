@@ -153,6 +153,11 @@ public static class ProjectValidator
             if (item.Kind == CustomActionKind.RunInstalledFile && !files.Contains(item.Source)) Error($"Custom action '{item.Name}' needs a file from this package.", "actions", item.Id, msi);
             if (item.Kind is CustomActionKind.SetProperty or CustomActionKind.SetDirectory && item.Source.Length == 0) Error($"Custom action '{item.Name}' has nothing to set.", "actions", item.Id, msi);
             if (item.Kind is CustomActionKind.RunCommand or CustomActionKind.PowerShell && item.Target.Length == 0) Error($"Custom action '{item.Name}' has nothing to run.", "actions", item.Id, msi);
+            if (item.Kind == CustomActionKind.PowerShell && ScriptProperties.UsesCommands(item.Target))
+            {
+                if (item.Timing != CustomActionTiming.Immediate) Error($"Custom action '{item.Name}' uses Get-MsiProperty or Set-MsiProperty. Those only work when it runs While preparing.", "actions", item.Id, msi);
+                else if (item.DoNotWait) Warn($"Setup waits for custom action '{item.Name}' anyway, because it reads or sets properties.", "actions", item.Id, msi);
+            }
             if (item.Sequence is CustomActionSequence.UserInterface or CustomActionSequence.Both && item.Timing != CustomActionTiming.Immediate && !IsSetter(item)) Error($"Custom action '{item.Name}' runs with the wizard, so its timing must be Immediate.", "actions", item.Id, msi);
         }
         Duplicates(project.CustomActions.Select(a => a.Name), "custom action", "actions", msi);

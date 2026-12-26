@@ -142,6 +142,88 @@ public class MsiTests
         Assert.Contains("-EncodedCommand", actions["Plain"]);
     }
 
+    [System.Runtime.InteropServices.DllImport("msi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern uint MsiDoActionW(uint install, string action);
+    [System.Runtime.InteropServices.DllImport("msi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern uint MsiGetPropertyW(uint install, string name, char[] value, ref uint length);
+
+    [Fact]
+    public async Task Scripts_read_and_set_properties()
+    {
+        using var sample = new Sample(true);
+        var p = sample.Project;
+        const string script = "$x = Get-MsiProperty 'INPUT'\nSet-MsiProperty RESULT \"$($x.ToUpper()) é [ProductName] [int]\"\nSet-MsiProperty -Name Quiet -Value ('a' * 5000)";
+        CustomActionItem Add(string name, string text, CustomActionTiming timing = CustomActionTiming.Immediate)
+        {
+            var action = new CustomActionItem { Id = name, Name = name, Kind = CustomActionKind.PowerShell, Target = text, Timing = timing, Anchor = "CostFinalize", Sequence = CustomActionSequence.Both };
+            p.CustomActions.Add(action);
+            return action;
+        }
+        p.Properties.Add(new() { Id = "i", Name = "INPUT", Value = "héllo 'you' \"there\"" });
+        Add("Work", script).HideFromLog = true;
+        Add("Fail", "Set-MsiProperty BEFORE 1; throw 'no'");
+        Add("Code", "$null = Get-MsiProperty A; exit 3");
+        var late = Add("Late", "Set-MsiProperty A 1", CustomActionTiming.Deferred);
+        Assert.Contains(ProjectValidator.Validate(p, sample.Paths), d => d.Severity == Severity.Error && d.Message.Contains("While preparing"));
+        p.CustomActions.Remove(late);
+        var path = await Build(sample);
+
+        using (var db = MsiDatabase.Open(path))
+        {
+            Assert.Empty(MsiChecker.Check(db).Select(x => x.Message));
+            Assert.Single(db.ReadTable("Binary"), r => r.Text("Name") == "OpenPackagerScripts");
+            Assert.Contains("RESULT", db.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'SecureCustomProperties'")!.Split(';'));
+            Assert.Contains("OpenPackagerScript00", db.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'MsiHiddenProperties'")!.Split(';'));
+        }
+
+        // Opening the MSI shows the scripts again, and adding one leaves the others alone.
+        var before = Dump(path);
+        var copy = Path.Combine(sample.Folder, "copy.msi");
+        using (var document = MsiDocument.Open(path))
+        {
+            Assert.Equal([(CustomActionKind.PowerShell, script)], document.Model.CustomActions.Where(a => a.Name == "Work").Select(a => (a.Kind, a.Target)));
+            Assert.DoesNotContain(document.Model.Properties, x => x.Name.StartsWith("OpenPackagerScript"));
+            document.Save(copy, CabCompression.MsZip, cancellationToken: Token);
+            Assert.Equal(before, Dump(copy));
+            document.Model.CustomActions.Insert(0, new() { Id = "new", Name = "Extra", Kind = CustomActionKind.PowerShell, Target = "Set-MsiProperty C 1", Timing = CustomActionTiming.Immediate, Anchor = "CostFinalize" });
+            document.Save(copy, CabCompression.MsZip, cancellationToken: Token);
+        }
+        using (var db = MsiDatabase.Open(copy))
+        {
+            var targets = db.ReadTable("CustomAction").ToDictionary(r => r.Text("Action"), r => r.Text("Target"));
+            Assert.Equal(("Script00", "Script03"), (targets["Work"], targets["Extra"]));
+        }
+
+        Assert.SkipWhen(Sample.IsWine, "Wine has no PowerShell.");
+        Assert.Equal(0u, MsiOpenPackageExW(copy, 1, out var product));
+        try
+        {
+            string Get(string name) { var length = 10000u; var value = new char[length]; Assert.Equal(0u, MsiGetPropertyW(product, name, value, ref length)); return new(value, 0, (int)length); }
+            Assert.Equal(0u, MsiDoActionW(product, "Work"));
+            Assert.Equal("HÉLLO 'YOU' \"THERE\" é " + p.Product.Name + " [int]", Get("RESULT"));
+            Assert.Equal(5000, Get("Quiet").Length);
+            Assert.NotEqual(0u, MsiDoActionW(product, "Fail"));
+            Assert.Equal("1", Get("BEFORE"));
+            Assert.NotEqual(0u, MsiDoActionW(product, "Code"));
+        }
+        finally { MsiCloseHandle(product); }
+    }
+
+    [Fact]
+    public async Task Scripts_from_an_opened_msi_can_be_edited()
+    {
+        using var sample = new Sample(true);
+        const string script = "Copy-Item \"[INSTALLDIR]a.xml\" 'C:\\b'\n[int]$n = 1";
+        sample.Project.CustomActions.Add(new() { Id = "ps", Name = "Filled", Kind = CustomActionKind.PowerShell, Target = script });
+        sample.Project.CustomActions.Add(new() { Id = "plain", Name = "Plain", Kind = CustomActionKind.PowerShell, Target = "[int]1" });
+        var path = await Build(sample);
+        using var document = MsiDocument.Open(path);
+        Assert.Equal([script, "[int]1"], document.Model.CustomActions.Where(a => a.Kind == CustomActionKind.PowerShell).OrderBy(a => a.Name).Select(a => a.Target));
+        document.Model.CustomActions.Single(a => a.Name == "Plain").Target = "[int]2";
+        var copy = Path.Combine(sample.Folder, "copy.msi");
+        document.Save(copy, CabCompression.MsZip, cancellationToken: Token);
+        using var again = MsiDocument.Open(copy);
+        Assert.Equal([script, "[int]2"], again.Model.CustomActions.Where(a => a.Kind == CustomActionKind.PowerShell).OrderBy(a => a.Name).Select(a => a.Target));
+    }
+
     [Fact]
     public async Task Permissions_for_new_accounts_are_set_after_the_accounts_exist()
     {

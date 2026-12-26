@@ -33,6 +33,16 @@ public class CodeBox : TextEditor
         ApplyTheme();
     }
 
+    /// <summary>Adds a line of code below the one the cursor is on.</summary>
+    public void InsertLine(string code)
+    {
+        var line = Document.GetLineByOffset(Math.Min(CaretOffset, Document.TextLength));
+        var text = line.Length == 0 ? code : "\n" + code;
+        Document.Insert(line.EndOffset, text);
+        CaretOffset = line.EndOffset;
+        TextArea.Focus();
+    }
+
     private void ApplyTheme() => SyntaxHighlighting = (ActualThemeVariant == ThemeVariant.Dark ? Dark : Light).Value;
 
     private static IHighlightingDefinition LoadColours(string theme)

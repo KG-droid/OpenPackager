@@ -182,6 +182,13 @@ public static class MsiReader
             var name = r.Text("Action");
             var item = new CustomActionItem { Id = name, IsImported = true, Name = name, Source = r.Text("Source"), Target = r.Text("Target") };
             MsiEncoding.DecodeType(item, r.Int("Type"));
+            if (item.Kind == CustomActionKind.RunCommand && MsiGenerator.ReadPowerShellScript(item.Target) is { } script) (item.Kind, item.Source, item.Target) = (CustomActionKind.PowerShell, "", script);
+            else if (item is { Kind: CustomActionKind.CallEmbeddedDll, Source: MsiGenerator.ScriptHostName } && item.Target.StartsWith("Script", StringComparison.Ordinal) && int.TryParse(item.Target.AsSpan(6), out var number)
+                && project.Properties.FirstOrDefault(p => p.Name == $"{MsiGenerator.ScriptPropertyPrefix}{number:00}") is { } stored && MsiGenerator.DecodeScript(stored.Value) is { } hosted)
+            {
+                (item.Kind, item.Source, item.Target, item.ImportedScript) = (CustomActionKind.PowerShell, "", hosted, number);
+                project.Properties.Remove(stored);
+            }
             if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe) item.ImportedBinary = item.Source;
             var inExecute = execute.FirstOrDefault(s => s.Action == name);
             var inUi = ui.FirstOrDefault(s => s.Action == name);

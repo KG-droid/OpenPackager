@@ -268,6 +268,8 @@ public sealed partial class CustomActionItem : PackageItem
     public int? RawType { get; set; }
     /// <summary>Binary table key when the binary is already in the MSI.</summary>
     public string? ImportedBinary { get; set; }
+    /// <summary>Number of the script when it is one that can set properties and is already in the MSI.</summary>
+    public int? ImportedScript { get; set; }
     public int? ExecuteNumber { get; set; }
     public int? UiNumber { get; set; }
     /// <summary>Position as imported, used to tell whether the user moved the action.</summary>

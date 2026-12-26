@@ -584,6 +584,55 @@ public sealed partial class MsiGenerator
         return $"{PowerShellPath} -Command \"{Escape($"$c=[Environment]::CommandLine;$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{Encode(script)}'));{fill}& ([scriptblock]::Create($s))")} #~0~{values}\"";
     }
 
+    internal const string ScriptHostName = "OpenPackagerScripts", ScriptPropertyPrefix = "OpenPackagerScript";
+    private const int MaxHostedScripts = 50;
+    private readonly HashSet<int> scriptNumbers = [];
+
+    /// <summary>
+    /// Stores a script that reads or sets properties and returns the entry point that runs it. Only a library can do that, so
+    /// a small one is added to the package. See Native/ScriptHost.c.
+    /// </summary>
+    private string HostedScript(CustomActionItem action)
+    {
+        if (scriptNumbers.Count == 0) scriptNumbers.UnionWith(project.CustomActions.Select(a => a.ImportedScript).OfType<int>());
+        var number = action.ImportedScript ?? Enumerable.Range(0, MaxHostedScripts).Except(scriptNumbers).Cast<int?>().FirstOrDefault() ?? throw new BuildException($"A package can have {MaxHostedScripts} scripts that read or set properties.");
+        scriptNumbers.Add(number);
+        var name = $"{ScriptPropertyPrefix}{number:00}";
+        var references = PropertyReference().Matches(action.Target).Select(m => m.Value).Distinct().Where(IsReference);
+        Rows.Set("Property", name, string.Join(' ', references.Prepend(Convert.ToBase64String(Encoding.Unicode.GetBytes(action.Target)))));
+        if (action.HideFromLog) hidden.Add(name);
+        // The wizard runs before setup asks for administrator rights. Only listed properties make it to the other side.
+        if (action.Sequence is CustomActionSequence.UserInterface or CustomActionSequence.Both) secure.UnionWith(ScriptProperties.Assigned(action.Target).Where(n => n == n.ToUpperInvariant()));
+        Rows.Set("Binary", ScriptHostName, new StreamFile(ScriptHost.Value));
+        return $"Script{number:00}";
+    }
+
+    private static readonly Lazy<string> ScriptHost = new(() =>
+    {
+        using var source = typeof(MsiGenerator).Assembly.GetManifestResourceStream("ScriptHost.dll")!;
+        using var memory = new MemoryStream();
+        source.CopyTo(memory);
+        var path = Path.Combine(Directory.CreateTempSubdirectory("opkg-").FullName, "ScriptHost.dll");
+        File.WriteAllBytes(path, memory.ToArray());
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch (IOException) { } };
+        return path;
+    });
+
+    /// <summary>Gets the script back out of a command that this class wrote, or null for any other command.</summary>
+    internal static string? ReadPowerShellScript(string command)
+    {
+        const string plain = PowerShellPath + " -EncodedCommand ", filled = PowerShellPath + " -Command \"$c=[\\[]Environment[\\]]::CommandLine;$s=";
+        var text = command.StartsWith(plain, StringComparison.Ordinal) ? command[plain.Length..]
+            : command.StartsWith(filled, StringComparison.Ordinal) && command.Split("FromBase64String('") is [_, var rest] ? rest.Split('\'')[0] : null;
+        return text is null ? null : DecodeScript(text);
+    }
+
+    internal static string? DecodeScript(string text)
+    {
+        try { return Encoding.Unicode.GetString(Convert.FromBase64String(text.Split(' ')[0])); }
+        catch (FormatException) { return null; }
+    }
+
     /// <summary>Tells [INSTALLDIR] from PowerShell's own brackets, such as [int] and $list[0].</summary>
     private bool IsReference(string text)
     {
@@ -605,6 +654,7 @@ public sealed partial class MsiGenerator
         {
             var source = a.Source;
             var target = a.Target;
+            var type = MsiEncoding.EncodeType(a);
             switch (a.Kind)
             {
                 case CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe:
@@ -612,13 +662,17 @@ public sealed partial class MsiGenerator
                     if (a.ImportedBinary is null) Rows.Set("Binary", source, new StreamFile(a.Source));
                     break;
                 case CustomActionKind.RunCommand when source.Length == 0: source = DirectoryExtensions.Root; break;
+                case CustomActionKind.PowerShell when a.Timing == CustomActionTiming.Immediate && ScriptProperties.UsesCommands(a.Target):
+                    (source, target) = (ScriptHostName, HostedScript(a));
+                    type = type & ~(0x3F | 0x80) | 1;
+                    break;
                 case CustomActionKind.PowerShell:
                     source = DirectoryExtensions.Root;
                     target = PowerShellScript(a.Target);
                     break;
                 case CustomActionKind.ShowError: source = ""; break;
             }
-            Rows.Set("CustomAction", a.Name, MsiEncoding.EncodeType(a), source, target);
+            Rows.Set("CustomAction", a.Name, type, source, target);
             if (a.IsImported && a.Placement == a.ImportedPlacement) continue;
             var condition = a.Condition;
             if (a.Sequence is CustomActionSequence.Execute or CustomActionSequence.Both) Schedule(execute, "InstallExecuteSequence");

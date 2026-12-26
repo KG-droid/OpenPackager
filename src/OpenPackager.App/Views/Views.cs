@@ -33,7 +33,14 @@ namespace OpenPackager.App.Views.Pages
     public partial class AccountsView : UserControl { public AccountsView() => InitializeComponent(); }
     public partial class RequirementsView : UserControl { public RequirementsView() => InitializeComponent(); }
     public partial class PropertiesView : UserControl { public PropertiesView() => InitializeComponent(); }
-    public partial class ActionsView : UserControl { public ActionsView() => InitializeComponent(); }
+    public partial class ActionsView : UserControl
+    {
+        public ActionsView()
+        {
+            InitializeComponent();
+            DataContextChanged += (_, _) => { if (DataContext is ViewModels.Pages.ActionsPage page) page.Insert = Script.InsertLine; };
+        }
+    }
     public partial class ApplicationsView : UserControl { public ApplicationsView() => InitializeComponent(); }
     public partial class CapabilitiesView : UserControl { public CapabilitiesView() => InitializeComponent(); }
     public partial class BuildView : UserControl { public BuildView() => InitializeComponent(); }

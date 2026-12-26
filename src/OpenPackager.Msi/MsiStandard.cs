@@ -19,7 +19,7 @@ public static class MsiStandard
     public static bool IsExecuteAction(string name) => Execute.Contains(name);
 
     /// <summary>Standard actions that run before anything on the computer changes.</summary>
-    internal static readonly HashSet<string> Preparation = ["AppSearch", "LaunchConditions", "FindRelatedProducts", "CostInitialize", "FileCost", "CostFinalize", "MigrateFeatureStates", "InstallValidate", "RemoveExistingProducts"];
+    public static readonly HashSet<string> Preparation = ["AppSearch", "LaunchConditions", "FindRelatedProducts", "CostInitialize", "FileCost", "CostFinalize", "MigrateFeatureStates", "InstallValidate", "RemoveExistingProducts"];
 
     private static readonly HashSet<string> Other = ["ValidateProductID", "ExecuteAction", "ResolveSource", "AllocateRegistrySpace", "BindImage", "CCPSearch", "RMCCPSearch", "DisableRollback", "DuplicateFiles", "ForceReboot", "InstallAdminPackage",
         "InstallExecute", "InstallExecuteAgain", "InstallODBC", "InstallSFPCatalogFile", "IsolateComponents", "MoveFiles", "MsiPublishAssemblies", "MsiUnpublishAssemblies", "PatchFiles", "PublishComponents", "RegisterClassInfo",

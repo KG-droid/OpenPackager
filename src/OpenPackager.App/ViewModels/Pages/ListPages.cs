@@ -339,7 +339,7 @@ public sealed partial class ActionsPage : PageViewModel
         watched = Editor.Selected;
         if (watched is not null) watched.PropertyChanged += OnItem;
         Notify();
-        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(CustomActionItem.Kind)) Notify(); }
+        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(CustomActionItem.Kind) or nameof(CustomActionItem.Timing)) Notify(); }
     }
 
     private void Notify() { foreach (var n in (string[])[nameof(TargetLabel), nameof(TargetHint), nameof(ShowTarget), nameof(IsScript), nameof(DetailWidth), nameof(HasTiming), nameof(RunsProgram), nameof(IsMultiline)]) OnPropertyChanged(n); }
@@ -353,8 +353,37 @@ public sealed partial class ActionsPage : PageViewModel
     public override int Count => Model.CustomActions.Count;
     public ListEditor<CustomActionItem> Editor { get; }
     public override void Reveal(string itemId) => Editor.SelectById(itemId);
-    public override void ProjectChanged() { base.ProjectChanged(); OnPropertyChanged(nameof(AnchorChoices)); }
+    public override void ProjectChanged() { base.ProjectChanged(); OnPropertyChanged(nameof(AnchorChoices)); OnPropertyChanged(nameof(ReadableProperties)); OnPropertyChanged(nameof(SettableProperties)); }
     private string Unique(string name) { var n = name; for (var i = 2; Model.CustomActions.Any(p => p.Name == n); i++) n = name + i; return n; }
+
+    /// <summary>Adds a line to the script. Set by the view.</summary>
+    public Action<string>? Insert { get; set; }
+    public IReadOnlyList<string> SettableProperties => [.. Model.Properties.Select(p => p.Name).Concat(Model.SetupQuestions.Select(q => q.Property)).Append(PackageProject.InstallDirId).Where(n => n.Length > 0).Distinct().Order(StringComparer.OrdinalIgnoreCase), "Another property"];
+    public IReadOnlyList<string> ReadableProperties => [.. SettableProperties.SkipLast(1).Concat(["ProductName", "ProductVersion", "Manufacturer", "ComputerName", "LogonUser"]).Distinct().Order(StringComparer.OrdinalIgnoreCase), "Another property"];
+
+    private static string Named(string choice) => choice == "Another property" ? "MYPROPERTY" : choice;
+
+    [RelayCommand]
+    private void ReadProperty(string choice)
+    {
+        var name = Named(choice);
+        var variable = char.ToLowerInvariant(name[0]) + (name == name.ToUpperInvariant() ? name[1..].ToLowerInvariant() : name[1..]);
+        // Later stages have no access to properties, so setup fills the value in.
+        Insert?.Invoke($"${variable} = " + (Editor.Selected?.Timing == CustomActionTiming.Immediate ? $"Get-MsiProperty '{name}'" : $"\"[{name}]\""));
+    }
+
+    [RelayCommand]
+    private void SetProperty(string choice)
+    {
+        if (Editor.Selected is not { } action) return;
+        if (action.Timing != CustomActionTiming.Immediate)
+        {
+            action.Timing = CustomActionTiming.Immediate;
+            if (!MsiStandard.Preparation.Contains(action.Anchor)) (action.Position, action.Anchor) = (ActionPosition.After, "CostFinalize");
+            Shell.Notify("This script now runs While preparing, because properties cannot change later.");
+        }
+        Insert?.Invoke($"Set-MsiProperty '{Named(choice)}' 'value'");
+    }
 
     private CustomActionKind? Kind => Editor.Selected?.Kind;
     public string TargetLabel => Kind switch
@@ -364,7 +393,9 @@ public sealed partial class ActionsPage : PageViewModel
     };
     public string TargetHint => Kind switch
     {
-        CustomActionKind.RunCommand => "Use full paths and quotes, for example \"[INSTALLDIR]tool.exe\" /register", CustomActionKind.PowerShell => "Runs in Windows PowerShell. Text such as [INSTALLDIR] is replaced with the property's value.",
+        CustomActionKind.RunCommand => "Use full paths and quotes, for example \"[INSTALLDIR]tool.exe\" /register", CustomActionKind.PowerShell => Editor.Selected?.Timing == CustomActionTiming.Immediate
+                ? "Runs in Windows PowerShell before setup changes anything. Read properties with Get-MsiProperty and set them with Set-MsiProperty."
+                : "Runs in Windows PowerShell. Text such as [INSTALLDIR] is replaced with the property's value. Only scripts that run While preparing can set properties.",
         CustomActionKind.ShowError => "Setup stops and shows this text.", CustomActionKind.SetProperty => "Can refer to other properties, for example [ProgramFilesFolder]Contoso", _ => ""
     };
     public bool ShowTarget => Kind is not null and not CustomActionKind.PowerShell;

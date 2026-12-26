@@ -398,7 +398,7 @@ public sealed class MsiDocument : PackageDocument
                 action.Source = Path.Combine("binaries", name);
                 action.ImportedBinary = null;
             }
-            action.RawType = null;
+            (action.RawType, action.ImportedScript) = (null, null);
             // A project has its own standard sequence, so walk back to an anchor that exists there.
             var sequence = MsiReader.ReadSequence(database, action.Sequence == CustomActionSequence.UserInterface ? "InstallUISequence" : "InstallExecuteSequence");
             for (var i = sequence.FindIndex(s => s.Action == action.Name) - 1; i >= 0; i--)
