@@ -251,6 +251,8 @@ If a script fails, make a log and open it with **Find out why an installation fa
 
 The database inside the MSI, for those who know it. You rarely need it. In a project, your changes here are made again on every build. In a package you opened, they are saved with it.
 
+**Search all tables** finds a word anywhere in the database. Click a match to go to its row.
+
 # MSIX
 
 ## Applications <!-- applications -->

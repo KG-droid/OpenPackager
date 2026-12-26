@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenPackager.App.Services;
@@ -17,6 +18,12 @@ public sealed class TableRow(MsiRow row, bool isChanged)
     public string[] Cells { get; } = [.. row.Values.Select(v => v?.ToString()?.ReplaceLineEndings(" ") ?? "")];
     public bool IsChanged { get; } = isChanged;
 }
+
+/// <summary>A row that has the text searched for.</summary>
+/// <param name="Key">The row's keys, for people.</param>
+/// <param name="Keys">The row's keys, to find it again.</param>
+/// <param name="Text">What the column has, from shortly before the text searched for.</param>
+public sealed record TableMatch(string Table, string Key, string Keys, string Column, string Text);
 
 /// <summary>One column of the row being edited.</summary>
 public sealed partial class CellEditor(MsiColumn column, string text, string? reference, IReadOnlyList<string> suggestions, bool isStream) : ObservableObject
@@ -149,6 +156,8 @@ public sealed partial class TablesPage(WorkspaceViewModel workspace) : PageViewM
     {
         allTables = [.. Database!.GetTables().Where(t => !t.StartsWith('_') || t == "_Validation")];
         ShowTables();
+        everything = null;
+        if (IsSearching) _ = SearchAsync(0);
         OnPropertyChanged(nameof(MissingTables));
     }
 
@@ -169,6 +178,75 @@ public sealed partial class TablesPage(WorkspaceViewModel workspace) : PageViewM
         var filter = RowFilter.Trim();
         (SelectedRow, Cells, IsNewRow) = (null, [], false);
         Rows = [.. Database.ReadTable(SelectedTable.Name).Select(r => new TableRow(r, edited.Contains(string.Join('\t', r.Keys)))).Where(r => filter.Length == 0 || r.Cells.Any(c => c.Contains(filter, StringComparison.OrdinalIgnoreCase)))];
+    }
+
+    // ---- Searching all tables ----------------------------------------------------------------------------------------------
+
+    private const int MostMatches = 500;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsSearching))] public partial string SearchText { get; set; } = "";
+    public bool IsSearching => SearchText.Trim().Length > 0;
+    [ObservableProperty] public partial IReadOnlyList<TableMatch> Matches { get; set; } = [];
+    [ObservableProperty] public partial TableMatch? SelectedMatch { get; set; }
+    [ObservableProperty] public partial string SearchResult { get; set; } = "";
+    /// <summary>Every row as text. Read at the first search, and again after a change.</summary>
+    private List<(string Table, IReadOnlyList<MsiColumn> Columns, TableRow Row)>? everything;
+    private int search;
+    private bool refreshing;
+
+    partial void OnSearchTextChanged(string value) => _ = SearchAsync(250);
+
+    [RelayCommand] private void ClearSearch() => SearchText = "";
+
+    /// <param name="wait">Milliseconds to wait for the next letter.</param>
+    private async Task SearchAsync(int wait)
+    {
+        var number = ++search;
+        var text = SearchText.Trim();
+        if (text.Length == 0) { (Matches, SearchResult) = ([], ""); return; }
+        await Task.Delay(wait);
+        if (number != search || Database is null) return;
+        if (everything is null)
+        {
+            SearchResult = "Searching";
+            var rows = new List<(string, IReadOnlyList<MsiColumn>, TableRow)>();
+            // It describes all the other tables, so nearly every word is in it.
+            foreach (var table in allTables.OrderBy(t => t == "_Validation"))
+            {
+                // The database belongs to this thread. Between tables the window can respond.
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (number != search || Database is null) return;
+                var columns = Database.GetColumns(table);
+                rows.AddRange(Database.ReadTable(table).Select(r => (table, columns, new TableRow(r, false))));
+            }
+            everything = rows;
+        }
+        var (found, tables, count) = (new List<TableMatch>(), new HashSet<string>(), 0);
+        foreach (var (table, columns, row) in everything)
+            for (var i = 0; i < columns.Count; i++)
+            {
+                if (columns[i].Kind == MsiColumnKind.Stream || row.Cells[i].IndexOf(text, StringComparison.OrdinalIgnoreCase) is not (>= 0 and var at)) continue;
+                tables.Add(table);
+                if (++count <= MostMatches)
+                {
+                    var from = at > 40 ? at - 30 : 0;
+                    found.Add(new(table, string.Join(", ", row.Row.Keys), string.Join('\t', row.Row.Keys), columns[i].Name, (from > 0 ? "\u2026" : "") + row.Cells[i][from..Math.Min(row.Cells[i].Length, from + 300)]));
+                }
+                break;
+            }
+        var selected = SelectedMatch;
+        refreshing = true;
+        Matches = found;
+        SelectedMatch = found.FirstOrDefault(m => m.Table == selected?.Table && m.Keys == selected.Keys);
+        refreshing = false;
+        SearchResult = count == 0 ? "Nothing found" : $"{count} row{(count == 1 ? "" : "s")} in {tables.Count} table{(tables.Count == 1 ? "" : "s")}" + (count > MostMatches ? $", showing the first {MostMatches}" : "");
+    }
+
+    partial void OnSelectedMatchChanged(TableMatch? value)
+    {
+        if (value is null || refreshing) return;
+        Show(value.Table);
+        if (RowFilter.Length > 0) RowFilter = "";
+        SelectedRow = Rows.FirstOrDefault(r => string.Join('\t', r.Row.Keys) == value.Keys);
     }
 
     // ---- Editing a row -----------------------------------------------------------------------------------------------------
@@ -247,6 +325,7 @@ public sealed partial class TablesPage(WorkspaceViewModel workspace) : PageViewM
             var page = Workspace.Page<TablesPage>()!;
             page.stale = false;
             page.TableFilter = filter;
+            page.SearchText = SearchText;
             page.ReadTables();
             page.SelectedTable = page.Tables.FirstOrDefault(t => t.Name == table) ?? page.SelectedTable;
             return;

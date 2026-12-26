@@ -1155,6 +1155,27 @@ public sealed class UiTests : IDisposable
         Assert.Single(workspace.Model.TableEdits);
         await Shoot(window, "50-tables-project");
 
+        // Looks through every table, and goes to the row that is chosen.
+        async Task Searched(string text) { tables.SearchText = text; for (var i = 0; i < 100 && (tables.SearchResult is "" or "Searching" || i < 8); i++) await Task.Delay(50); }
+        await Searched("contososync");
+        Assert.Contains(tables.Matches, m => m.Table == "File");
+        Assert.Contains(tables.Matches, m => m.Table == "ServiceInstall" || m.Table == "CustomAction");
+        Assert.All(tables.Matches, m => Assert.Contains("contososync", m.Text, StringComparison.OrdinalIgnoreCase));
+        tables.TableFilter = "Prop";
+        tables.SelectedMatch = tables.Matches.First(m => m.Table == "File");
+        Assert.Equal(("File", ""), (tables.SelectedTable!.Name, tables.TableFilter));
+        Assert.Equal(tables.SelectedMatch.Keys, string.Join('\t', tables.SelectedRow!.Row.Keys));
+        Assert.True(tables.IsEditing);
+        await Shoot(window, "92-tables-search");
+        await Searched("no such text");
+        Assert.Equal(("Nothing found", 0), (tables.SearchResult, tables.Matches.Count));
+        await Searched("fromtable");
+        Assert.Equal("Property", Assert.Single(tables.Matches, m => m.Column == "Property").Table);
+        tables.SelectedMatch = tables.Matches[0];
+        tables.SearchText = "";
+        Assert.Equal("FROMTABLE", tables.SelectedRow?.Cells[0]);
+        Assert.Empty(tables.Matches);
+
         workspace.NavigateTo("build");
         var build = workspace.Page<BuildPage>()!;
         build.BuildMsix = false;
@@ -1196,6 +1217,9 @@ public sealed class UiTests : IDisposable
         tables = workspace.Page<TablesPage>()!;
         Assert.Equal("", tables.Problem);
         Assert.Equal("Property", tables.SelectedTable?.Name);
+        tables.SearchText = "FROMTABLE";
+        for (var i = 0; i < 100 && tables.Matches.Count == 0; i++) await Task.Delay(50);
+        Assert.Equal("changed", tables.Rows.First(r => r.Cells[0] == "FROMTABLE").Cells[1]);
         await Shoot(window, "53-tables-msi");
         var copy = Path.Combine(folder, "edited.msi");
         workspace.Document.Save(copy);

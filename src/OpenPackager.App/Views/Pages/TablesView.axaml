@@ -1,8 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.TablesView"
              xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi"
              x:DataType="vm:TablesPage">
-  <Grid ColumnDefinitions="220,12,*,Auto">
-    <Border Classes="card" Padding="0" ClipToBounds="True">
+  <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+    <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding SearchResult}" VerticalAlignment="Center" Margin="14,0,4,0" IsVisible="{Binding IsSearching}" />
+    <TextBox x:Name="Search" PlaceholderText="Search all tables" Text="{Binding SearchText}"><TextBox.InnerRightContent><Button Classes="quiet icon" Command="{Binding ClearSearchCommand}" IsVisible="{Binding IsSearching}" ToolTip.Tip="Clear (Esc)" AutomationProperties.Name="Clear search"><PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" /></Button></TextBox.InnerRightContent></TextBox>
+  </DockPanel>
+  <Grid ColumnDefinitions="220,12,*,Auto" RowDefinitions="Auto,*">
+    <Border Grid.RowSpan="2" Classes="card" Padding="0" ClipToBounds="True">
       <DockPanel>
         <TextBox DockPanel.Dock="Top" Margin="10" PlaceholderText="Find a table" Text="{Binding TableFilter}" />
         <Button DockPanel.Dock="Bottom" Classes="quiet" Margin="8" HorizontalAlignment="Stretch">
@@ -16,13 +21,23 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <DockPanel Grid.Column="2">
+    <Border Grid.Column="2" Grid.ColumnSpan="2" Classes="card" Padding="0" ClipToBounds="True" Margin="0,0,0,12" Height="210" IsVisible="{Binding Matches.Count}">
+      <DataGrid x:Name="Found" ItemsSource="{Binding Matches}" SelectedItem="{Binding SelectedMatch}" SelectionMode="Single" IsReadOnly="True">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Table" Width="130" Binding="{Binding Table}" x:DataType="vm:TableMatch" />
+          <DataGridTextColumn Header="Row" Width="180" Binding="{Binding Key}" x:DataType="vm:TableMatch" />
+          <DataGridTextColumn Header="Column" Width="110" Binding="{Binding Column}" x:DataType="vm:TableMatch" />
+          <DataGridTextColumn Header="Text" Width="*" MinWidth="120" Binding="{Binding Text}" x:DataType="vm:TableMatch" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+    <DockPanel Grid.Row="1" Grid.Column="2">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
         <Button Classes="accent" Command="{Binding NewRowCommand}" IsEnabled="{Binding SelectedTable, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add row" /></StackPanel></Button>
         <Button Margin="8,0,0,0" Content="Undo edits" ToolTip.Tip="Forget all manual changes to this table" Command="{Binding DiscardChangesCommand}" IsVisible="{Binding HasTableChanges}" />
         <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveRowCommand}" ToolTip.Tip="Remove row" AutomationProperties.Name="Remove row"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
         <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding CopyRowCommand}" ToolTip.Tip="Copy to a new row" AutomationProperties.Name="Copy to a new row"><PathIcon Data="{StaticResource Icon.Copy}" /></Button>
-        <TextBox DockPanel.Dock="Right" Width="140" Margin="0,0,4,0" PlaceholderText="Find" Text="{Binding RowFilter}" />
+        <TextBox DockPanel.Dock="Right" Width="140" Margin="0,0,4,0" PlaceholderText="Filter rows" Text="{Binding RowFilter}" />
       </DockPanel>
       <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" IsVisible="{Binding HasProblem}"><SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{DynamicResource Op.Error}" /></Border>
       <Border Classes="card" Padding="0" ClipToBounds="True">
@@ -32,7 +47,7 @@
         </Panel>
       </Border>
     </DockPanel>
-    <Border Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="330" IsVisible="{Binding IsEditing}">
+    <Border Grid.Row="1" Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="330" IsVisible="{Binding IsEditing}">
       <DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="18,12"><Button Classes="accent" Content="Apply" Command="{Binding ApplyRowCommand}" /><Button Classes="quiet" Content="Cancel" Command="{Binding CancelRowCommand}" /></StackPanel>
         <ScrollViewer>
@@ -50,4 +65,5 @@
       </DockPanel>
     </Border>
   </Grid>
+  </DockPanel>
 </UserControl>

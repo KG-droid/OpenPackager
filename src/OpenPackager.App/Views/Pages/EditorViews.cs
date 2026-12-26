@@ -102,6 +102,7 @@ public partial class TablesView : UserControl
     {
         InitializeComponent();
         Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && page?.SelectedRow is not null) { page.RemoveRowCommand.Execute(null); e.Handled = true; } };
+        Search.KeyDown += (_, e) => { if (e.Key == Key.Escape && page is { IsSearching: true }) { page.SearchText = ""; e.Handled = true; } };
         DetachedFromVisualTree += (_, _) => { if (page is not null) page.PropertyChanged -= OnPage; };
         AttachedToVisualTree += (_, _) => { if (page is not null) { page.PropertyChanged -= OnPage; page.PropertyChanged += OnPage; BuildColumns(); } };
     }
@@ -116,7 +117,12 @@ public partial class TablesView : UserControl
         BuildColumns();
     }
 
-    private void OnPage(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(TablesPage.Columns)) BuildColumns(); }
+    private void OnPage(object? sender, System.ComponentModel.PropertyChangedEventArgs e) 
+    {
+        if (e.PropertyName == nameof(TablesPage.Columns)) BuildColumns();
+        // A row chosen from the search results can be far down.
+        else if (e.PropertyName == nameof(TablesPage.SelectedRow) && page?.SelectedRow is { } row) Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (page?.SelectedRow == row) Grid.ScrollIntoView(row, null); }, Avalonia.Threading.DispatcherPriority.Background);
+    }
 
     /// <summary>Every table has its own columns, so they are created when the table changes.</summary>
     private void BuildColumns()
