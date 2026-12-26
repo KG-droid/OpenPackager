@@ -182,6 +182,14 @@ public sealed class UiTests : IDisposable
         await Shoot(window, "00-home");
         main.Home.StartNewCommand.Execute(null);
         await Shoot(window, "01-new");
+        var bin = Directory.CreateDirectory(Path.Combine(folder, "service")).FullName;
+        File.WriteAllText(Path.Combine(bin, "sync.exe"), "x");
+        main.Home.Template = main.Home.Templates.Single(t => t.Id == ProjectTemplates.Service);
+        (main.Home.Folder, main.Home.Name) = (bin, "Sync");
+        await Shoot(window, "01-new-service");
+        main.Home.CreateCommand.Execute(null);
+        Assert.Equal("Sync", Assert.Single(main.Workspace!.Model.Services).Name);
+        main.Workspace.IsDirty = false;
         main.Show(new ProjectDocument(Sample()));
         var workspace = main.Workspace!;
         var before = ProjectSerializer.Serialize(workspace.Model);

@@ -26,7 +26,7 @@
             <Button Classes="quiet icon" Command="{Binding Workspace.UndoCommand, FallbackValue={x:Null}}" ToolTip.Tip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"><PathIcon Data="{StaticResource Icon.Undo}" /></Button>
             <Button Classes="quiet icon" Command="{Binding Workspace.RedoCommand, FallbackValue={x:Null}}" ToolTip.Tip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo"><PathIcon Data="{StaticResource Icon.Redo}" /></Button>
             <SplitButton Command="{Binding Workspace.SaveCommand, FallbackValue={x:Null}}" Content="{Binding Workspace.SaveLabel, FallbackValue='Save'}" ToolTip.Tip="Ctrl+S" Margin="6,0,0,0" MinHeight="32" FontSize="13">
-              <SplitButton.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="Save as..." Command="{Binding Workspace.SaveAsCommand, FallbackValue={x:Null}}" /></MenuFlyout></SplitButton.Flyout>
+              <SplitButton.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="Save as..." Command="{Binding Workspace.SaveAsCommand, FallbackValue={x:Null}}" /><MenuItem Header="Save as template..." Command="{Binding Workspace.SaveAsTemplateCommand, FallbackValue={x:Null}}" IsVisible="{Binding Workspace.IsProject, FallbackValue=False}" /></MenuFlyout></SplitButton.Flyout>
             </SplitButton>
             <Button Classes="accent" Margin="4,0,0,0" Command="{Binding Workspace.ShowBuildCommand, FallbackValue={x:Null}}" IsVisible="{Binding Workspace.IsProject, FallbackValue=False}" ToolTip.Tip="F5" Content="Build" />
           </StackPanel>

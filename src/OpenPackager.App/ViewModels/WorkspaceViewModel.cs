@@ -295,6 +295,16 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     [RelayCommand] private Task<bool> Save() => SaveCoreAsync(false);
     [RelayCommand] private Task<bool> SaveAs() => SaveCoreAsync(true);
+    [RelayCommand]
+    private async Task SaveAsTemplate()
+    {
+        if (await Shell.PromptAsync("Save as template", "Name", Model.Product.Name, "Save") is not { } name || name.Trim().Length == 0) return;
+        Settle();
+        var path = Path.Combine(ProjectTemplates.Folder, Names.FileSystemSafe(name.Trim()) + ProjectSerializer.Extension);
+        if (File.Exists(path) && await Shell.AskAsync($"Replace the template {name.Trim()}?", "There is one with this name already.", "Replace", "Cancel") != 0) return;
+        ProjectTemplates.Save(Model, Document.BaseFolder, name.Trim());
+        Shell.Notify("Saved. Choose it when you create a new project.");
+    }
 
     public async Task<bool> SaveCoreAsync(bool chooseName)
     {
@@ -309,7 +319,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         if (Document.Kind == DocumentKind.Project)
         {
             var from = Document.BaseFolder;
-            if (Document.FilePath is null || !string.Equals(from, Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase)) Rebase(from, Path.GetDirectoryName(path)!, Document.FilePath is null);
+            if (Document.FilePath is null || !string.Equals(from, Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase)) Rebase(from, Path.GetDirectoryName(path)!);
             try { Document.Save(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Shell.AskAsync("The project could not be saved", ex.Message, "OK"); return false; }
             if (settle.IsEnabled) Settle();
@@ -350,25 +360,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public void RequestOpen(string path) => OpenRequested?.Invoke(path);
 
     /// <summary>Keeps relative source paths working when the project file moves to another folder.</summary>
-    private void Rebase(string from, string to, bool firstSave)
-    {
-        string Move(string path) => path.Length == 0 || path.Contains("${") ? path : PathResolver.Relativize(to, Path.GetFullPath(Path.Combine(from, path)));
-        foreach (var f in Model.Files) f.SourcePath = Move(f.SourcePath);
-        foreach (var f in Model.FolderSources) f.SourceFolder = Move(f.SourceFolder);
-        foreach (var s in Model.Shortcuts) s.IconPath = Move(s.IconPath);
-        foreach (var c in Model.Certificates) c.SourcePath = Move(c.SourcePath);
-        foreach (var d in Model.Drivers) d.InfPath = Move(d.InfPath);
-        foreach (var a in Model.CustomActions.Where(a => a.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe)) a.Source = Move(a.Source);
-        foreach (var i in Model.Prerequisites) i.SourcePath = Move(i.SourcePath);
-        foreach (var i in Model.LogoImages) i.SourcePath = Move(i.SourcePath);
-        Model.Msi.PreviousPackage = Move(Model.Msi.PreviousPackage);
-        Model.Product.IconPath = Move(Model.Product.IconPath);
-        Model.Msi.LicensePath = Move(Model.Msi.LicensePath);
-        Model.SetupDesign.SideImagePath = Move(Model.SetupDesign.SideImagePath);
-        Model.SetupDesign.LogoPath = Move(Model.SetupDesign.LogoPath);
-        Model.Msix.LogoPath = Move(Model.Msix.LogoPath);
-        Model.Signing.PfxPath = Move(Model.Signing.PfxPath);
-    }
+    private void Rebase(string from, string to) => ProjectPaths.Map(Model, path => PathResolver.Relativize(to, Path.GetFullPath(Path.Combine(from, path))));
 
     /// <summary>Stores a chosen file as a path relative to the project when possible.</summary>
     public string Relative(string path) => PathResolver.Relativize(Document.FilePath is null ? null : Document.BaseFolder, path);

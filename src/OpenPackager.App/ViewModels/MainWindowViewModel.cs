@@ -177,21 +177,57 @@ public sealed partial class HomeViewModel : ObservableObject
     public PackageFormats[] FormatChoices { get; } = [PackageFormats.Both, PackageFormats.Msi, PackageFormats.Msix];
     public bool HasPrograms => Programs.Count > 0;
 
-    partial void OnFolderChanged(string value)
+    partial void OnFolderChanged(string value) => FindPrograms(value);
+    private void FindPrograms(string value)
     {
-        try { Programs = Directory.Exists(value) ? [.. ProjectResolver.EnumerateFiles(new() { Include = "**/*.exe" }, value).OrderBy(p => p.Count(c => c == '/')).Take(200)] : []; }
+        try { Programs = Directory.Exists(value) ? [.. ProjectResolver.EnumerateFiles(new() { Include = IsDriver ? "**/*.inf" : "**/*.exe" }, value).OrderBy(p => p.Count(c => c == '/')).Take(200)] : []; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Programs = []; }
         // Helper programs are rarely the one people start.
         Program = Programs.FirstOrDefault(p => !Path.GetFileName(p).Contains("unins", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(p).Contains("createdump", StringComparison.OrdinalIgnoreCase)) ?? Programs.FirstOrDefault();
         OnPropertyChanged(nameof(HasPrograms));
         if (Program is null) return;
+        if (IsDriver) { if (Name.Length == 0) Name = Path.GetFileNameWithoutExtension(Program); return; }
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(value, Program));
         if (Name.Length == 0) Name = string.IsNullOrWhiteSpace(info.ProductName) ? Path.GetFileNameWithoutExtension(Program) : info.ProductName.Trim();
         if (Manufacturer.Length == 0 && !string.IsNullOrWhiteSpace(info.CompanyName)) Manufacturer = info.CompanyName.Trim();
         if (info is { FileMajorPart: > 0 or 0 } && (info.FileMajorPart, info.FileMinorPart, info.FileBuildPart) is not (0, 0, 0) and var (a, b, c) && a < 256 && b < 256) Version = $"{a}.{b}.{c}";
     }
 
-    [RelayCommand] private void StartNew() => (IsCreating, Name, Version, Folder) = (true, "", "1.0.0", "");
+    [RelayCommand]
+    private void StartNew()
+    {
+        (IsCreating, Name, Version, Folder) = (true, "", "1.0.0", "");
+        Templates = ProjectTemplates.GetAll();
+        Template = Templates[0];
+    }
+
+    [ObservableProperty] public partial IReadOnlyList<ProjectTemplate> Templates { get; set; } = ProjectTemplates.BuiltIn;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderLabel), nameof(FolderHint), nameof(ProgramLabel), nameof(ProgramHint))]
+    public partial ProjectTemplate Template { get; set; } = ProjectTemplates.BuiltIn[0];
+    private bool IsDriver => Template?.IsDriver == true;
+    public string FolderLabel => IsDriver ? "Driver folder" : "Program folder";
+    public string FolderHint => IsDriver ? "Choose the folder with the driver's .inf file. Everything in it is packaged with the driver." : "Optional. Choose the folder your program runs from, such as a publish folder. Its details are filled in and new files are picked up at every build.";
+    public string ProgramLabel => IsDriver ? "Driver" : "Main program";
+    public string ProgramHint => Template?.Id switch { ProjectTemplates.Desktop => "Gets a Start menu entry.", ProjectTemplates.Service => "Runs as the service.", ProjectTemplates.Tool => "Its folder is added to the Path.", ProjectTemplates.Driver => "An MSI installs it. Windows wants drivers to be signed.", _ => "Takes the place of the template's program." };
+    partial void OnTemplateChanged(ProjectTemplate oldValue, ProjectTemplate newValue)
+    {
+        // A list that gets new items clears its selection for a moment.
+        if (newValue is null) return;
+        if (newValue.IsDriver) Formats = PackageFormats.Msi;
+        else if (oldValue?.IsDriver == true) Formats = PackageFormats.Both;
+        if (newValue.IsDriver != oldValue?.IsDriver) FindPrograms(Folder);
+    }
+
+    [RelayCommand]
+    private async Task DeleteTemplate()
+    {
+        if (Template?.Path is not { } path || await main.Shell.AskAsync($"Delete the template {Template.Name}?", "Projects made from it stay as they are.", "Delete", "Cancel") != 0) return;
+        File.Delete(path);
+        Templates = ProjectTemplates.GetAll();
+        Template = Templates[0];
+    }
+
     [RelayCommand] private void CancelNew() => IsCreating = false;
     [RelayCommand] private async Task ChooseFolder() { if (await main.Shell.PickFolderAsync("Folder with your program") is { } folder) Folder = folder; }
     [RelayCommand] private Task OpenRecent(RecentFile file) => main.OpenAsync(file.Path);
@@ -203,23 +239,12 @@ public sealed partial class HomeViewModel : ObservableObject
         var maker = Manufacturer.Trim().Length > 0 ? Manufacturer.Trim() : "My Company";
         main.Settings.Manufacturer = Manufacturer.Trim();
         main.Settings.Save();
-        var project = PackageProject.CreateNew(Name.Trim(), maker, Formats);
-        project.Product.Version = Version.Trim();
-        project.Msix.PublisherDisplayName = maker;
-        if (Directory.Exists(Folder))
-        {
-            var source = new FolderSource { Id = "AppFiles", SourceFolder = Folder, DirectoryId = PackageProject.InstallDirId };
-            project.FolderSources.Add(source);
-            if (Program is { } program)
-            {
-                var id = ProjectResolver.FolderFileId(source, program);
-                project.Shortcuts.Add(new() { Id = "StartMenu", Name = project.Product.Name, DirectoryId = project.GetOrAddDirectory("ProgramMenuFolder").Id, TargetFileId = id });
-                project.Applications.Add(new() { Id = "App", DisplayName = project.Product.Name, FileId = id });
-            }
-        }
+        PackageProject project;
+        try { project = ProjectTemplates.Create(Template ?? ProjectTemplates.BuiltIn[0], new(Name.Trim(), maker, Version.Trim(), Formats) { Folder = Directory.Exists(Folder) ? Folder : "", MainFile = Directory.Exists(Folder) ? Program : null }); }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { main.Shell.Notify($"The template could not be read. {ex.Message}"); return; }
         IsCreating = false;
         main.Show(new ProjectDocument(project));
-        main.Workspace!.Filter = Formats;
+        main.Workspace!.Filter = project.Formats;
         main.Workspace.MarkDirty();
     }
 }

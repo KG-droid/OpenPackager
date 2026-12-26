@@ -1,9 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.HomeView"
-             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:HomeViewModel">
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:core="using:OpenPackager.Core.Services" x:DataType="vm:HomeViewModel">
   <UserControl.Styles>
     <Style Selector="Button.start"><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="Padding" Value="16,14" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /></Style>
     <Style Selector="Button.start:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Accent}" /></Style>
     <Style Selector="Button.recent"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="12,8" /><Setter Property="CornerRadius" Value="7" /></Style>
+    <Style Selector="ListBox.templates"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="0" /><Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" RowSpacing="8" /></ItemsPanelTemplate></Setter></Style>
+    <Style Selector="ListBox.templates > ListBoxItem"><Setter Property="Padding" Value="12,9" /><Setter Property="CornerRadius" Value="8" /><Setter Property="VerticalContentAlignment" Value="Top" /></Style>
+    <Style Selector="ListBox.templates > ListBoxItem /template/ ContentPresenter"><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /></Style>
+    <Style Selector="ListBox.templates > ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Accent}" /></Style>
   </UserControl.Styles>
   <Panel>
     <!-- Start -->
@@ -69,16 +73,22 @@
         <TextBlock Classes="title" Text="New project" />
         <Border Classes="card" Padding="24">
           <StackPanel Spacing="18">
-            <c:Field Label="Program folder" Hint="Optional. Choose the folder your program runs from, such as a publish folder. Its details are filled in and new files are picked up at every build.">
+            <c:Field Label="Start from">
+              <ListBox Classes="templates" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}">
+                <ListBox.ItemTemplate><DataTemplate DataType="core:ProjectTemplate"><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" TextTrimming="CharacterEllipsis" /><TextBlock Classes="detail" Text="{Binding Description}" TextWrapping="Wrap" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+            </c:Field>
+            <Button Classes="quiet" HorizontalAlignment="Left" Margin="0,-10,0,0" Content="Delete this template" Command="{Binding DeleteTemplateCommand}" IsVisible="{Binding Template.IsOwn}" />
+            <c:Field Label="{Binding FolderLabel}" Hint="{Binding FolderHint}">
               <DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFolderCommand}" /><TextBox Text="{Binding Folder}" PlaceholderText="Not chosen" /></DockPanel>
             </c:Field>
-            <c:Field Label="Main program" Hint="Gets a Start menu entry." IsVisible="{Binding HasPrograms}"><ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding Program}" /></c:Field>
+            <c:Field Label="{Binding ProgramLabel}" Hint="{Binding ProgramHint}" IsVisible="{Binding HasPrograms}"><ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding Program}" /></c:Field>
             <c:Field Label="Name"><TextBox Text="{Binding Name}" PlaceholderText="My Application" /></c:Field>
             <Grid ColumnDefinitions="2*,14,*">
               <c:Field Label="Manufacturer"><TextBox Text="{Binding Manufacturer}" PlaceholderText="My Company" /></c:Field>
               <c:Field Grid.Column="2" Label="Version"><TextBox Text="{Binding Version}" /></c:Field>
             </Grid>
-            <c:Field Label="Create" Hint="You can change this at any time."><ListBox Classes="segmented" ItemsSource="{Binding FormatChoices}" SelectedItem="{Binding Formats}" /></c:Field>
+            <c:Field IsVisible="{Binding !Template.IsDriver}" Label="Create" Hint="You can change this at any time."><ListBox Classes="segmented" ItemsSource="{Binding FormatChoices}" SelectedItem="{Binding Formats}" /></c:Field>
           </StackPanel>
         </Border>
         <StackPanel Orientation="Horizontal" Spacing="8"><Button Classes="accent" Content="Create project" Command="{Binding CreateCommand}" IsDefault="True" /><Button Classes="quiet" Content="Cancel" Command="{Binding CancelNewCommand}" IsCancel="True" /></StackPanel>

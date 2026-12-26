@@ -14,6 +14,7 @@ const string help = """
 
     Projects
       opkg new <file.opkg> [--name N] [--manufacturer M] [--from <folder>] [--exe <relative path>]
+               [--template desktop|service|tool|driver|<your own>] [--inf <relative path>]
       opkg build <file.opkg> [--msi] [--msix] [--out <folder>] [--version V] [--var NAME=VALUE]... [--no-sign]
       opkg validate <file.opkg>
 
@@ -74,18 +75,13 @@ async Task<int> Run(string[] args)
         {
             var path = Path.GetFullPath(line.Next("project file"));
             if (File.Exists(path)) throw new BuildException($"{path} already exists.");
-            var project = PackageProject.CreateNew(line.Option("name") ?? Path.GetFileNameWithoutExtension(path), line.Option("manufacturer") ?? Environment.UserName);
-            if (line.Option("from") is { } from)
-            {
-                var source = new FolderSource { Id = "Files", SourceFolder = PathResolver.Relativize(Path.GetDirectoryName(path), Path.GetFullPath(from)), DirectoryId = PackageProject.InstallDirId };
-                project.FolderSources.Add(source);
-                if (line.Option("exe") is { } exe)
-                {
-                    var id = ProjectResolver.FolderFileId(source, exe);
-                    project.Applications.Add(new() { Id = "App", DisplayName = project.Product.Name, FileId = id });
-                    project.Shortcuts.Add(new() { Id = "StartMenu", Name = project.Product.Name, DirectoryId = project.GetOrAddDirectory("ProgramMenuFolder").Id, TargetFileId = id });
-                }
-            }
+            var kind = line.Option("template") ?? ProjectTemplates.Desktop;
+            var templates = ProjectTemplates.GetAll();
+            var template = templates.FirstOrDefault(t => t.Id.Equals(kind, StringComparison.OrdinalIgnoreCase) || t.Name.Equals(kind, StringComparison.OrdinalIgnoreCase))
+                ?? throw new BuildException($"There is no template named {kind}. Choose from: {string.Join(", ", templates.Select(t => t.IsOwn ? t.Name : t.Id))}.");
+            var name = line.Option("name") ?? Path.GetFileNameWithoutExtension(path);
+            var project = ProjectTemplates.Create(template, new(name, line.Option("manufacturer") ?? Environment.UserName) { Folder = line.Option("from") is { } from ? Path.GetFullPath(from) : "", MainFile = line.Option("exe") ?? line.Option("inf") });
+            ProjectPaths.Map(project, p => PathResolver.Relativize(Path.GetDirectoryName(path), p));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             ProjectSerializer.Save(project, path);
             Console.WriteLine($"Created {path}");
