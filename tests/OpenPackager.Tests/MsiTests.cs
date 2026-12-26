@@ -399,7 +399,7 @@ public class MsiTests
         Assert.Empty(MsiChecker.Check(db).Select(p => p.Message));
     }
 
-    private static List<string> Dump(string path)
+    internal static List<string> Dump(string path)
     {
         using var db = MsiDatabase.Open(path);
         return [.. db.GetTables().SelectMany(t => db.ReadTable(t).Select(r => t + "\t" + string.Join('\t', r.Values.Select(v => v ?? "<null>")))).Order(StringComparer.Ordinal)];

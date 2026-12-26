@@ -36,7 +36,7 @@
       <Border Classes="card" IsVisible="{Binding IsPackage}"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="Take it apart" />
         <TextBlock Classes="muted" Text="A project can build an MSI and an MSIX from the same content." />
-        <StackPanel Orientation="Horizontal" Spacing="8"><Button Command="{Binding ExtractAllCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Export}" /><TextBlock Text="Extract all files" /></StackPanel></Button><Button IsVisible="{Binding IsMsi}" Command="{Binding ConvertCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Package}" /><TextBlock Text="Convert to a project" /></StackPanel></Button></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8"><Button Command="{Binding ExtractAllCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Export}" /><TextBlock Text="Extract all files" /></StackPanel></Button><Button IsVisible="{Binding IsMsi}" Command="{Binding ConvertCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Package}" /><TextBlock Text="Import as a project" /></StackPanel></Button></StackPanel>
       </StackPanel></Border>
     </StackPanel></Grid>
   </ScrollViewer>

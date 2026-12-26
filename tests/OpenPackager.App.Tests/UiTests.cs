@@ -348,7 +348,8 @@ public sealed class UiTests : IDisposable
         page.Design.AccentColor = "#7C3AED";
         await Shoot(window, "64-wizard-look");
         workspace.Settle();
-        workspace.UndoCommand.Execute(null);
+        // How many steps there are depends on how fast the computer is, because quick changes are undone together.
+        while (workspace.UndoCommand.CanExecute(null)) workspace.UndoCommand.Execute(null);
         Assert.DoesNotContain(workspace.Model.SetupPages, p => p.Kind == SetupPageKind.Questions);
     });
 

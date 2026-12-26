@@ -130,9 +130,11 @@ async Task<int> Run(string[] args)
         {
             using var document = MsiDocument.Open(line.Next("MSI file"));
             var folder = Directory.CreateDirectory(Path.GetFullPath(line.Next("folder"))).FullName;
-            var project = document.ConvertToProject(folder, cancel.Token);
+            var notes = new List<string>();
+            var project = document.ConvertToProject(folder, cancel.Token, notes);
             var path = Path.Combine(folder, Names.FileSystemSafe(project.Product.Name) + ProjectSerializer.Extension);
             ProjectSerializer.Save(project, path);
+            foreach (var note in notes) Console.WriteLine("note: " + note);
             Console.WriteLine($"Created {path}");
             return 0;
         }

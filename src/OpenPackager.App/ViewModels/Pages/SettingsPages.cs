@@ -191,16 +191,7 @@ public sealed partial class BuildPage : PageViewModel
     private async Task Convert()
     {
         if (Workspace.Document is not MsiDocument msi) return;
-        if (await Shell.PickFolderAsync("Choose an empty folder for the project") is not { } folder) return;
-        if (Directory.EnumerateFileSystemEntries(folder).Any() && await Shell.AskAsync("This folder is not empty", "Files with the same names will be replaced.", "Use this folder", "Cancel") != 0) return;
-        var path = "";
-        if (!await Shell.RunAsync("Converting to a project", (_, c) => Task.Run(() =>
-        {
-            var project = msi.ConvertToProject(folder, c);
-            path = Path.Combine(folder, Names.FileSystemSafe(project.Product.Name) + ProjectSerializer.Extension);
-            ProjectSerializer.Save(project, path);
-        }, c))) return;
-        if (await Shell.AskAsync("Project created", $"The files and settings were copied to\n{folder}", "Open the project", "Stay here") == 0) Workspace.RequestOpen(path);
+        if (await MsiImport.RunAsync(Shell, () => msi, false) is { } path) Workspace.RequestOpen(path);
     }
 
     [RelayCommand]

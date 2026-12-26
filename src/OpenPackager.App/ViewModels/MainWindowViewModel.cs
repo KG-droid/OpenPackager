@@ -103,6 +103,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task Import()
+    {
+        if ((await Shell.PickFilesAsync("Choose the MSI to import", false, FileKind.Msi)).FirstOrDefault() is not { } path || !await CanLeaveAsync()) return;
+        if (await MsiImport.RunAsync(Shell, () => MsiDocument.Open(path), true) is { } project) await OpenAsync(project);
+    }
+
+    [RelayCommand]
     private async Task NewTransform()
     {
         if ((await Shell.PickFilesAsync("Choose the MSI to customize", false, FileKind.Msi)).FirstOrDefault() is not { } path || !await CanLeaveAsync()) return;

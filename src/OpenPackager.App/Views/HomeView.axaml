@@ -32,7 +32,10 @@
           <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.New}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New project" /><TextBlock Classes="detail" Text="Create an MSI, an MSIX or both" /></StackPanel></StackPanel>
         </Button>
         <Button Classes="start" Command="{Binding Main.OpenCommand}">
-          <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Open}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="Open" /><TextBlock Classes="detail" Text="Edit a project, MSI, MSIX or transform" /></StackPanel></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Open}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="Open" /><TextBlock Classes="detail" Text="Edit a project, MSI, MSIX or transform in place" /></StackPanel></StackPanel>
+        </Button>
+        <Button Classes="start" Command="{Binding Main.ImportCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Package}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="Import an MSI" /><TextBlock Classes="detail" Text="Unpack it into a new project, whatever made it" /></StackPanel></StackPanel>
         </Button>
         <Button Classes="start" Command="{Binding Main.NewTransformCommand}">
           <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Transform}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New transform" /><TextBlock Classes="detail" Text="Customize an MSI without changing it" /></StackPanel></StackPanel>

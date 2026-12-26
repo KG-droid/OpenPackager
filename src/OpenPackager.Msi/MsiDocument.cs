@@ -306,20 +306,32 @@ public sealed class MsiDocument : PackageDocument
         return parts;
     }
 
+    // What the project model covers, and tables that only support it or are written again by the build.
+    private static readonly HashSet<string> Carried = new(StringComparer.Ordinal)
+    {
+        "AppSearch", "Component", "CustomAction", "Directory", "Environment", "Feature", "FeatureComponents", "File", "LaunchCondition", "MsiLockPermissionsEx", "MsiServiceConfig", "Property", "RegLocator", "Registry", "ServiceControl",
+        "ServiceInstall", "Shortcut", "Media", "MsiFileHash", "Upgrade", "Icon", "Binary", "CreateFolder", "RemoveFile", "Signature", "Error", "ActionText", "UIText", "TextStyle", "InstallExecuteSequence", "InstallUISequence", "AdminExecuteSequence",
+        "AdminUISequence", "AdvtExecuteSequence", "MsiDigitalCertificate", "MsiDigitalSignature", "MsiPackageCertificate", "MsiPatchCertificate", "MsiPatchHeaders", "ModuleSignature", "ModuleComponents", "ModuleDependency", "ModuleExclusion"
+    };
+    private static readonly HashSet<string> Dialogs = new(StringComparer.Ordinal) { "Dialog", "Control", "ControlEvent", "ControlCondition", "EventMapping", "RadioButton", "ListBox", "ComboBox", "ListView", "CheckBox", "Billboard", "BBControl", "MsiEmbeddedUI" };
+
     /// <summary>
     /// Converts the package to a project: files are extracted to a folder and everything the editor understands becomes
     /// editable from scratch. The original's own dialogs and unusual tables are not carried over.
     /// </summary>
-    public PackageProject ConvertToProject(string folder, CancellationToken cancellationToken = default)
+    /// <param name="notes">Receives a sentence for everything that was left out or changed.</param>
+    public PackageProject ConvertToProject(string folder, CancellationToken cancellationToken = default, ICollection<string>? notes = null)
     {
         var project = ProjectSerializer.Clone(Model);
-        var files = Path.Combine(folder, "files");
-        ExtractFiles(f => Path.Combine(files, Path.Combine([.. Model.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])), cancellationToken);
-        foreach (var file in project.Files)
-        {
-            file.SourcePath = Path.Combine("files", Path.Combine([.. Model.GetDirectoryChain(file.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(file.Name)]));
-            file.ExtraAttributes = 0;
-        }
+        MergeDuplicateFiles(project, notes);
+        var paths = project.Files.ToDictionary(f => f.Id, f => Path.Combine("files", Path.Combine([.. project.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])));
+        ExtractFiles(f => paths.TryGetValue(f.Id, out var path) ? Path.Combine(folder, path) : null, cancellationToken);
+        foreach (var file in project.Files) (file.SourcePath, file.ExtraAttributes) = (paths[file.Id], 0);
+        NoteOmissions(notes);
+
+        // Packages may use folders every computer has without listing them.
+        foreach (var id in project.Shortcuts.Select(s => s.DirectoryId).Concat(project.Files.Select(f => f.DirectoryId)).Distinct().ToList())
+            if (WellKnownFolders.Find(id) is not null && project.Directories.All(d => d.Id != id)) project.Directories.Add(new() { Id = id, ParentId = DirectoryExtensions.Root });
 
         // Find the main application folder and give it the standard key.
         if (project.Directories.All(d => d.Id != PackageProject.InstallDirId))
@@ -331,6 +343,10 @@ public sealed class MsiDocument : PackageDocument
             else project.ResetInstallFolder();
         }
         if (project.Directories.FirstOrDefault(d => d.Id == DirectoryExtensions.Root) is { } root) project.Directories.Remove(root);
+
+        // Windows ignores a start folder that does not exist. Use the program's own.
+        foreach (var shortcut in project.Shortcuts.Where(x => x.WorkingDirectoryId.Length > 0 && project.Directories.All(d => d.Id != x.WorkingDirectoryId)))
+            shortcut.WorkingDirectoryId = project.Files.FirstOrDefault(f => f.Id == shortcut.TargetFileId)?.DirectoryId ?? "";
 
         // Shortcut key paths are generated again by the build.
         var shortcutComponents = project.Shortcuts.Select(s => s.ComponentId).ToHashSet();
@@ -350,7 +366,12 @@ public sealed class MsiDocument : PackageDocument
         foreach (var action in project.CustomActions.ToList())
         {
             // Script and other legacy types have no project equivalent, and unscheduled ones only served the old dialogs.
-            if (action.Kind == CustomActionKind.Other || action.Sequence == CustomActionSequence.NotScheduled || action.Name == "SetArpInstallLocation") { project.CustomActions.Remove(action); continue; }
+            if (action.Kind == CustomActionKind.Other || action.Sequence == CustomActionSequence.NotScheduled || action.Name == "SetArpInstallLocation") 
+            {
+                project.CustomActions.Remove(action);
+                if (action.Kind == CustomActionKind.Other) notes?.Add($"The custom action '{action.Name}' was left out, because it uses a script or another method that projects do not support.");
+                continue;
+            }
             if (action.ImportedBinary is { } binary)
             {
                 var name = Names.FileSystemSafe(binary) + (action.Kind == CustomActionKind.CallEmbeddedDll ? ".dll" : ".exe");
@@ -365,6 +386,12 @@ public sealed class MsiDocument : PackageDocument
             for (var i = sequence.FindIndex(s => s.Action == action.Name) - 1; i >= 0; i--)
                 if (MsiStandard.IsExecuteAction(sequence[i].Action)) { (action.Position, action.Anchor) = (ActionPosition.After, sequence[i].Action); break; }
             if (!MsiStandard.IsExecuteAction(action.Anchor)) action.Anchor = "CostFinalize";
+            // Deferred actions belong between these two, whatever the original order around them was.
+            if (action.Timing is not CustomActionTiming.Immediate && action.Sequence != CustomActionSequence.UserInterface)
+            {
+                if (action.Anchor == "InstallFinalize") action.Position = ActionPosition.Before;
+                else if (MsiStandard.Preparation.Contains(action.Anchor) || action is { Anchor: "InstallInitialize", Position: ActionPosition.Before }) (action.Position, action.Anchor) = (ActionPosition.After, "InstallInitialize");
+            }
         }
 
         project.Formats = PackageFormats.Both;
@@ -373,6 +400,39 @@ public sealed class MsiDocument : PackageDocument
         foreach (var shortcut in project.Shortcuts.Where(s => s.TargetFileId.Length > 0).DistinctBy(s => s.TargetFileId))
             project.Applications.Add(new() { Id = Names.UniqueId("App", project.Applications.Select(a => a.Id)), DisplayName = shortcut.Name, FileId = shortcut.TargetFileId, Arguments = shortcut.Arguments });
         return project;
+    }
+
+    /// <summary>Some tools list a file twice in one folder, in different versions. Windows keeps the newest, and so does the project.</summary>
+    private static void MergeDuplicateFiles(PackageProject project, ICollection<string>? notes)
+    {
+        foreach (var group in project.Files.GroupBy(f => (f.DirectoryId, f.Name.ToLowerInvariant())).Where(g => g.Count() > 1).ToList())
+        {
+            var kept = group.OrderByDescending(f => Version.TryParse(f.Version, out var v) ? v : new Version(0, 0)).ThenByDescending(f => f.Sequence).First();
+            foreach (var file in group.Where(f => f != kept))
+            {
+                project.Files.Remove(file);
+                foreach (var s in project.Shortcuts.Where(s => s.TargetFileId == file.Id)) s.TargetFileId = kept.Id;
+                foreach (var s in project.Services.Where(s => s.FileId == file.Id)) s.FileId = kept.Id;
+                foreach (var a in project.CustomActions.Where(a => a.Source == file.Id)) a.Source = kept.Id;
+                foreach (var p in project.Permissions.Where(p => p.Target == PermissionTarget.File && p.TargetId == file.Id).ToList()) p.TargetId = kept.Id;
+                foreach (var r in project.Registry) r.Value = r.Value.Replace($"[#{file.Id}]", $"[#{kept.Id}]").Replace($"[!{file.Id}]", $"[!{kept.Id}]");
+            }
+            notes?.Add($"'{kept.Name}' was in the package {group.Count()} times for the same folder. The newest version was kept.");
+        }
+    }
+
+    private void NoteOmissions(ICollection<string>? notes)
+    {
+        if (notes is null) return;
+        var filled = database.GetTables().Where(t => t[0] != '_' && database.ReadTable(t).Any()).ToList();
+        if (filled.Any(Dialogs.Contains)) notes.Add("The setup windows were left out. Design new ones on the Setup wizard page.");
+        var conditional = database.ReadTable("Component").Count(r => r.TextOrNull("Condition") is not null);
+        if (conditional > 0) notes.Add($"{conditional} component{(conditional == 1 ? " was" : "s were")} installed only under a condition. The project always installs what is in {(conditional == 1 ? "it" : "them")}.");
+        // Tables that authoring tools add for their own use mean nothing without their custom actions.
+        var standard = filled.Where(t => !Carried.Contains(t) && !Dialogs.Contains(t) && MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
+        if (standard.Count > 0) notes.Add($"These tables were left out: {string.Join(", ", standard)}.");
+        var custom = filled.Where(t => !MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
+        if (custom.Count > 0) notes.Add($"These tables of the original authoring tool were left out: {string.Join(", ", custom)}.");
     }
 
     private static void RenameDirectory(PackageProject project, string from, string to)
