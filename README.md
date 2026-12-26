@@ -52,7 +52,7 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 
 - An MSIX must be signed before Windows installs it. The Signing page can create a test certificate and download Microsoft's SignTool from nuget.org.
 - Windows Installer keeps an installed file whose version is higher than the one in the package. If your versions do not always go up, choose Always replace on the General page, or for single files on the Files page. Give it a previous MSI and every build warns about files an upgrade would not replace.
-- Opening an MSI reads its tables only. Files are unpacked when you import it, extract them or save it.
+- Opening an MSI reads its tables only. Its files are only unpacked when you import it or extract them.
 - Drivers, certificates, scheduled tasks and accounts are installed by custom actions that call `pnputil`, `certutil`, `schtasks` and Windows PowerShell. An MSIX cannot contain them; the build says what it leaves out.
 - Do not put passwords in a package. Use a property such as `[SERVICEPASSWORD]` and pass its value when installing. Service passwords typed into a project are also part of its recovery copy; the signing password is never saved.
 - If the window stays blank in a virtual machine, set `OPENPACKAGER_SOFTWARE_RENDERING=1`.

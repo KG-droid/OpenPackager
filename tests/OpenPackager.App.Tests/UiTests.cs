@@ -400,6 +400,13 @@ public sealed class UiTests : IDisposable
         await Shoot(window, "02-import-result");
     });
 
+    /// <summary>A change can start another refresh while one is running.</summary>
+    private static async Task Rendered(LogoPage page)
+    {
+        Task current;
+        do { current = page.Rendering; await current; } while (current != page.Rendering);
+    }
+
     [Fact]
     public Task The_logo_page_makes_every_size_and_lets_one_be_replaced() => Run(async () =>
     {
@@ -409,19 +416,19 @@ public sealed class UiTests : IDisposable
         var workspace = main.Workspace!;
         workspace.NavigateTo("logo");
         var page = workspace.Page<LogoPage>()!;
-        await page.Rendering;
+        await Rendered(page);
         await Shoot(window, "70-logo-none");
         Assert.Equal(6, page.Groups.Count);
 
         var picture = Path.Combine(folder, "logo.png");
         using (var placeholder = OpenPackager.Core.Services.LogoImages.Placeholder("N")) File.WriteAllBytes(picture, OpenPackager.Core.Services.LogoImages.Render(placeholder, 512, 512));
         await page.UseAsync(picture);
-        await page.Rendering;
+        await Rendered(page);
         Assert.True(page.HasLogo);
         var tile = page.Groups.Single(g => g.Title == "Wide tile").Tiles[^1];
         Assert.Equal("620 x 300", tile.Size);
         await page.ReplaceWithAsync(tile, picture);
-        await page.Rendering;
+        await Rendered(page);
         Assert.True(tile.IsOwn);
         Assert.Single(workspace.Model.LogoImages);
         await Shoot(window, "71-logo");
@@ -429,7 +436,7 @@ public sealed class UiTests : IDisposable
         window.GetVisualDescendants().OfType<LogoView>().Single().GetVisualDescendants().OfType<ScrollViewer>().First().Offset = new(0, 560);
         await Shoot(window, "72-logo-dark");
         page.ResetCommand.Execute(tile);
-        await page.Rendering;
+        await Rendered(page);
         Assert.False(tile.IsOwn);
         Assert.Empty(workspace.Model.LogoImages);
 
@@ -458,18 +465,18 @@ public sealed class UiTests : IDisposable
         main.Show(MsixDocument.Open(path));
         main.Workspace!.NavigateTo("logo");
         var page = main.Workspace.Page<LogoPage>()!;
-        await page.Rendering;
+        await Rendered(page);
         Assert.Equal(6, page.Groups.Count);
         var before = page.Groups[0].Tiles[0].Data;
         var picture = Path.Combine(folder, "logo.png");
         using (var placeholder = OpenPackager.Core.Services.LogoImages.Placeholder("Z")) File.WriteAllBytes(picture, OpenPackager.Core.Services.LogoImages.Render(placeholder, 512, 512));
         await page.UseAsync(picture);
-        await page.Rendering;
+        await Rendered(page);
         Assert.All(page.Groups.SelectMany(g => g.Tiles), t => Assert.True(t.IsOwn));
         Assert.NotEqual(before, page.Groups[0].Tiles[0].Data);
         await Shoot(window, "75-logo-msix");
         page.ResetCommand.Execute(page.Groups[0].Tiles[0]);
-        await page.Rendering;
+        await Rendered(page);
         Assert.Equal(before, page.Groups[0].Tiles[0].Data);
     });
 

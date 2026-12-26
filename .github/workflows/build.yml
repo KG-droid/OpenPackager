@@ -15,9 +15,12 @@ jobs:
       - run: dotnet build -c Release
       - run: dotnet run --project tests/OpenPackager.Tests -c Release --no-build
       - run: dotnet run --project tests/OpenPackager.App.Tests -c Release --no-build
-      - run: dotnet publish src/OpenPackager.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-      - run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+      - if: ${{ !cancelled() }}
+        run: dotnet publish src/OpenPackager.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - if: ${{ !cancelled() }}
+        run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
       - name: Install and remove real packages
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: tests/install-test.ps1 -Opkg "$PWD/publish/opkg.exe" -App "$PWD/publish/OpenPackager.exe" -Pictures "$PWD/pictures"
       - uses: actions/upload-artifact@v6
