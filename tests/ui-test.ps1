@@ -98,6 +98,9 @@ try {
     if (@(Texts | Where-Object Name -eq 'That was it')) { [void](Find 'Finish ended the tour' -seconds 1) }
 
     Write-Host 'Adding a registry value with the keyboard'
+    # The menu followed the tour to its end. Turn the wheel until the start is in view.
+    [void][Mouse]::SetCursorPos(140, 400)
+    for ($i = 0; $i -lt 25; $i++) { [Mouse]::mouse_event(0x800, 0, 0, 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
     Click 'Registry' $menu -then 'HKEY_LOCAL_MACHINE'
     Click 'Add value'
     Click 'Text' -then 'New key'

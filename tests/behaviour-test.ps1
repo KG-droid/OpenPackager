@@ -220,7 +220,8 @@ msiexec /i C:\Users\Public\opplain\user.msi /qn /l*v C:\Users\Public\opplain\ins
 echo installed %errorlevel%
 if exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files there
 if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Op User*" echo shortcut there
-reg query HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall /s /f "Op User" /d
+reg query HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall /s
+reg query HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall /s /f "Op User" /d
 msiexec /x C:\Users\Public\opplain\user.msi /qn
 echo removed %errorlevel%
 if not exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files gone
@@ -234,7 +235,8 @@ if not exist "%LOCALAPPDATA%\Programs\Op User\opprobe.exe" echo files gone
     Check 'its shortcut is in the profile' { $said -match 'shortcut there' }
     Check 'it is listed for this user' { $said -match 'DisplayName\s+REG_SZ\s+Op User' }
     Check 'removes without administrator rights' { $said -match 'removed 0' -and $said -match 'files gone' }
-    if ($said -notmatch 'installed 0') { Write-Host $said; Get-Content "$public\install.log" -ErrorAction Ignore | Select-String 'return value 3', 'error', 'polic' | Select-Object -First 12 | Out-Host }
+    Write-Host $said
+    if ($said -notmatch 'installed 0') { Get-Content "$public\install.log" -ErrorAction Ignore | Select-String 'return value 3', 'error', 'polic' | Select-Object -First 12 | Out-Host }
 }
 finally {
     if ($null -ne $oldValue) { Set-ItemProperty $policy DisableMSI $oldValue } elseif ($hadPolicy) { Remove-ItemProperty $policy DisableMSI } else { Remove-Item $policy }
