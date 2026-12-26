@@ -275,6 +275,18 @@ Msi "/i `"$again`""
 Check 'captured package installs' { (Test-Path 'C:\Program Files\Contoso Setup\contoso.exe') -and (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'captured' }
 Msi "/x `"$again`""
 
+Write-Host 'Capturing in a virtual machine (this computer stands in for it)'
+Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
+$machine = "$work\machine"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in.ps1" $Opkg $setup $machine | Out-Host
+$state = Get-Content "$machine\Job\state.json" -Raw | ConvertFrom-Json
+Check 'the machine hands over the project' { $state.Step -eq 'Done' -and (Test-Path "$machine\Job\project.zip") }
+Check 'the machine goes back to its checkpoint' { (Get-Content "$machine\calls.txt") -join ',' -eq 'Restore Clean,Start,Restore Clean' }
+if ($state.Step -ne 'Done') { $state | ConvertTo-Json -Depth 3 | Out-Host }
+Expand-Archive "$machine\Job\project.zip" "$machine\result"
+Check 'the project has the program' { Test-Path "$machine\result\App\contoso.exe" }
+Start-Setup $setup '/uninstall /quiet' | Out-Null
+
 Write-Host 'Several languages in one MSI'
 $c.Msi.Language = 1031; $c.Msi.Ui = 'Wizard'; $c.SetupLanguages = @(@{ Id = 'en'; Code = 1033 }, @{ Id = 'fr'; Code = 1036 })
 $c | ConvertTo-Json -Depth 20 | Set-Content "$work\captured\languages.opkg"

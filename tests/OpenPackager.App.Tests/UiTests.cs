@@ -183,6 +183,15 @@ public sealed class UiTests : IDisposable
         var programs = Directory.CreateDirectory(Path.Combine(folder, "programs")).FullName;
         var tool = main.ShowTool(new CaptureViewModel(main, new([programs], [], [], []), Path.Combine(folder, "before.bin")));
         await Shoot(window, "70-capture");
+        tool.Machines = [new("Windows 11 test", "Off", ["Clean", "With Office"])];
+        tool.Machine = tool.Machines[0];
+        tool.IsHyperV = true;
+        await Shoot(window, "75-capture-hyperv");
+        tool.Machines = [new("Windows 11 test", "Off", ["Clean", "With Office"]), new("Other", "Off", ["Fresh"])];
+        tool.Machine = tool.Machines[1];
+        await Shoot(window, "75-capture-hyperv");
+        Assert.Equal("Fresh", tool.Checkpoint);
+        tool.IsComputer = true;
         await tool.StartCommand.ExecuteAsync(null);
         Assert.True(tool.IsInstalling);
         await Shoot(window, "71-capture-wait");

@@ -64,6 +64,38 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task A_machine_captures_through_a_shared_folder()
+    {
+        using var sample = new Sample();
+        var cancel = TestContext.Current.CancellationToken;
+        var programs = Directory.CreateDirectory(Path.Combine(sample.Folder, "programs")).FullName;
+        var setup = Path.Combine(sample.Folder, "setup.cmd");
+        File.WriteAllText(setup, "exit 0");
+        var machine = CaptureMachine.Prepare(setup, "/quiet", false, "capture guest", Path.Combine(sample.Folder, "machine"));
+        var job = Path.Combine(machine.Folder, "Job");
+        Assert.True(File.Exists(Path.Combine(job, "Setup", "setup.cmd")));
+        Assert.Contains(@"C:\OpenPackager\Job", File.ReadAllText(machine.WriteSandboxFile()));
+        Assert.True(Directory.EnumerateFiles(Path.Combine(machine.Folder, "Program"), "dotnet.exe", SearchOption.AllDirectories).Any() || Directory.GetFiles(Path.Combine(machine.Folder, "Program")).Length > 0);
+
+        // The guest runs here instead of in another Windows.
+        var guest = Task.Run(() => CaptureGuest.Run(job, new CaptureScope([programs], [], [], []), Path.Combine(sample.Folder, "before.bin")), cancel);
+        await machine.WaitAsync(s => s.Step == CaptureStep.Installing, null, cancel);
+        Assert.Equal(0, (await machine.WaitAsync(s => s.SetupCode is not null, null, cancel)).SetupCode);
+        foreach (var name in (string[])["Contoso", "Junk"]) { Directory.CreateDirectory(Path.Combine(programs, name)); File.WriteAllText(Path.Combine(programs, name, "app.exe"), name); }
+        machine.Finish();
+        var review = await machine.WaitAsync(s => s.Step == CaptureStep.Review, null, cancel);
+        Assert.NotEmpty(review.Groups);
+        machine.Choose(review.Groups);
+        var target = Path.Combine(sample.Folder, "result");
+        var project = ProjectSerializer.Load(machine.Extract(await machine.WaitAsync(s => s.Step == CaptureStep.Done, null, cancel), target));
+        Assert.Equal(2, project.Files.Count);
+        Assert.All(project.Files, f => Assert.True(File.Exists(Path.Combine(target, f.SourcePath))));
+        Assert.Equal(0, await guest);
+
+        Assert.Equal(["A", "B"], CaptureMachine.ParseList("""[{"Name":"B","State":"Off","Checkpoints":["Clean"]},{"Name":"A","State":"Running","Checkpoints":[]}]""").Select(v => v.Name));
+    }
+
+    [Fact]
     public void Noise_from_windows_is_left_out()
     {
         var scope = CaptureScope.Default();

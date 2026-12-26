@@ -19,9 +19,10 @@ const string help = """
       opkg build <file.opkg> [--msi] [--msix] [--out <folder>] [--version V] [--var NAME=VALUE]... [--no-sign]
       opkg validate <file.opkg>
 
-    Capture an installer (really installs it, so use a virtual machine)
-      opkg capture run <setup.exe> <folder> [--args "/quiet"]
-                                                  Compare before and after, and create a project from that
+    Capture an installer
+      opkg capture run <setup.exe> <folder> [--args "/quiet"] [--sandbox | --vm <name> [--checkpoint <name>]]
+                       [--whole-folder]           Compare before and after, and create a project from that.
+                                                  Installs on this computer without --sandbox or --vm.
       opkg capture start                          The same in two steps: look, then install by hand,
       opkg capture finish <folder>                then compare
 
@@ -181,9 +182,33 @@ async Task<int> Run(string[] args)
         case "capture":
         {
             var step = line.Next("step (run, start or finish)");
+            if (step == "guest") return CaptureGuest.Run(line.Next("folder"));
             if (step is not ("run" or "start" or "finish")) throw new UsageException("Use capture run, start or finish.");
             var setup = step == "run" ? Path.GetFullPath(line.Next("setup program")) : "";
             var folder = step == "start" ? "" : Path.GetFullPath(line.Next("folder"));
+            if (step == "run" && (line.Flag("sandbox") || line.Option("vm") is not null))
+            {
+                var arguments = line.Option("args") ?? "";
+                var machine = CaptureMachine.Prepare(setup, arguments, line.Flag("whole-folder"), "capture guest");
+                try
+                {
+                    if (line.Option("vm") is { } vm) machine.StartHyperV(vm, line.Option("checkpoint") ?? "", arguments.Length > 0); else machine.StartSandbox();
+                    var says = new Progress<BuildProgress>(p => Console.WriteLine(p.Message));
+                    await machine.WaitAsync(s => s.Step >= CaptureStep.Installing, says, cancel.Token);
+                    if (arguments.Length == 0) { Console.WriteLine("Finish the installation, then press Enter here."); Console.ReadLine(); }
+                    else if ((await machine.WaitAsync(s => s.SetupCode is not null, says, cancel.Token)).SetupCode is var code and not (0 or 3010 or 1641)) throw new BuildException($"The setup program ended with code {code}.");
+                    machine.Finish();
+                    var found = await machine.WaitAsync(s => s.Step >= CaptureStep.Review, says, cancel.Token);
+                    if (found.Groups.Count == 0) throw new BuildException("Nothing changed.");
+                    foreach (var g in found.Groups) Console.WriteLine($"{(g.Include ? "+" : "-")} {g.Name} ({g.Items.Count})");
+                    machine.Choose(found.Groups);
+                    var done = await machine.WaitAsync(s => s.Step == CaptureStep.Done, says, cancel.Token);
+                    foreach (var note in done.Notes) Console.WriteLine("note: " + note);
+                    Console.WriteLine($"Created {machine.Extract(done, folder)}");
+                    return 0;
+                }
+                finally { machine.Stop(); }
+            }
             var scope = CaptureScope.Default();
             var before = step == "finish" ? ComputerSnapshot.Load(ComputerSnapshot.DefaultPath) : ComputerSnapshot.Take(scope, null, cancel.Token);
             if (step == "start") { before.Save(ComputerSnapshot.DefaultPath); Console.WriteLine("Install the program now, then run: opkg capture finish <folder>"); return 0; }
@@ -370,7 +395,7 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];
 

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenPackager.App.Services;
 using OpenPackager.Core.Capture;
+using OpenPackager.Core.Testing;
 
 namespace OpenPackager.App.ViewModels;
 
@@ -18,6 +19,8 @@ public sealed partial class CaptureRow(CapturedGroup group) : ObservableObject
     [ObservableProperty] public partial bool IsOpen { get; set; }
 }
 
+public enum CapturePlace { Sandbox, HyperV, Computer }
+
 /// <summary>Finds out what a setup program does by comparing the computer before and after it, and makes a project of that.</summary>
 public sealed partial class CaptureViewModel : ToolViewModel
 {
@@ -25,13 +28,17 @@ public sealed partial class CaptureViewModel : ToolViewModel
     private readonly string snapshotPath;
     private ComputerSnapshot? before;
     private CapturedChanges? changes;
+    private CaptureMachine? machine;
+    private IReadOnlyList<CapturedGroup> groups = [];
+    public const string GuestArgument = "--capture-guest";
 
     public CaptureViewModel(MainWindowViewModel main, CaptureScope? scope = null, string? snapshotPath = null) : base(main)
     {
         this.scope = scope ?? CaptureScope.Default();
         this.snapshotPath = snapshotPath ?? ComputerSnapshot.DefaultPath;
+        Place = scope is not null ? CapturePlace.Computer : IsSandboxAvailable ? CapturePlace.Sandbox : HasHyperV ? CapturePlace.HyperV : CapturePlace.Computer;
         // The setup may have restarted Windows.
-        if (File.Exists(this.snapshotPath)) { IsInstalling = true; Status = $"The capture that began on {File.GetLastWriteTime(this.snapshotPath):g} is still open."; }
+        if (File.Exists(this.snapshotPath)) { Place = CapturePlace.Computer; IsInstalling = true; Status = $"The capture that began on {File.GetLastWriteTime(this.snapshotPath):g} is still open."; }
     }
 
     public override string Title => "Capture an installer";
@@ -44,6 +51,93 @@ public sealed partial class CaptureViewModel : ToolViewModel
     [NotifyPropertyChangedFor(nameof(IsStarting))]
     public partial bool IsReviewing { get; set; }
     public bool IsStarting => !IsInstalling && !IsReviewing;
+
+    // ---- Where the setup runs ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSandbox), nameof(IsHyperV), nameof(IsComputer), nameof(InstallHint))]
+    public partial CapturePlace Place { get; set; }
+    public bool IsSandbox { get => Place == CapturePlace.Sandbox; set { if (value) Place = CapturePlace.Sandbox; } }
+    public bool IsHyperV { get => Place == CapturePlace.HyperV; set { if (value) { Place = CapturePlace.HyperV; if (Machines.Count == 0) _ = FindMachines(false); } } }
+    public bool IsComputer { get => Place == CapturePlace.Computer; set { if (value) Place = CapturePlace.Computer; } }
+    public bool IsSandboxAvailable { get; } = SandboxTest.IsAvailable;
+    public bool HasHyperV { get; } = CaptureMachine.HasHyperV;
+
+    [ObservableProperty] public partial IReadOnlyList<VirtualMachine> Machines { get; set; } = [];
+    [ObservableProperty] public partial VirtualMachine? Machine { get; set; }
+    private const string AsItIs = "As it is now";
+    public IReadOnlyList<string> Checkpoints => [.. Machine?.Checkpoints.Distinct() ?? [], AsItIs];
+    [ObservableProperty] public partial string? Checkpoint { get; set; }
+    partial void OnMachineChanged(VirtualMachine? value) 
+    {
+        // The list first, because it clears the choice.
+        OnPropertyChanged(nameof(Checkpoints));
+        Checkpoint = Checkpoints[0];
+    }
+    [ObservableProperty] public partial bool NeedsRights { get; set; }
+    [ObservableProperty] public partial bool IsQuiet { get; set; }
+    [ObservableProperty] public partial bool WholeFolder { get; set; }
+
+    [RelayCommand]
+    private async Task TurnOnSandbox()
+    {
+        if (await Shell.RunAsync("Turning on Windows Sandbox", (_, cancel) => SandboxTest.EnableAsync(cancel))) await Shell.AskAsync("Restart Windows", "Windows Sandbox is ready after a restart.", "OK");
+    }
+
+    [RelayCommand] private Task ShowMachines() => FindMachines(true);
+    private async Task FindMachines(bool elevate)
+    {
+        try
+        {
+            var found = await CaptureMachine.ListAsync(elevate, default);
+            NeedsRights = found is null;
+            Machines = found ?? [];
+            Machine ??= Machines.FirstOrDefault();
+            if (elevate && found is { Count: 0 }) Shell.Notify("There are no virtual machines on this computer.");
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or System.Text.Json.JsonException) { NeedsRights = true; }
+    }
+
+    public string InstallHint => Place switch
+    {
+        CapturePlace.Sandbox => "Finish the installation in the sandbox window, then continue here. Set the program up the way it should be for everyone first: anything you change in it now is captured too.",
+        CapturePlace.HyperV => "Finish the installation in the virtual machine, then continue here. Set the program up the way it should be for everyone first: anything you change in it now is captured too.",
+        _ => "Finish the installation, then continue. Set the program up the way it should be for everyone first: anything you change in it now is captured too. If the setup restarts Windows, open this page again afterwards."
+    };
+
+    private async Task StartMachine()
+    {
+        if (IsHyperV && Machine is null) { await Shell.AskAsync("Choose a virtual machine", "Choose the Hyper-V machine that the setup should run in.", "OK"); return; }
+        if (IsHyperV && Checkpoint is not null && Checkpoint != AsItIs && await Shell.AskAsync($"Go back to {Checkpoint}?", $"Everything done in {Machine!.Name} since that checkpoint is lost. The machine goes back to it again after the capture.", "Go back and capture", "Cancel") != 0) return;
+        if (IsHyperV && Checkpoint is null) return;
+        if (IsHyperV && IsQuiet && SetupPath.Length == 0) { await Shell.AskAsync("Choose the setup program", "Without anyone at the screen, OpenPackager has to start the setup itself.", "OK"); return; }
+        CaptureState state = null!;
+        var ok = await Shell.RunAsync(IsSandbox ? "Starting Windows Sandbox" : $"Starting {Machine!.Name}", async (progress, cancel) =>
+        {
+            progress.Report(new("Copying files"));
+            await Task.Run(() =>
+            {
+                CaptureMachine.CleanUp();
+                machine = CaptureMachine.Prepare(SetupPath, Arguments, WholeFolder && SetupPath.Length > 0, GuestArgument);
+                if (IsSandbox) machine.StartSandbox(); else machine.StartHyperV(Machine!.Name, Checkpoint == AsItIs ? "" : Checkpoint!, IsQuiet);
+            }, cancel);
+            state = await machine!.WaitAsync(s => s.Step >= CaptureStep.Installing, progress, cancel);
+        });
+        if (!ok) { machine?.Stop(); machine = null; return; }
+        (IsInstalling, Status) = (true, SetupPath.Length > 0 ? $"{Path.GetFileName(SetupPath)} was started." : "Ready. Now install the program.");
+        _ = Watch(machine!);
+    }
+
+    /// <summary>Says when the setup has ended, or when the machine was closed.</summary>
+    private async Task Watch(CaptureMachine watched)
+    {
+        try
+        {
+            var state = await watched.WaitAsync(s => s.SetupCode is not null || s.Step > CaptureStep.Installing || machine != watched, null, default);
+            if (machine == watched && state.Step == CaptureStep.Installing) Status = state.SetupCode is 0 or 3010 or 1641 ? "The setup has ended." : $"The setup ended with code {state.SetupCode}.";
+        }
+        catch (Core.Services.BuildException ex) { if (machine == watched && IsInstalling) { Restart(); await Shell.AskAsync("The capture ended", ex.Message, "OK"); } }
+    }
 
     [ObservableProperty] public partial string SetupPath { get; set; } = "";
     [ObservableProperty] public partial string Arguments { get; set; } = "";
@@ -58,6 +152,7 @@ public sealed partial class CaptureViewModel : ToolViewModel
     private async Task Start()
     {
         if (SetupPath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) { await Shell.AskAsync("An MSI needs no capture", "Import it instead. That reads everything the MSI does from the file itself, without installing it.", "OK"); return; }
+        if (!IsComputer) { await StartMachine(); return; }
         if (!await Shell.RunAsync("Looking at this computer", (progress, cancel) => Task.Run(() => { before = ComputerSnapshot.Take(scope, progress, cancel); before.Save(snapshotPath); }, cancel))) return;
         (IsInstalling, Status) = (true, "The first look is done. Now install the program.");
         if (SetupPath.Length == 0) return;
@@ -68,6 +163,14 @@ public sealed partial class CaptureViewModel : ToolViewModel
     [RelayCommand]
     private async Task Finish()
     {
+        if (machine is not null)
+        {
+            CaptureState state = null!;
+            machine.Finish();
+            if (!await Shell.RunAsync("Comparing", async (progress, cancel) => state = await machine.WaitAsync(s => s.Step >= CaptureStep.Review, progress, cancel))) return;
+            Review(state.Groups, state.Notes, state.ProgramName);
+            return;
+        }
         if (!await Shell.RunAsync("Comparing", (progress, cancel) => Task.Run(() =>
         {
             before ??= ComputerSnapshot.Load(snapshotPath);
@@ -75,16 +178,25 @@ public sealed partial class CaptureViewModel : ToolViewModel
             progress.Report(new("Finding the differences"));
             changes = CapturedChanges.Find(before, after);
         }, cancel))) return;
-        Rows = [.. changes!.Groups.Select(g => new CaptureRow(g))];
-        Notes = changes.Notes;
-        Summary = Rows.Count == 0 ? "Nothing changed. Did the setup finish?" : changes.Program is { } p ? $"{p.Name} {p.Version}".Trim() : "What the setup added";
-        (IsInstalling, IsReviewing) = (Rows.Count == 0, Rows.Count > 0);
-        if (Rows.Count == 0) Status = Summary;
+        Review(changes!.Groups, changes.Notes, changes.Program is { } p ? $"{p.Name} {p.Version}".Trim() : "");
+    }
+
+    private void Review(IReadOnlyList<CapturedGroup> found, IReadOnlyList<string> notes, string program)
+    {
+        groups = found;
+        Rows = [.. found.Select(g => new CaptureRow(g))];
+        Notes = notes;
+        Summary = program.Length > 0 ? program : found.Count > 0 ? "What the setup added" : "Nothing changed. Did the setup finish?";
+        // On this computer the comparison can be repeated. A machine compares once.
+        (IsInstalling, IsReviewing) = (found.Count == 0 && machine is null, found.Count > 0 || machine is not null);
+        if (found.Count == 0) Status = Summary;
     }
 
     [RelayCommand]
     private void Restart()
     {
+        machine?.Stop();
+        machine = null;
         File.Delete(snapshotPath);
         (before, changes, IsInstalling, IsReviewing) = (null, null, false, false);
     }
@@ -95,7 +207,14 @@ public sealed partial class CaptureViewModel : ToolViewModel
         if (await Shell.PickFolderAsync("Choose a folder for the project and its files") is not { } folder) return;
         if (Directory.EnumerateFileSystemEntries(folder).Any() && await Shell.AskAsync("This folder is not empty", "Files with the same names will be replaced.", "Use this folder", "Cancel") != 0) return;
         var (path, notes) = ("", new List<string>());
-        if (!await Shell.RunAsync("Creating the project", (progress, cancel) => Task.Run(() => path = CaptureProject.Save(changes!, folder, notes, progress, cancel), cancel))) return;
+        if (!await Shell.RunAsync("Creating the project", async (progress, cancel) =>
+        {
+            if (machine is null) { path = await Task.Run(() => CaptureProject.Save(changes!, folder, notes, progress, cancel), cancel); return; }
+            machine.Choose(groups);
+            var done = await machine.WaitAsync(s => s.Step == CaptureStep.Done, progress, cancel);
+            path = await Task.Run(() => machine.Extract(done, folder), cancel);
+            notes.AddRange(done.Notes);
+        })) return;
         Restart();
         if (notes.Count > 0) await Shell.AskAsync("Project created", $"Please check:\n\n{string.Join("\n\n", notes)}\n\nThis list is also in \"Capture notes.txt\" in the project's folder.", "OK");
         await Main.OpenAsync(path);

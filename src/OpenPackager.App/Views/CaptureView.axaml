@@ -4,19 +4,32 @@
     <ScrollViewer IsVisible="{Binding IsStarting}">
       <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680"><StackPanel Spacing="16">
         <StackPanel Spacing="8">
-          <TextBlock Classes="section" Text="Before you start" />
-          <TextBlock TextWrapping="Wrap" Text="The setup really installs the program on this computer. A clean virtual machine gives the best result, because there is nothing else that changes and the program's shared parts are not there yet." />
-          <TextBlock TextWrapping="Wrap" Text="Close other programs first. Check that the program's license lets you package it again." />
+          <TextBlock Classes="section" Text="Where should the setup run?" />
+          <RadioButton GroupName="Place" IsChecked="{Binding IsSandbox}" IsEnabled="{Binding IsSandboxAvailable}"><StackPanel><TextBlock Text="Windows Sandbox" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="A clean Windows that is thrown away when you close it. Best for most programs." /></StackPanel></RadioButton>
+          <Button Margin="28,0,0,4" HorizontalAlignment="Left" Content="Turn on Windows Sandbox" ToolTip.Tip="Needs administrator rights and a restart" IsVisible="{Binding !IsSandboxAvailable}" Command="{Binding TurnOnSandboxCommand}" />
+          <RadioButton GroupName="Place" IsChecked="{Binding IsHyperV}" IsEnabled="{Binding HasHyperV}"><StackPanel><TextBlock Text="My Hyper-V virtual machine" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="For a setup that restarts Windows, or that needs something you installed there before." /></StackPanel></RadioButton>
+          <RadioButton GroupName="Place" IsChecked="{Binding IsComputer}"><StackPanel><TextBlock Text="This computer" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Really installs the program here. Close other programs first." /></StackPanel></RadioButton>
+        </StackPanel>
+        <StackPanel Spacing="16" IsVisible="{Binding IsHyperV}">
+          <Button HorizontalAlignment="Left" Content="Show my virtual machines" ToolTip.Tip="Windows asks for administrator rights" IsVisible="{Binding NeedsRights}" Command="{Binding ShowMachinesCommand}" />
+          <Grid ColumnDefinitions="*,14,*" IsVisible="{Binding Machines.Count}">
+            <c:Field Label="Virtual machine"><ComboBox ItemsSource="{Binding Machines}" SelectedItem="{Binding Machine}" /></c:Field>
+            <c:Field Grid.Column="2" Label="Start from checkpoint"><ComboBox ItemsSource="{Binding Checkpoints}" SelectedItem="{Binding Checkpoint}" /></c:Field>
+          </Grid>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Windows asks for the user name and password of an administrator in the machine. Afterwards the machine goes back to how it was. It needs no network, but it needs Windows 10 or later." />
         </StackPanel>
         <c:Field Label="Setup program" Hint="Leave it empty to start it yourself."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseSetupCommand}" /><TextBox Text="{Binding SetupPath}" PlaceholderText="Not chosen" /></DockPanel></c:Field>
         <c:Field Label="Arguments"><TextBox Text="{Binding Arguments}" PlaceholderText="None" /></c:Field>
+        <CheckBox Content="The setup needs the other files in its folder" IsChecked="{Binding WholeFolder}" IsVisible="{Binding !IsComputer}" />
+        <CheckBox Content="It installs without questions, so nobody has to sign in to the machine" IsChecked="{Binding IsQuiet}" IsVisible="{Binding IsHyperV}" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Check that the program's license lets you package it again." />
         <Button Classes="accent" HorizontalAlignment="Left" Content="Start capturing" Command="{Binding StartCommand}" />
       </StackPanel></Border>
     </ScrollViewer>
 
     <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680" IsVisible="{Binding IsInstalling}"><StackPanel Spacing="16">
       <TextBlock Classes="section" Text="{Binding Status}" TextWrapping="Wrap" />
-      <TextBlock TextWrapping="Wrap" Text="Finish the installation, then continue. Set the program up the way it should be for everyone first: anything you change in it now is captured too. If the setup restarts Windows, open this page again afterwards." />
+      <TextBlock TextWrapping="Wrap" Text="{Binding InstallHint}" />
       <StackPanel Orientation="Horizontal" Spacing="8"><Button Classes="accent" Content="The installation is finished" Command="{Binding FinishCommand}" /><Button Classes="quiet" Content="Stop capturing" Command="{Binding RestartCommand}" /></StackPanel>
     </StackPanel></Border>
 
