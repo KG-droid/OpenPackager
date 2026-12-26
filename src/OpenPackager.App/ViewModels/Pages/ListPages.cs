@@ -309,7 +309,7 @@ public sealed partial class PropertiesPage : PageViewModel
     public IReadOnlyList<KnownProperty> Known { get; } =
     [
         new("ALLUSERS", "1", "Install for everyone (1) or let setup decide (2)"), new("REBOOT", "ReallySuppress", "Never restart the computer"), new("MSIRESTARTMANAGERCONTROL", "Disable", "Do not close running programs"),
-        new("REINSTALLMODE", "amus", "Overwrite files even when they are newer"), new("ARPCOMMENTS", "", "Comment in Installed apps"), new("ARPCONTACT", "", "Contact in Installed apps"),
+        new("ARPCOMMENTS", "", "Comment in Installed apps"), new("ARPCONTACT", "", "Contact in Installed apps"),
         new("ARPINSTALLLOCATION", "[INSTALLDIR]", "Record where the product was installed"), new("ARPNOREMOVE", "1", "Remove the Uninstall button"), new("LIMITUI", "1", "Only allow the basic interface"), new("MSIFASTINSTALL", "1", "Skip the restore point")
     ];
 

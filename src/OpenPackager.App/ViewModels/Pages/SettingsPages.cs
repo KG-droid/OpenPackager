@@ -17,11 +17,13 @@ public sealed partial class GeneralPage : PageViewModel
 {
     public GeneralPage(WorkspaceViewModel workspace) : base(workspace)
     {
+        Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.FileReplacement)) OnPropertyChanged(nameof(CanCompare)); };
         if (!workspace.IsProject) return;
         Product.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProductInfo.Architecture)) MoveInstallFolder(); };
         Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.Scope)) MoveInstallFolder(); };
     }
 
+    public bool CanCompare => Workspace.IsProject && Msi.FileReplacement != FileReplacement.Always;
     public override string Key => "general";
     public override string Title => "General";
     public override string Description => "What the package is called, who makes it and how it installs.";

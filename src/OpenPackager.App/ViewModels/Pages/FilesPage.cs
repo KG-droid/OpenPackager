@@ -58,6 +58,32 @@ public sealed partial class FilesPage : PageViewModel
     public partial FolderSource? SelectedLink { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = "";
     public FileItem? SelectedFile => SelectedRow?.Item;
+    /// <summary>Files on disk bring their own version.</summary>
+    public bool ShowVersion => Workspace.ShowMsi && SelectedFile is { SourcePath.Length: 0, AlwaysOverwrite: false };
+
+    public IReadOnlyList<Choice> ReplacementChoices => SelectedFile is { IsImported: true } ? replacements[..2] : replacements;
+    private static readonly Choice[] replacements = [new("", "Do as the rest of the package"), new("always", "Always replace it"), new("never", "Never replace it")];
+    public string ReplacementHint => Replacement == "never" ? "Also choose Keep when uninstalling, or an upgrade removes the old file first." : "";
+    /// <summary>For the selected file, or for everything in the selected folder link.</summary>
+    public string Replacement
+    {
+        get => (SelectedLink?.AlwaysOverwrite ?? SelectedFile?.AlwaysOverwrite) == true ? "always" : (SelectedLink?.NeverOverwrite ?? SelectedFile?.NeverOverwrite) == true ? "never" : "";
+        set
+        {
+            if (value == Replacement) return;
+            if (SelectedLink is { } link) (link.AlwaysOverwrite, link.NeverOverwrite) = (value == "always", value == "never");
+            else if (SelectedFile is { } file)
+            {
+                // The package stores this in place of the version, so the real one is gone.
+                if (value.Length == 0 && file is { IsImported: true, SourcePath.Length: 0, Version: "65535.65535.65535.65535" }) Shell.Notify("The package no longer has this file's real version. Replace the file with your own copy first.");
+                else (file.AlwaysOverwrite, file.NeverOverwrite) = (value == "always", value == "never");
+            }
+            NotifyReplacement();
+        }
+    }
+    private void NotifyReplacement() { foreach (var name in (string[])[nameof(ReplacementChoices), nameof(Replacement), nameof(ReplacementHint), nameof(ShowVersion)]) OnPropertyChanged(name); }
+    partial void OnSelectedLinkChanged(FolderSource? value) => NotifyReplacement();
+
     public bool HasSelection => SelectedFile is not null || SelectedLink is not null;
     public bool IsEmpty => Rows.Count == 0 && Links.Count == 0;
     public string FolderPath => SearchText.Length > 0 ? "Search results" : SelectedFolder is null ? "" : Model.GetDisplayPath(SelectedFolder.Id);
@@ -66,7 +92,7 @@ public sealed partial class FilesPage : PageViewModel
 
     partial void OnSelectedFolderChanged(FolderNode? value) { if (value is not null) { SearchText = ""; SelectedLink = null; } RefreshRows(); NotifyFolder(); }
     partial void OnSearchTextChanged(string value) => RefreshRows();
-    partial void OnSelectedRowChanged(FileRow? value) { if (value is null) return; SelectedLink = value.Link; }
+    partial void OnSelectedRowChanged(FileRow? value) { if (value is not null) SelectedLink = value.Link; NotifyReplacement(); }
 
     private void NotifyFolder() { RenameFolderCommand.NotifyCanExecuteChanged(); RemoveFolderCommand.NotifyCanExecuteChanged(); FolderPermissionsCommand.NotifyCanExecuteChanged(); }
 

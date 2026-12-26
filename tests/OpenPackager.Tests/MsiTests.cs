@@ -135,7 +135,8 @@ public class MsiTests
         sample.Project.CustomActions.Add(new() { Id = "plain", Name = "Plain", Kind = CustomActionKind.PowerShell, Target = "[int]1" });
         using var db = MsiDatabase.Open(await Build(sample));
         var actions = db.ReadTable("CustomAction").ToDictionary(r => r.Text("Action"), r => r.Text("Target"));
-        Assert.Contains("@'\r\n[INSTALLDIR]\r\n'@", actions["Script"]);
+        Assert.EndsWith("#~0~[INSTALLDIR]~1~\"", actions["Script"]);
+        Assert.DoesNotContain('\n', actions["Script"]); // Windows Installer would cut the command off there.
         Assert.DoesNotContain("[int]", actions["Script"]);
         Assert.DoesNotContain("[XML]", actions["Script"]);
         Assert.Contains("-EncodedCommand", actions["Plain"]);

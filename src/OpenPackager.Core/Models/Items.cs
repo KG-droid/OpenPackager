@@ -37,6 +37,8 @@ public sealed partial class FileItem : PackageItem
     [ObservableProperty] public partial bool Vital { get; set; } = true;
     [ObservableProperty] public partial bool KeepOnUninstall { get; set; }
     [ObservableProperty] public partial bool NeverOverwrite { get; set; }
+    /// <summary>Install the file even over a newer version.</summary>
+    [ObservableProperty] public partial bool AlwaysOverwrite { get; set; }
     [ObservableProperty] public partial long Size { get; set; }
     [ObservableProperty] public partial string? Version { get; set; }
     public string? Language { get; set; }
@@ -53,6 +55,16 @@ public sealed partial class FolderSource : PackageItem
     /// <summary>Glob patterns separated by semicolons.</summary>
     [ObservableProperty] public partial string Include { get; set; } = "**/*";
     [ObservableProperty] public partial string Exclude { get; set; } = "**/*.pdb";
+    [ObservableProperty] public partial bool NeverOverwrite { get; set; }
+    [ObservableProperty] public partial bool AlwaysOverwrite { get; set; }
+}
+
+/// <summary>An image to use for one of the MSIX logo sizes instead of the one made from the main logo.</summary>
+public sealed partial class LogoImage : PackageItem
+{
+    /// <summary>The size's key, see <see cref="Services.LogoSize"/>.</summary>
+    public string Size { get; set; } = "";
+    [ObservableProperty] public partial string SourcePath { get; set; } = "";
 }
 
 public sealed partial class FeatureItem : PackageItem

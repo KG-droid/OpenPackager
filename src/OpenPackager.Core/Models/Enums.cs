@@ -10,6 +10,16 @@ public enum InstallerUi { None, Wizard }
 public enum CabCompression { None, MsZip, High }
 public enum UpgradeBehavior { MajorUpgrade, None }
 
+/// <summary>What happens when a file to install is already on the computer.</summary>
+public enum FileReplacement
+{
+    /// <summary>The Windows Installer rule: a newer version stays, and a file without a version is replaced unless the user changed it. For a file: whatever the package does.</summary>
+    Default,
+    Always,
+    /// <summary>For single files only.</summary>
+    Never
+}
+
 public enum RegistryRoot { ClassesRoot, CurrentUser, LocalMachine, Users, MachineOrUser }
 public enum RegistryValueType { String, ExpandString, MultiString, DWord, Binary }
 

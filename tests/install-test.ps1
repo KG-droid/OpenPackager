@@ -75,6 +75,11 @@ $p.SetupQuestions = @(
     @{ Id = 'q3'; PageId = 'Ask'; Kind = 'RadioButtons'; Label = 'Edition'; Property = 'EDITION'; Choices = "Standard | std`nProfessional | pro" }
     @{ Id = 'q4'; PageId = 'Ask'; Kind = 'DropDown'; Label = 'Region'; Property = 'REGION'; Choices = "Europe`nAsia"; DefaultValue = 'Asia' })
 $p.SetupDesign.RunFileId = $exe
+$p.Shortcuts += @{ Id = 'web'; Name = 'Contoso Web'; DirectoryId = $p.Shortcuts[0].DirectoryId; CustomTarget = 'https://example.com/help' }
+$logo = [System.Drawing.Bitmap]::new(512, 512)
+[System.Drawing.Graphics]::FromImage($logo).Clear([System.Drawing.Color]::OrangeRed)
+$logo.Save("$work\logo.png")
+$p.Msix.LogoPath = 'logo.png'
 $p.Registry += @{ Id = 'r3'; Key = 'SOFTWARE\ContosoTest'; Name = 'Answers'; Value = '[SERVER]|[UPDATES]|[EDITION]|[REGION]' }
 $p | ConvertTo-Json -Depth 20 | Set-Content test.opkg
 Opkg build test.opkg --out "$work\out"
@@ -91,6 +96,8 @@ Check 'registry' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Path -like "$fo
 Check 'wizard answers use their starting values in a silent install' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Answers -eq 'localhost|1|std|Asia' }
 Check 'environment variable' { [Environment]::GetEnvironmentVariable('CONTOSO_TEST', 'Machine') -like "$folder*" }
 Check 'shortcut' { Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Test.lnk" }
+Check 'icon made from the logo' { $icon = (Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'Contoso Test').DisplayIcon; [System.Drawing.Icon]::new($icon, 32, 32).ToBitmap().GetPixel(16, 16).R -eq 255 }
+Check 'shortcut to a web address' { [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")) + [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Contoso Web.lnk")[1..100000]) -match 'example\.com/help' }
 Check 'service' { (Get-CimInstance Win32_Service -Filter "Name='ContosoTestSvc'").StartMode -eq 'Manual' }
 Check 'scheduled task and its arguments' { (Get-ScheduledTask 'Contoso Test Task').Actions[0].Arguments -eq 'help "a b"' }
 Check 'certificate' { Test-Path "Cert:\LocalMachine\TrustedPeople\$payload" }
@@ -137,7 +144,55 @@ Check 'MSIX installs' { Add-AppxPackage -Path $msix -ErrorAction Stop; $true }
 $package = Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso'
 Check 'MSIX is registered' { "$($package.Status)" -eq 'Ok' }
 Check 'MSIX files' { Test-Path (Join-Path $package.InstallLocation 'contoso.exe') }
+Check 'MSIX logo sizes are indexed' {
+    $makepri = Get-ChildItem "$env:LOCALAPPDATA\OpenPackager\tools" -Recurse -Filter makepri.exe | Where-Object { $_.Directory.Name -eq 'x64' } | Select-Object -First 1
+    & $makepri.FullName dump /if (Join-Path $package.InstallLocation 'resources.pri') /of "$work\pri.xml" /o | Out-Null
+    $index = Get-Content "$work\pri.xml" -Raw
+    $index.Contains('Square44x44Logo.targetsize-24_altform-unplated.png') -and $index.Contains('Square150x150Logo.scale-400.png')
+}
 Check 'MSIX uninstalls' { Remove-AppxPackage -Package $package.PackageFullName; -not (Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
+
+Write-Host 'Upgrading'
+# lib.dll goes back from version 2 to 1; same.dll changes without a new version.
+function Library([string]$path, [string]$version, [string]$text) {
+    $code = "[assembly: System.Reflection.AssemblyFileVersion(`"$version`")] public class Library { public const string Text = `"$text`"; }"
+    $command = "Add-Type -OutputAssembly '$path' -TypeDefinition '$code'"
+    powershell.exe -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))) | Out-Null
+    if (-not (Test-Path $path)) { throw "$path was not created" }
+}
+New-Item -ItemType Directory one, two | Out-Null
+Library "$work\one\lib.dll" 2.0.0.0 old; Library "$work\one\same.dll" 1.0.0.0 old
+Library "$work\two\lib.dll" 1.0.0.0 new; Library "$work\two\same.dll" 1.0.0.0 new
+Opkg new upgrade.opkg --name 'Contoso Upgrade' --manufacturer Contoso
+$u = Get-Content upgrade.opkg -Raw | ConvertFrom-Json -AsHashtable
+$u.Formats = 'Msi'
+function Version([string]$name, [string]$version, [string]$folder, [string]$package = 'Default', [bool]$file = $false) {
+    $u.Product.Version = $version; $u.Msi.FileReplacement = $package
+    $u.Files = @('lib', 'same' | ForEach-Object { @{ Id = $_; SourcePath = "$folder\$_.dll"; DirectoryId = 'INSTALLDIR'; Name = "$_.dll"; AlwaysOverwrite = $file } })
+    $u | ConvertTo-Json -Depth 20 | Set-Content upgrade.opkg
+    & $Opkg build upgrade.opkg --out "$work\$name" --format msi | Tee-Object -Variable script:buildOutput | Out-Host
+    (Get-ChildItem "$work\$name\*.msi").FullName
+}
+$v1 = Version v1 1.0.0 one | Select-Object -Last 1
+$u.Msi.PreviousPackage = $v1
+$plain = Version plain 2.0.0 two | Select-Object -Last 1
+Check 'the build warns about the older file only' { "$buildOutput" -match 'lib\.dll' -and "$buildOutput" -notmatch 'same\.dll' }
+$always = Version always 2.0.0 two Always | Select-Object -Last 1
+$single = Version single 2.0.0 two Default $true | Select-Object -Last 1
+function Installed([string]$name) {
+    $path = "C:\Program Files\Contoso Upgrade\$name.dll"
+    if (-not (Test-Path $path)) { return 'missing' }
+    foreach ($source in 'one', 'two') { if ((Get-FileHash $path).Hash -eq (Get-FileHash "$work\$source\$name.dll").Hash) { return $source } }
+    'other'
+}
+foreach ($case in @{ Name = 'only older versions'; Path = $plain }, @{ Name = 'always, whole package'; Path = $always }, @{ Name = 'always, single files'; Path = $single }) {
+    Msi "/i `"$v1`""
+    Msi "/i `"$($case.Path)`""
+    $result = "$(Installed lib), $(Installed same)"
+    if ($case.Path -eq $plain) { Check "$($case.Name): $result" { (Installed lib) -ne 'two' -and (Installed same) -eq 'two' } }
+    else { Check "$($case.Name): $result" { $result -eq 'two, two' } }
+    Msi "/x `"$($case.Path)`""
+}
 
 if ($Pictures) {
     $ui = Start-Process msiexec "/i `"$msi`"" -PassThru

@@ -1,61 +1,80 @@
+using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Runtime.Versioning;
+using System.Security;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Core.Signing;
 
 namespace OpenPackager.Msix;
 
-/// <summary>Creates the logo images every MSIX must contain.</summary>
+/// <summary>Creates the logo images of an MSIX, and the index Windows uses to find the right size.</summary>
 [SupportedOSPlatform("windows")]
 public static class MsixAssets
 {
-    private static readonly (string Path, int Size)[] Logos = [(ManifestEditor.Square150, 150), (ManifestEditor.Square44, 44), (ManifestEditor.Store, 50)];
+    public const string IndexName = "resources.pri";
+    /// <summary>Without this tool Windows only sees the standard sizes.</summary>
+    public static bool CanIndex => PackageSigner.FindTool("makepri.exe") is not null;
 
-    /// <summary>Scales one image to every required size, or draws a simple placeholder when no logo was chosen.</summary>
-    public static List<MsixPayload> Create(string logoPath, string name, string folder)
+    /// <summary>Makes every size from the logo, except those the project has its own image for.</summary>
+    /// <param name="project">A resolved project.</param>
+    /// <param name="folder">An empty folder for the images.</param>
+    public static List<MsixPayload> Create(PackageProject project, string folder, ICollection<Diagnostic>? diagnostics = null)
     {
-        using var source = logoPath.Length > 0 ? Load(logoPath) : Placeholder(name);
+        var assets = Directory.CreateDirectory(Path.Combine(folder, "Assets")).FullName;
+        using var logo = LoadLogo(project);
         var files = new List<MsixPayload>();
-        foreach (var (path, size) in Logos)
+        foreach (var size in LogoImages.Sizes)
         {
-            var target = Path.Combine(folder, Path.GetFileName(path.Replace('\\', Path.DirectorySeparatorChar)));
-            using var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bitmap))
+            var image = Render(project, size, logo);
+            foreach (var name in size.FileNames)
             {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                // The medium tile looks right with some space around the logo; small icons use the full area.
-                var available = size == 150 ? 100f : size;
-                var scale = available / Math.Max(source.Width, source.Height);
-                var (w, h) = (source.Width * scale, source.Height * scale);
-                g.DrawImage(source, (size - w) / 2, (size - h) / 2, w, h);
+                var path = Path.Combine(assets, name);
+                File.WriteAllBytes(path, image);
+                files.Add(new("Assets\\" + name, path));
             }
-            bitmap.Save(target, ImageFormat.Png);
-            files.Add(new(path, target));
         }
+        if (PackageSigner.FindTool("makepri.exe") is { } tool) files.Add(new(IndexName, CreateIndex(tool, project, folder)));
+        else diagnostics?.Add(new(Severity.Warning, "Windows will only use the standard logo sizes, which can look blurry. Install Microsoft's tools from the Signing page to include the others.", "logo", null, PackageFormats.Msix));
         return files;
     }
 
-    private static Bitmap Load(string path)
+    /// <summary>The logo, the icon when there is no logo, or a placeholder.</summary>
+    public static Bitmap LoadLogo(PackageProject project) =>
+        project.Msix.LogoPath.Length > 0 ? LogoImages.Load(project.Msix.LogoPath) : project.Product.IconPath.Length > 0 ? LogoImages.Load(project.Product.IconPath) : LogoImages.Placeholder(project.Product.Name);
+
+    /// <summary>One size as a PNG.</summary>
+    public static byte[] Render(PackageProject project, LogoSize size, Bitmap logo)
     {
-        if (!path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)) return new Bitmap(path);
-        using var icon = new Icon(path, 256, 256);
-        return icon.ToBitmap();
+        if (project.LogoImages.FirstOrDefault(i => i.Size == size.Key && i.SourcePath.Length > 0) is not { } own) return LogoImages.Render(logo, size.Width, size.Height, size.IsTile ? project.Msix.LogoSpacing : 0);
+        using var image = LogoImages.Load(own.SourcePath);
+        return LogoImages.Render(image, size.Width, size.Height);
     }
 
-    private static Bitmap Placeholder(string name)
+    private static string CreateIndex(string tool, PackageProject project, string folder)
     {
-        var bitmap = new Bitmap(256, 256, PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(bitmap);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var brush = new SolidBrush(Color.FromArgb(0x25, 0x5F, 0xD9));
-        using var outline = new GraphicsPath();
-        foreach (var (x, y, angle) in new[] { (0, 0, 180), (155, 0, 270), (155, 155, 0), (0, 155, 90) }) outline.AddArc(x, y, 100, 100, angle, 90);
-        outline.CloseFigure();
-        g.FillPath(brush, outline);
-        using var font = new Font("Segoe UI", 120, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString(name.Length > 0 ? name[..1].ToUpperInvariant() : "A", font, Brushes.White, new RectangleF(0, 0, 256, 256), format);
-        return bitmap;
+        var (config, index) = (Path.Combine(folder, "index.xml"), Path.Combine(folder, IndexName));
+        // These defaults decide which file wins when nothing on the computer matches exactly.
+        var defaults = string.Concat(new (string, string)[] { ("Language", project.Msix.Language.Length > 0 ? project.Msix.Language : "en-US"), ("Contrast", "standard"), ("Scale", "200"), ("HomeRegion", "001"), ("TargetSize", "256"),
+            ("LayoutDirection", "LTR"), ("DXFeatureLevel", "DX9"), ("Configuration", ""), ("AlternateForm", ""), ("Platform", "UAP") }
+            .Select(q => $"<qualifier name=\"{q.Item1}\" value=\"{SecurityElement.Escape(q.Item2)}\" />"));
+        var images = Directory.CreateDirectory(Path.Combine(folder, "indexed")).FullName;
+        Directory.Move(Path.Combine(folder, "Assets"), Path.Combine(images, "Assets"));
+        try
+        {
+            File.WriteAllText(config, $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources targetOsVersion="10.0.0" majorVersion="1"><index root="\" startIndexAt="\"><default>{defaults}</default><indexer-config type="folder" foldernameAsQualifier="true" filenameAsQualifier="true" qualifierDelimiter="." /></index></resources>
+                """);
+            var start = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var argument in (string[])["new", "/pr", images, "/cf", config, "/of", index, "/in", project.Msix.IdentityName, "/o"]) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start)!;
+            var (output, errors) = (process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+            process.WaitForExit();
+            if (process.ExitCode != 0 || !File.Exists(index)) throw new BuildException($"The logo sizes could not be indexed. {errors.Result.Trim()} {output.Result.Trim()}".Trim());
+            return index;
+        }
+        finally { Directory.Move(Path.Combine(images, "Assets"), Path.Combine(folder, "Assets")); }
     }
 }

@@ -181,6 +181,9 @@ public sealed partial class MsiGenerator
 
     // ---- Files ---------------------------------------------------------------------------------------------------------
 
+    /// <summary>Stands in for a file's real version so that Windows Installer considers it newer than whatever is installed. There is no setting for single files.</summary>
+    internal const string HighestVersion = "65535.65535.65535.65535";
+
     private void WriteFiles()
     {
         var sequence = existing?.LastFileSequence ?? 0;
@@ -192,14 +195,14 @@ public sealed partial class MsiGenerator
             var name = shortNames.Format("F|" + directory, f.Name);
             if (f.SourcePath.Length == 0)
             {
-                Rows.Set("File", f.Id, component, name, (int)f.Size, f.Version, f.Language, attributes, f.Sequence);
+                Rows.Set("File", f.Id, component, name, (int)f.Size, f.AlwaysOverwrite ? HighestVersion : f.Version, f.Language, attributes, f.Sequence);
                 continue;
             }
             var facts = FileFacts.Read(f.SourcePath);
             if (facts.Size > int.MaxValue) throw new BuildException($"'{f.Name}' is larger than 2 GB, which MSI does not support.");
             // The new data is compressed regardless of how the original file was stored.
-            Rows.Set("File", f.Id, component, name, (int)facts.Size, facts.Version, facts.Language, (attributes & ~0x2000) | 0, ++sequence);
-            if (facts.Hash is { } hash) Rows.Set("MsiFileHash", f.Id, 0, hash[0], hash[1], hash[2], hash[3]);
+            Rows.Set("File", f.Id, component, name, (int)facts.Size, f.AlwaysOverwrite ? HighestVersion : facts.Version, facts.Language, (attributes & ~0x2000) | 0, ++sequence);
+            if (facts.Hash is { } hash && !f.AlwaysOverwrite) Rows.Set("MsiFileHash", f.Id, 0, hash[0], hash[1], hash[2], hash[3]);
             Payloads.Add(new(f.Id, f.SourcePath));
         }
         if (Payloads.Count > 0) EnsureStandardAction("InstallFiles");
@@ -283,15 +286,24 @@ public sealed partial class MsiGenerator
         return component;
     }
 
+    internal const string ShortcutTargetPrefix = "ShortcutTarget_";
+
     private void WriteShortcuts()
     {
         foreach (var s in project.Shortcuts)
         {
             var component = UserProfileComponent(s, s.DirectoryId, "lnk:" + project.GetDisplayPath(s.DirectoryId) + "\\" + s.Name);
             var icon = s.ImportedIcon;
+            var target = s.ImportedTarget ?? (s.TargetFileId.Length > 0 ? $"[#{s.TargetFileId}]" : s.CustomTarget);
+            if (s.ImportedTarget is null && !target.StartsWith('['))
+            {
+                // Windows Installer takes a target without brackets for the name of a feature.
+                Rows.Set("Property", ShortcutTargetPrefix + s.Id, target);
+                target = $"[{ShortcutTargetPrefix}{s.Id}]";
+            }
             if (s.IconPath.Length > 0) icon = AddIcon(s.Id, s.IconPath);
             Rows.Set("Shortcut", s.Id, s.DirectoryId, shortNames.Format("L|" + s.DirectoryId, s.Name), component,
-                s.ImportedTarget ?? (s.TargetFileId.Length > 0 ? $"[#{s.TargetFileId}]" : s.CustomTarget), s.Arguments, s.Description, s.Hotkey, icon, s.IconIndex ?? (s.IconPath.Length > 0 ? 0 : null), s.ShowCommand, s.WorkingDirectoryId);
+                target, s.Arguments, s.Description, s.Hotkey, icon, s.IconIndex ?? (s.IconPath.Length > 0 ? 0 : null), s.ShowCommand, s.WorkingDirectoryId);
             if (s.IsImported) continue;
             foreach (var d in project.GetDirectoryChain(s.DirectoryId).Where(d => WellKnownFolders.Find(d.Id) is null && !d.IsImported && d.Id != DirectoryExtensions.Root))
                 Rows.Set("RemoveFile", Names.MsiIdentifier("rm_" + d.Id + "_" + s.Id), component, null, d.Id, 2);
@@ -557,9 +569,12 @@ public sealed partial class MsiGenerator
         static string Encode(string text) => Convert.ToBase64String(Encoding.Unicode.GetBytes(text));
         var references = PropertyReference().Matches(script).Select(m => m.Value).Distinct().Where(IsReference).ToList();
         if (references.Count == 0) return $"{PowerShellPath} -EncodedCommand {Encode(script)}";
-        // Here-strings take any value as it is, apostrophes included.
-        var fill = string.Concat(references.Select(r => $"$s=$s.Replace('{r.Replace("[", "'+[char]91+'").Replace("]", "'+[char]93+'")}',@'\r\n{r}\r\n'@)\r\n"));
-        return $"{PowerShellPath} -Command \"$s=[\\[]Text.Encoding[\\]]::Unicode.GetString([\\[]Convert[\\]]::FromBase64String('{Encode(script)}'))\r\n{fill.Replace("[char]91", "[\\[]char[\\]]91").Replace("[char]93", "[\\[]char[\\]]93")}& ([\\[]scriptblock[\\]]::Create($s))\"";
+        // Windows Installer cuts a command off at the first line break, and a value can contain any quote. So the values go into a
+        // comment at the end, where the script reads them from its own command line: #~0~first~1~second~2~
+        static string Escape(string text) => string.Concat(text.Select(c => c is '[' or ']' ? $"[\\{c}]" : c.ToString()));
+        var fill = string.Concat(references.Select((r, i) => $"$s=$s.Replace('{r}',[regex]::Match($c,'~{i}'+'~(.*?)~{i + 1}'+'~').Groups[1].Value);"));
+        var values = string.Concat(references.Select((r, i) => $"{r}~{i + 1}~"));
+        return $"{PowerShellPath} -Command \"{Escape($"$c=[Environment]::CommandLine;$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{Encode(script)}'));{fill}& ([scriptblock]::Create($s))")} #~0~{values}\"";
     }
 
     /// <summary>Tells [INSTALLDIR] from PowerShell's own brackets, such as [int] and $list[0].</summary>
@@ -629,6 +644,8 @@ public sealed partial class MsiGenerator
     public static string MsiVersion(string value) => Version.TryParse(value, out var v) ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : value;
 
     /// <summary>Properties that have their own fields in the model.</summary>
+    internal const string AlwaysReplaceMode = "amus";
+
     internal static readonly HashSet<string> ManagedProperties =
     [
         "ProductName", "Manufacturer", "ProductVersion", "ProductCode", "UpgradeCode", "ARPHELPLINK", "ARPHELPTELEPHONE", "ARPURLINFOABOUT", "ARPURLUPDATEINFO",
@@ -649,6 +666,8 @@ public sealed partial class MsiGenerator
         Set("ARPURLINFOABOUT", product.AboutUrl);
         Set("ARPURLUPDATEINFO", product.UpdateUrl);
         Set("ARPCOMMENTS", product.Description);
+        // The usual "omus" with the rule for older files replaced by one for all files.
+        if (msi.FileReplacement == FileReplacement.Always) Set("REINSTALLMODE", AlwaysReplaceMode);
         if (msi.DisableModify) Set("ARPNOMODIFY", "1");
         if (msi.DisableRepair) Set("ARPNOREPAIR", "1");
         if (msi.HideFromInstalledApps) Set("ARPSYSTEMCOMPONENT", "1");
@@ -660,8 +679,8 @@ public sealed partial class MsiGenerator
             Rows.Set("InstallExecuteSequence", "SetArpInstallLocation", null, 1001);
             secure.Add(PackageProject.InstallDirId);
         }
-        if (product.IconPath.Length > 0) Set("ARPPRODUCTICON", AddIcon("ProductIcon", product.IconPath));
-        foreach (var p in project.Properties)
+        if (product.IconPath.Length > 0) Set("ARPPRODUCTICON", AddIcon(existing is null ? "ProductIcon" : "ProductIcon_" + Names.Hash(product.IconPath)[..8], product.IconPath));
+        foreach (var p in project.Properties.Where(p => p.Name != "ARPPRODUCTICON" || product.IconPath.Length == 0))
         {
             Set(p.Name, p.Value);
             if (p.Secure) secure.Add(p.Name);

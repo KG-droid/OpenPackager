@@ -17,13 +17,16 @@ public static class PackageSigner
     private static string ToolsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "tools", ToolsVersion);
 
     /// <summary>Looks for SignTool in the Windows SDK, the NuGet cache and OpenPackager's own tools folder.</summary>
-    public static string? FindSignTool()
+    public static string? FindSignTool() => FindTool("signtool.exe");
+
+    /// <summary>Finds one of the Windows SDK's command-line tools.</summary>
+    public static string? FindTool(string name)
     {
         var architecture = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
         var kits = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Windows Kits", "10", "bin");
         var nuget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages", ToolsPackage);
         return new[] { ToolsFolder, kits, nuget }.Where(Directory.Exists)
-            .SelectMany(root => Directory.EnumerateFiles(root, "signtool.exe", SearchOption.AllDirectories))
+            .SelectMany(root => Directory.EnumerateFiles(root, name, SearchOption.AllDirectories))
             .Where(p => Path.GetFileName(Path.GetDirectoryName(p)) == architecture)
             .OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
     }

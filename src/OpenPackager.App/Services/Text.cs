@@ -16,6 +16,7 @@ public static class Text
         [InstallerUi.None] = "Progress window only", [InstallerUi.Wizard] = "Full setup wizard",
         [CabCompression.High] = "Smallest file", [CabCompression.MsZip] = "Faster build", [CabCompression.None] = "No compression",
         [UpgradeBehavior.MajorUpgrade] = "Replace older versions automatically", [UpgradeBehavior.None] = "Do not detect other versions",
+        [FileReplacement.Default] = "Only replace older versions", [FileReplacement.Always] = "Always replace",
         [RegistryRoot.LocalMachine] = "HKEY_LOCAL_MACHINE", [RegistryRoot.CurrentUser] = "HKEY_CURRENT_USER", [RegistryRoot.ClassesRoot] = "HKEY_CLASSES_ROOT", [RegistryRoot.Users] = "HKEY_USERS", [RegistryRoot.MachineOrUser] = "Machine or user, by install scope",
         [RegistryValueType.String] = "Text", [RegistryValueType.ExpandString] = "Expandable text", [RegistryValueType.MultiString] = "Multiple lines", [RegistryValueType.DWord] = "Number (DWORD)", [RegistryValueType.Binary] = "Binary (hex)",
         [EnvironmentAction.Set] = "Set the value", [EnvironmentAction.Append] = "Add to the end", [EnvironmentAction.Prepend] = "Add to the beginning", [EnvironmentAction.Remove] = "Delete the variable",
@@ -42,6 +43,7 @@ public static class Text
     public static InstallerUi[] Uis { get; } = System.Enum.GetValues<InstallerUi>();
     public static CabCompression[] Compressions { get; } = [CabCompression.High, CabCompression.MsZip, CabCompression.None];
     public static UpgradeBehavior[] Upgrades { get; } = System.Enum.GetValues<UpgradeBehavior>();
+    public static FileReplacement[] Replacements { get; } = [FileReplacement.Default, FileReplacement.Always];
     public static RegistryRoot[] Roots { get; } = [RegistryRoot.LocalMachine, RegistryRoot.CurrentUser, RegistryRoot.ClassesRoot, RegistryRoot.Users, RegistryRoot.MachineOrUser];
     public static RegistryValueType[] ValueTypes { get; } = System.Enum.GetValues<RegistryValueType>();
     public static EnvironmentAction[] EnvironmentActions { get; } = System.Enum.GetValues<EnvironmentAction>();

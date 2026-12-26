@@ -29,6 +29,9 @@ public sealed partial class MsiSettings : ObservableObject
     [ObservableProperty] public partial UpgradeBehavior Upgrade { get; set; } = UpgradeBehavior.MajorUpgrade;
     [ObservableProperty] public partial bool AllowDowngrade { get; set; }
     [ObservableProperty] public partial bool AllowSameVersion { get; set; }
+    [ObservableProperty] public partial FileReplacement FileReplacement { get; set; }
+    /// <summary>An earlier version of the package. A build warns about files that an upgrade from it would not replace.</summary>
+    [ObservableProperty] public partial string PreviousPackage { get; set; } = "";
     [ObservableProperty] public partial string DowngradeMessage { get; set; } = "A newer version of [ProductName] is already installed.";
     [ObservableProperty] public partial CabCompression Compression { get; set; } = CabCompression.High;
     [ObservableProperty] public partial bool EmbedCabinets { get; set; } = true;
@@ -48,7 +51,10 @@ public sealed partial class MsixSettings : ObservableObject
     [ObservableProperty] public partial string Publisher { get; set; } = "CN=My Company";
     [ObservableProperty] public partial string PublisherDisplayName { get; set; } = "";
     [ObservableProperty] public partial string DisplayName { get; set; } = "";
+    /// <summary>The logo every size is made from. Also the icon of the MSI, unless that has its own.</summary>
     [ObservableProperty] public partial string LogoPath { get; set; } = "";
+    /// <summary>Space around the logo on tiles, as a percentage of the tile on each side.</summary>
+    [ObservableProperty] public partial int LogoSpacing { get; set; } = 17;
     [ObservableProperty] public partial string MinVersion { get; set; } = "10.0.19041.0";
     [ObservableProperty] public partial string MaxVersionTested { get; set; } = "10.0.26100.0";
     [ObservableProperty] public partial string Language { get; set; } = "en-us";
@@ -108,6 +114,7 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<ProtocolItem> Protocols { get; set; } = [];
     public ObservableCollection<MsixApplication> Applications { get; set; } = [];
     public ObservableCollection<MsixCapability> Capabilities { get; set; } = [];
+    public ObservableCollection<LogoImage> LogoImages { get; set; } = [];
     public ObservableCollection<PermissionItem> Permissions { get; set; } = [];
     public ObservableCollection<PermissionEntry> PermissionEntries { get; set; } = [];
     public ObservableCollection<SetupPage> SetupPages { get; set; } = SetupPage.CreateDefaults();
@@ -148,7 +155,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries
+        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, SetupDesign];

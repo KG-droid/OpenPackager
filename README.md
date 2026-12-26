@@ -4,6 +4,8 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 
 - **One project, two formats.** Build an MSI, an MSIX or both. The filter at the top of the navigation bar shows the pages for one format or for both.
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
+- **Import MSIs made with other tools.** Unpack an MSI from WiX, Advanced Installer, InstallShield or anything else into a new project. The app lists what could not be carried over.
+- **One picture for every logo.** Choose a logo and the app makes the MSI icon and all MSIX sizes, with a preview of each. Replace any of them with your own.
 - **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash.
@@ -18,6 +20,8 @@ dotnet run --project src/OpenPackager.App
 dotnet run --project tests/OpenPackager.Tests
 dotnet run --project tests/OpenPackager.App.Tests
 ```
+
+To test with real packages from other tools, put some MSI files in a folder and set `OPENPACKAGER_SAMPLE_MSIS` to it. They are only read, never installed.
 
 ## Projects
 
@@ -47,6 +51,8 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 ## Good to know
 
 - An MSIX must be signed before Windows installs it. The Signing page can create a test certificate and download Microsoft's SignTool from nuget.org.
+- Windows Installer keeps an installed file whose version is higher than the one in the package. If your versions do not always go up, choose Always replace on the General page, or for single files on the Files page. Give it a previous MSI and every build warns about files an upgrade would not replace.
+- Opening an MSI reads its tables only. Files are unpacked when you import it, extract them or save it.
 - Drivers, certificates, scheduled tasks and accounts are installed by custom actions that call `pnputil`, `certutil`, `schtasks` and Windows PowerShell. An MSIX cannot contain them; the build says what it leaves out.
 - Do not put passwords in a package. Use a property such as `[SERVICEPASSWORD]` and pass its value when installing. Service passwords typed into a project are also part of its recovery copy; the signing password is never saved.
 - If the window stays blank in a virtual machine, set `OPENPACKAGER_SOFTWARE_RENDERING=1`.

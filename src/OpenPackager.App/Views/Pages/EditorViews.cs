@@ -25,6 +25,20 @@ public partial class FilesView : UserControl
     }
 }
 
+public partial class LogoView : UserControl
+{
+    public LogoView()
+    {
+        InitializeComponent();
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            e.Handled = true;
+            if (e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath() is { } path && DataContext is LogoPage page) await page.UseAsync(path);
+        });
+    }
+}
+
 public partial class RegistryView : UserControl
 {
     public RegistryView()

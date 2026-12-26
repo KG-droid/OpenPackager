@@ -18,6 +18,8 @@ public static class ProjectResolver
         foreach (var item in project.Drivers) item.InfPath = paths.Resolve(item.InfPath);
         foreach (var item in project.CustomActions)
             if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe && item.ImportedBinary is null) item.Source = paths.Resolve(item.Source);
+        foreach (var item in project.LogoImages) item.SourcePath = paths.Resolve(item.SourcePath);
+        project.Msi.PreviousPackage = paths.Resolve(project.Msi.PreviousPackage);
         project.Product.IconPath = paths.Resolve(project.Product.IconPath);
         project.Msi.LicensePath = paths.Resolve(project.Msi.LicensePath);
         project.SetupDesign.SideImagePath = paths.Resolve(project.SetupDesign.SideImagePath);
@@ -44,7 +46,7 @@ public static class ProjectResolver
                 if (!existing.Add((directoryId, parts[^1].ToLowerInvariant()))) continue;
                 var id = Names.UniqueId(FolderFileId(source, relative), ids);
                 ids.Add(id);
-                project.Files.Add(new FileItem { Id = id, SourcePath = path, DirectoryId = directoryId, Name = parts[^1], FeatureId = source.FeatureId });
+                project.Files.Add(new FileItem { Id = id, SourcePath = path, DirectoryId = directoryId, Name = parts[^1], FeatureId = source.FeatureId, NeverOverwrite = source.NeverOverwrite, AlwaysOverwrite = source.AlwaysOverwrite });
             }
         }
         project.FolderSources.Clear();

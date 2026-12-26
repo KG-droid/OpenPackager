@@ -47,13 +47,13 @@ public sealed class MsiBuilder : IPackageBuilder
         project.Msi.ProductCode = Guid.Parse(project.Msi.ProductCode).ToString("B").ToUpperInvariant();
         project.Msi.UpgradeCode = Guid.Parse(project.Msi.UpgradeCode).ToString("B").ToUpperInvariant();
         progress?.Report(new("Preparing installer tables", 0.05));
-        var generator = MsiGenerator.Generate(project);
-        var rows = generator.Rows;
-
         File.Delete(path);
         var work = Directory.CreateTempSubdirectory("openpackager-").FullName;
         try
         {
+            LogoImages.PrepareIcon(project, work);
+            var generator = MsiGenerator.Generate(project);
+            var rows = generator.Rows;
             using (var database = MsiDatabase.Open(path, MsiOpenMode.Create))
             {
                 SetCodepage(database, work);
@@ -86,6 +86,11 @@ public sealed class MsiBuilder : IPackageBuilder
                 }
                 progress?.Report(new("Writing the MSI", 0.95));
                 database.Commit();
+            }
+            if (compress && project.Msi.PreviousPackage.Length > 0 && File.Exists(project.Msi.PreviousPackage))
+            {
+                progress?.Report(new("Comparing with the previous version", 0.98));
+                generator.Diagnostics.AddRange(UpgradeChecker.Check(project, project.Msi.PreviousPackage, cancellation));
             }
             return generator.Diagnostics;
         }

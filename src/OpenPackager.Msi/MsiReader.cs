@@ -51,7 +51,7 @@ public static class MsiReader
             project.Files.Add(new()
             {
                 Id = r.Text("File"), IsImported = true, ComponentId = component, FeatureId = Feature(component), DirectoryId = components.GetValueOrDefault(component)?.Text("Directory_") ?? "", Name = LongName(r.Text("FileName")),
-                Size = r.Int("FileSize"), Version = r.TextOrNull("Version"), Language = r.TextOrNull("Language"), Sequence = r.Int("Sequence"),
+                Size = r.Int("FileSize"), Version = r.TextOrNull("Version"), AlwaysOverwrite = r.Text("Version") == MsiGenerator.HighestVersion, Language = r.TextOrNull("Language"), Sequence = r.Int("Sequence"),
                 ReadOnly = (attributes & 1) != 0, Hidden = (attributes & 2) != 0, Vital = (attributes & 0x200) != 0, ExtraAttributes = attributes & ~0x203
             });
         }
@@ -81,9 +81,15 @@ public static class MsiReader
                 Description = r.Text("Description"), WorkingDirectoryId = r.Text("WkDir"), IconIndex = r.IntOrNull("IconIndex"), ShowCommand = r.IntOrNull("ShowCmd"), Hotkey = r.IntOrNull("Hotkey")
             };
             if (target.StartsWith("[#") && fileIds.Contains(target[2..].TrimEnd(']'))) item.TargetFileId = target[2..].TrimEnd(']');
-            else if (!target.StartsWith('[')) item.TargetFileId = KeyFile(component); // Advertised: the target is a feature and opens the key file.
+            else if (project.Features.Any(f => f.Id == target)) item.TargetFileId = KeyFile(component); // Advertised: the target is a feature and opens the key file.
             else item.CustomTarget = target;
             item.ImportedTarget = target;
+            // An address or path this program stored in a property.
+            if (target == $"[{MsiGenerator.ShortcutTargetPrefix}{item.Id}]" && project.Properties.FirstOrDefault(p => p.Name == target[1..^1]) is { } stored)
+            {
+                item.CustomTarget = stored.Value; // Also clears ImportedTarget, so the property is written again.
+                project.Properties.Remove(stored);
+            }
             item.ImportedIcon = r.TextOrNull("Icon_");
             project.Shortcuts.Add(item);
         }
@@ -135,6 +141,8 @@ public static class MsiReader
         m.DisableModify = Get("ARPNOMODIFY").Length > 0; m.DisableRepair = Get("ARPNOREPAIR").Length > 0; m.HideFromInstalledApps = Get("ARPSYSTEMCOMPONENT").Length > 0;
         m.Scope = Get("ALLUSERS") is "1" or "2" ? InstallScope.PerMachine : InstallScope.PerUser;
         m.Language = int.TryParse(Get("ProductLanguage"), out var language) ? language : 1033;
+        // Any other value stays an ordinary property.
+        if (Get("REINSTALLMODE") == MsiGenerator.AlwaysReplaceMode) { m.FileReplacement = FileReplacement.Always; values.Remove("REINSTALLMODE"); }
         var secure = ProjectResolver.Split(Get("SecureCustomProperties")).ToHashSet();
         var hidden = ProjectResolver.Split(Get("MsiHiddenProperties")).ToHashSet();
         foreach (var (name, value) in values.Where(v => !MsiGenerator.ManagedProperties.Contains(v.Key)).OrderBy(v => v.Key, StringComparer.OrdinalIgnoreCase))

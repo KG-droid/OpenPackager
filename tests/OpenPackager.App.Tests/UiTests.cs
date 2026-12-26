@@ -14,6 +14,9 @@ using OpenPackager.App.Views;
 using OpenPackager.Core;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
+using OpenPackager.App.Views.Pages;
+using OpenPackager.Msi;
+using OpenPackager.Msix;
 using Xunit;
 
 [assembly: SupportedOSPlatform("windows")]
@@ -351,6 +354,123 @@ public sealed class UiTests : IDisposable
         // How many steps there are depends on how fast the computer is, because quick changes are undone together.
         while (workspace.UndoCommand.CanExecute(null)) workspace.UndoCommand.Execute(null);
         Assert.DoesNotContain(workspace.Model.SetupPages, p => p.Kind == SetupPageKind.Questions);
+    });
+
+    private sealed class PickingShell(string folder, Func<string, int> answer) : IShell
+    {
+        public List<string> Asked { get; } = [];
+        public Task<IReadOnlyList<string>> PickFilesAsync(string title, bool multiple, params FileKind[] kinds) => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(folder);
+        public Task<string?> PickSaveAsync(string title, string suggestedName, FileKind kind) => Task.FromResult<string?>(null);
+        public Task<int> AskAsync(string title, string text, params string[] buttons) { Asked.Add(title + "\n" + text); return Task.FromResult(answer(title)); }
+        public Task<bool> ShowAsync(string title, IDialogContent content, string confirm) => Task.FromResult(false);
+        public Task<string?> PromptAsync(string title, string label, string initial = "", string confirm = "OK") => Task.FromResult<string?>(null);
+        public async Task<bool> RunAsync(string title, Func<IProgress<BuildProgress>, CancellationToken, Task> work) { await work(new Progress<BuildProgress>(), CancellationToken.None); return true; }
+        public void Notify(string message) { }
+        public void OpenInExplorer(string path) { }
+    }
+
+    [Fact]
+    public Task Importing_an_msi_creates_a_project_and_says_what_is_missing() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var (window, main) = Open();
+        await Shoot(window, "01-start-import");
+        var project = Sample();
+        project.Certificates.Clear();
+        project.Msi.Ui = InstallerUi.Wizard;
+        project.Msi.Compression = CabCompression.MsZip;
+        var msi = Path.Combine(folder, "made.msi");
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = msi, Sign = false });
+        var target = Directory.CreateDirectory(Path.Combine(folder, "imported")).FullName;
+        var shell = new PickingShell(target, _ => 0);
+        var path = await MsiImport.RunAsync(shell, () => MsiDocument.Open(msi), true);
+        Assert.NotNull(path);
+        Assert.Contains("setup windows were left out", Assert.Single(shell.Asked));
+        Assert.True(File.Exists(Path.Combine(target, "Import notes.txt")));
+        await main.OpenAsync(path);
+        Assert.True(main.Workspace!.IsProject);
+        Assert.Contains(main.Workspace.Model.Files, f => f.Name == project.Files[0].Name);
+        Assert.DoesNotContain(ProjectValidator.Validate(main.Workspace.Model, main.Workspace.Paths, PackageFormats.Msi), d => d.Severity == Severity.Error);
+
+        // Importing again into the same folder asks first, and does nothing without a yes.
+        Assert.Null(await MsiImport.RunAsync(new PickingShell(target, _ => 1), () => throw new InvalidOperationException(), true));
+        await window.Shell.RunAsync("Nothing", (_, _) => Task.CompletedTask);
+        _ = window.Shell.AskAsync("Project created", shell.Asked[0].Split('\n', 2)[1], "Open the project", "Not now");
+        await Shoot(window, "02-import-result");
+    });
+
+    [Fact]
+    public Task The_logo_page_makes_every_size_and_lets_one_be_replaced() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("logo");
+        var page = workspace.Page<LogoPage>()!;
+        await page.Rendering;
+        await Shoot(window, "70-logo-none");
+        Assert.Equal(6, page.Groups.Count);
+
+        var picture = Path.Combine(folder, "logo.png");
+        using (var placeholder = OpenPackager.Core.Services.LogoImages.Placeholder("N")) File.WriteAllBytes(picture, OpenPackager.Core.Services.LogoImages.Render(placeholder, 512, 512));
+        await page.UseAsync(picture);
+        await page.Rendering;
+        Assert.True(page.HasLogo);
+        var tile = page.Groups.Single(g => g.Title == "Wide tile").Tiles[^1];
+        Assert.Equal("620 x 300", tile.Size);
+        await page.ReplaceWithAsync(tile, picture);
+        await page.Rendering;
+        Assert.True(tile.IsOwn);
+        Assert.Single(workspace.Model.LogoImages);
+        await Shoot(window, "71-logo");
+        page.OnDark = true;
+        window.GetVisualDescendants().OfType<LogoView>().Single().GetVisualDescendants().OfType<ScrollViewer>().First().Offset = new(0, 560);
+        await Shoot(window, "72-logo-dark");
+        page.ResetCommand.Execute(tile);
+        await page.Rendering;
+        Assert.False(tile.IsOwn);
+        Assert.Empty(workspace.Model.LogoImages);
+
+        // The replacement setting of single files, on the way.
+        workspace.NavigateTo("files");
+        var files = workspace.Page<FilesPage>()!;
+        files.Reveal(workspace.Model.Files[0].Id);
+        files.Replacement = "always";
+        Assert.True(workspace.Model.Files[0].AlwaysOverwrite);
+        files.Replacement = "never";
+        Assert.True(workspace.Model.Files[0] is { AlwaysOverwrite: false, NeverOverwrite: true });
+        await Shoot(window, "73-file-replacement");
+        workspace.NavigateTo("general");
+        await Shoot(window, "74-general");
+    });
+
+    [Fact]
+    public Task An_existing_msix_shows_its_logos_and_takes_a_new_one() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        var (window, main) = Open();
+        var path = Path.Combine(folder, "made.msix");
+        var project = Sample();
+        project.Registry.Clear(); // Wine does not implement private registry hives.
+        await new MsixBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = path, Sign = false });
+        main.Show(MsixDocument.Open(path));
+        main.Workspace!.NavigateTo("logo");
+        var page = main.Workspace.Page<LogoPage>()!;
+        await page.Rendering;
+        Assert.Equal(6, page.Groups.Count);
+        var before = page.Groups[0].Tiles[0].Data;
+        var picture = Path.Combine(folder, "logo.png");
+        using (var placeholder = OpenPackager.Core.Services.LogoImages.Placeholder("Z")) File.WriteAllBytes(picture, OpenPackager.Core.Services.LogoImages.Render(placeholder, 512, 512));
+        await page.UseAsync(picture);
+        await page.Rendering;
+        Assert.All(page.Groups.SelectMany(g => g.Tiles), t => Assert.True(t.IsOwn));
+        Assert.NotEqual(before, page.Groups[0].Tiles[0].Data);
+        await Shoot(window, "75-logo-msix");
+        page.ResetCommand.Execute(page.Groups[0].Tiles[0]);
+        await page.Rendering;
+        Assert.Equal(before, page.Groups[0].Tiles[0].Data);
     });
 
     [Fact]

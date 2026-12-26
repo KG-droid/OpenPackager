@@ -138,6 +138,27 @@ public sealed class MsixDocument : PackageDocument
         return Directory.EnumerateFiles(folder).Select(f => new MsixPayload(Path.GetFileName(f), f)).ToList();
     }
 
+    /// <summary>The images the manifest names as logos, in every size the package has.</summary>
+    public IReadOnlyList<(string Logo, FileItem File)> GetLogoFiles()
+    {
+        var names = manifest.Descendants().Attributes().Where(a => a.Name.LocalName.EndsWith("Logo", StringComparison.Ordinal)).Select(a => a.Value)
+            .Concat(manifest.Root!.Elements().Where(e => e.Name.LocalName == "Properties").Elements().Where(e => e.Name.LocalName == "Logo").Select(e => e.Value)).Select(v => v.Replace('/', '\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var files = Model.Files.Select(f => (Path: PathOf(f.Id) ?? "", File: f)).ToList();
+        return [.. names.SelectMany(name =>
+        {
+            var (start, extension) = (Path.ChangeExtension(name, null), Path.GetExtension(name));
+            return files.Where(f => f.Path.Equals(name, StringComparison.OrdinalIgnoreCase) || f.Path.StartsWith(start + ".", StringComparison.OrdinalIgnoreCase) && f.Path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                .Select(f => (Path.GetFileName(start), f.File));
+        }).DistinctBy(f => f.File)];
+    }
+
+    /// <summary>Where the content of a file can be read, or null when it is missing.</summary>
+    public string? ContentPath(FileItem file)
+    {
+        var path = file.SourcePath.Length > 0 ? Path.Combine(BaseFolder, file.SourcePath) : payloads.FirstOrDefault(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()) == file.Id)?.SourcePath;
+        return File.Exists(path) ? path : null;
+    }
+
     public void ExtractFiles(Func<FileItem, string?> target)
     {
         var stored = payloads.ToDictionary(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()), p => p.SourcePath);

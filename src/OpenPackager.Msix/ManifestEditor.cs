@@ -93,7 +93,8 @@ public static class ManifestEditor
             if (element is null)
             {
                 element = new XElement(f + "Application", new XAttribute("Id", app.Id), new XAttribute("Executable", ""), new XAttribute("EntryPoint", FullTrust),
-                    new XElement(Uap + "VisualElements", new XAttribute("DisplayName", ""), new XAttribute("Description", ""), new XAttribute("BackgroundColor", ""), new XAttribute("Square150x150Logo", Square150), new XAttribute("Square44x44Logo", Square44)));
+                    new XElement(Uap + "VisualElements", new XAttribute("DisplayName", ""), new XAttribute("Description", ""), new XAttribute("BackgroundColor", ""), new XAttribute("Square150x150Logo", Square150), new XAttribute("Square44x44Logo", Square44),
+                        new XElement(Uap + "DefaultTile", new XAttribute("Wide310x150Logo", @"Assets\Wide310x150Logo.png"), new XAttribute("Square310x310Logo", @"Assets\Square310x310Logo.png"), new XAttribute("Square71x71Logo", @"Assets\Square71x71Logo.png"))));
                 applications.Add(element);
             }
             var executable = PathOf(app);

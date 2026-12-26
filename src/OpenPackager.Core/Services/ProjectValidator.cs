@@ -21,7 +21,7 @@ public static class ProjectValidator
         if (!Names.IsMsiVersion(paths.Expand(project.Product.Version, project), out var problem)) Error(problem!, "general", null, msi);
         if (!Guid.TryParse(project.Msi.UpgradeCode, out _)) Error("The upgrade code must be a GUID.", "general", null, msi);
         if (project.Msi.ProductCode.Length > 0 && !Guid.TryParse(project.Msi.ProductCode, out _)) Error("The product code must be a GUID or empty.", "general", null, msi);
-        CheckSource(project.Product.IconPath, "Product icon", "general", null, PackageFormats.Both);
+        CheckSource(project.Product.IconPath, "Product icon", "logo", null, PackageFormats.Both);
         if (project.Msi.Ui == InstallerUi.Wizard) CheckWizard();
 
         // References
@@ -205,7 +205,9 @@ public static class ProjectValidator
             if (!files.Contains(app.FileId) && app.ExecutablePath.Length == 0) Error($"Application '{app.DisplayName}' needs an executable from this package.", "applications", app.Id, msix);
             if (app.ExecutionAlias.Length > 0 && !app.ExecutionAlias.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) Error($"The alias '{app.ExecutionAlias}' must end in .exe.", "applications", app.Id, msix);
         }
-        CheckSource(project.Msix.LogoPath, "MSIX logo", "applications", null, msix);
+        CheckSource(project.Msix.LogoPath, "Logo", "logo", null, PackageFormats.Both);
+        foreach (var image in project.LogoImages) CheckSource(image.SourcePath, "Logo image", "logo", image.Id, msix);
+        CheckSource(project.Msi.PreviousPackage, "Previous version", "general", null, msi);
         Skipped(project.Environment.Count, "environment variable", "environment");
         Skipped(project.ScheduledTasks.Count, "scheduled task", "tasks");
         Skipped(project.Certificates.Count, "certificate", "certificates");

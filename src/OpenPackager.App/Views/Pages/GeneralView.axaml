@@ -10,7 +10,6 @@
         <c:Field Label="Description"><TextBox Text="{Binding Product.Description}" /></c:Field>
         <Grid ColumnDefinitions="*,14,*"><c:Field Label="Website"><TextBox Text="{Binding Product.AboutUrl}" PlaceholderText="https://" /></c:Field><c:Field Grid.Column="2" Label="Support website"><TextBox Text="{Binding Product.HelpUrl}" PlaceholderText="https://" /></c:Field></Grid>
         <Grid ColumnDefinitions="*,14,*"><c:Field Label="Updates website"><TextBox Text="{Binding Product.UpdateUrl}" PlaceholderText="https://" /></c:Field><c:Field Grid.Column="2" Label="Support phone"><TextBox Text="{Binding Product.SupportPhone}" /></c:Field></Grid>
-        <c:Field Label="Icon" Hint="Shown in Installed apps. An .ico file, or an .exe to take its icon from."><c:PathBox Value="{Binding Product.IconPath}" Kind="{x:Static s:FileKind.Icon}" /></c:Field>
       </StackPanel></Border>
       <Border Classes="card" IsVisible="{Binding Workspace.ShowMsi}"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="MSI" />
@@ -18,6 +17,8 @@
         <Button Content="Design the setup wizard" Command="{Binding DesignWizardCommand}" IsVisible="{Binding Msi.Ui, Converter={x:Static s:Text.Is}, ConverterParameter=Wizard}" />
         <c:Field Label="Older versions"><ComboBox ItemsSource="{x:Static s:Text.Upgrades}" SelectedItem="{Binding Msi.Upgrade}" /></c:Field>
         <StackPanel IsVisible="{Binding Msi.Upgrade, Converter={x:Static s:Text.Is}, ConverterParameter=MajorUpgrade}"><CheckBox Content="Also replace the same version" IsChecked="{Binding Msi.AllowSameVersion}" /><CheckBox Content="Allow installing an older version over a newer one" IsChecked="{Binding Msi.AllowDowngrade}" /></StackPanel>
+        <c:Field Label="When a file is already installed" Hint="Windows goes by version numbers. Choose Always replace if some of your files change without getting a higher version."><ComboBox ItemsSource="{x:Static s:Text.Replacements}" SelectedItem="{Binding Msi.FileReplacement}" /></c:Field>
+        <c:Field Label="Previous version" IsVisible="{Binding CanCompare}" Hint="Optional. Every build then warns about files that an upgrade from this MSI would not replace."><c:PathBox Value="{Binding Msi.PreviousPackage}" Kind="{x:Static s:FileKind.Msi}" /></c:Field>
         <c:Field Label="Upgrade code" Hint="Identifies the product across versions. Never change it after the first release."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="New" Command="{Binding NewUpgradeCodeCommand}" /><TextBox Text="{Binding Msi.UpgradeCode}" Classes="mono" /></DockPanel></c:Field>
         <c:Field Label="Product code" Hint="Identifies this exact version."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="New" Command="{Binding NewProductCodeCommand}" /><TextBox Text="{Binding Msi.ProductCode}" PlaceholderText="New code for every build" Classes="mono" /></DockPanel></c:Field>
         <Expander Header="More MSI settings" HorizontalAlignment="Stretch"><StackPanel Spacing="16">
@@ -31,7 +32,6 @@
         <c:Field Label="Package identity" Hint="Identifies the product across versions. Letters, numbers, periods and dashes."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Suggest" Command="{Binding SuggestIdentityCommand}" /><TextBox Text="{Binding Msix.IdentityName}" PlaceholderText="Company.Product" /></DockPanel></c:Field>
         <c:Field Label="Publisher" Hint="Must equal the subject of the signing certificate exactly. The Signing page can copy it for you."><TextBox Text="{Binding Msix.Publisher}" PlaceholderText="CN=My Company" /></c:Field>
         <Grid ColumnDefinitions="*,14,*"><c:Field Label="Display name"><TextBox Text="{Binding Msix.DisplayName}" PlaceholderText="Same as the product name" /></c:Field><c:Field Grid.Column="2" Label="Publisher display name"><TextBox Text="{Binding Msix.PublisherDisplayName}" PlaceholderText="Same as the manufacturer" /></c:Field></Grid>
-        <c:Field Label="Logo" Hint="A square image of at least 300 x 300 pixels. The tile sizes are made from it."><c:PathBox Value="{Binding Msix.LogoPath}" Kind="{x:Static s:FileKind.Image}" /></c:Field>
         <Grid ColumnDefinitions="*,14,*"><c:Field Label="Oldest Windows version" Hint="10.0.19041.0 is Windows 10, version 2004."><TextBox Text="{Binding Msix.MinVersion}" /></c:Field><c:Field Grid.Column="2" Label="Newest version tested"><TextBox Text="{Binding Msix.MaxVersionTested}" /></c:Field></Grid>
         <c:Field Label="Language"><TextBox Text="{Binding Msix.Language}" PlaceholderText="en-us" /></c:Field>
       </StackPanel></Border>

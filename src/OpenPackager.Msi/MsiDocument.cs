@@ -85,6 +85,17 @@ public sealed class MsiDocument : PackageDocument
         Model = model;
     }
 
+    /// <summary>Saves the icon shown in Installed apps to a file and returns its path, or null when there is none.</summary>
+    public string? ExtractIcon()
+    {
+        if (database.ReadTable("Property").FirstOrDefault(r => r.Text("Property") == "ARPPRODUCTICON")?.Text("Value") is not { Length: > 0 } name) return null;
+        var path = Path.Combine(work, "current-icon" + (Path.GetExtension(name).ToLowerInvariant() is ".exe" or ".dll" ? ".exe" : ".ico"));
+        if (!database.ExtractStream("SELECT `Data` FROM `Icon` WHERE `Name` = ?", path, name)) return null;
+        // Some tools name programs .ico and icons .exe.
+        using (var file = File.OpenRead(path)) if (file.ReadByte() == 'M' != path.EndsWith(".exe", StringComparison.Ordinal)) { file.Dispose(); var other = Path.ChangeExtension(path, path.EndsWith(".exe", StringComparison.Ordinal) ? ".ico" : ".exe"); File.Move(path, other, true); return other; }
+        return path;
+    }
+
     /// <summary>True when the model has edits that are not yet in the working copy, or the working copy differs from the original.</summary>
     public bool HasPendingFiles => payloads.Count > 0;
 
@@ -92,7 +103,9 @@ public sealed class MsiDocument : PackageDocument
     public IReadOnlyList<Diagnostic> Synchronize()
     {
         var paths = new PathResolver(BaseFolder);
-        var generator = MsiGenerator.Generate(ProjectResolver.Resolve(Model, paths), existing!);
+        var resolved = ProjectResolver.Resolve(Model, paths);
+        LogoImages.PrepareIcon(resolved, work);
+        var generator = MsiGenerator.Generate(resolved, existing!);
         payloads = generator.Payloads;
         var changes = RowSet.Compare(synced, generator.Rows).ToList();
         foreach (var change in changes) Apply(change);
@@ -326,7 +339,12 @@ public sealed class MsiDocument : PackageDocument
         MergeDuplicateFiles(project, notes);
         var paths = project.Files.ToDictionary(f => f.Id, f => Path.Combine("files", Path.Combine([.. project.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])));
         ExtractFiles(f => paths.TryGetValue(f.Id, out var path) ? Path.Combine(folder, path) : null, cancellationToken);
-        foreach (var file in project.Files) (file.SourcePath, file.ExtraAttributes) = (paths[file.Id], 0);
+        foreach (var file in project.Files) (file.SourcePath, file.ExtraAttributes, file.Version) = (paths[file.Id], 0, null);
+        if (ExtractIcon() is { } icon)
+        {
+            project.Product.IconPath = "icon" + Path.GetExtension(icon);
+            File.Copy(icon, Path.Combine(folder, project.Product.IconPath), true);
+        }
         NoteOmissions(notes);
 
         // Packages may use folders every computer has without listing them.

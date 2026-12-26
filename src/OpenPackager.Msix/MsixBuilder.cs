@@ -16,14 +16,14 @@ public sealed class MsixBuilder : IPackageBuilder
     public async Task<BuildResult> BuildAsync(PackageProject project, PathResolver paths, BuildOptions options, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         var watch = Stopwatch.StartNew();
-        var diagnostics = ProjectValidator.Validate(project, paths, PackageFormats.Msix);
+        var diagnostics = ProjectValidator.Validate(project, paths, PackageFormats.Msix).ToList();
         if (options.Validate && diagnostics.Any(d => d.Severity == Severity.Error)) throw new BuildException("The project has problems that must be fixed first.", diagnostics);
         var output = options.OutputPath ?? OutputPaths.For(project, paths, PackageFormats.Msix);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         var temp = output + ".building";
         try
         {
-            await Task.Run(() => Build(project, paths, temp, progress, cancellationToken), cancellationToken);
+            await Task.Run(() => Build(project, paths, temp, diagnostics, progress, cancellationToken), cancellationToken);
             File.Move(temp, output, true);
             if (options.Sign) await PackageSigner.SignAsync(output, project.Signing, project.Product.Name, paths, progress, cancellationToken);
         }
@@ -45,7 +45,7 @@ public sealed class MsixBuilder : IPackageBuilder
         return project.Files.Where(f => folders[f.DirectoryId] is not null).ToDictionary(f => f.Id, f => folders[f.DirectoryId] is { Length: > 0 } folder ? folder + "\\" + f.Name : f.Name);
     }
 
-    private static void Build(PackageProject source, PathResolver paths, string path, IProgress<BuildProgress>? progress, CancellationToken cancellation)
+    private static void Build(PackageProject source, PathResolver paths, string path, ICollection<Diagnostic> diagnostics, IProgress<BuildProgress>? progress, CancellationToken cancellation)
     {
         progress?.Report(new("Collecting files", 0.02));
         var project = ProjectResolver.Resolve(source, paths);
@@ -54,7 +54,9 @@ public sealed class MsixBuilder : IPackageBuilder
         try
         {
             var files = project.Files.Where(f => targets.ContainsKey(f.Id)).Select(f => new MsixPayload(targets[f.Id], f.SourcePath)).ToList();
-            foreach (var asset in MsixAssets.Create(project.Msix.LogoPath, project.Product.Name, work))
+            // A project with a resource index of its own names its own images in it.
+            var indexed = files.Any(f => f.PackagePath.Equals(MsixAssets.IndexName, StringComparison.OrdinalIgnoreCase));
+            foreach (var asset in MsixAssets.Create(project, work, indexed ? null : diagnostics))
                 if (!files.Any(f => f.PackagePath.Equals(asset.PackagePath, StringComparison.OrdinalIgnoreCase))) files.Add(asset);
             if (project.Registry.Any(r => MsixRegistry.Locate(r) is not null))
             {
