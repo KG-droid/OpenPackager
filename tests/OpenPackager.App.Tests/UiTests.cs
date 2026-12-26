@@ -599,6 +599,18 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task The_window_fits_a_small_screen() => Run(() =>
+    {
+        var window = new MainWindow();
+        window.FitTo(new(1092, 574));
+        Assert.True(window is { Width: <= 1092, Height: <= 574, MinHeight: <= 574 });
+        window = new MainWindow();
+        window.FitTo(new(1920, 1040));
+        Assert.Equal((1280, 820), (window.Width, window.Height));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task Everything_has_a_name_for_screen_readers() => Run(async () =>
     {
         var (window, main) = Open();

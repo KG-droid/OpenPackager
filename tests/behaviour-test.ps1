@@ -151,7 +151,7 @@ Check 'entry in installed apps' { "$($entry.Publisher) $($entry.DisplayVersion) 
 
 Write-Host 'Repairing, changing and upgrading'
 Remove-Item "$folder\opprobe.exe" -Force -ErrorAction Ignore
-if (Test-Path "$folder\opprobe.exe") { Stop-Service OpProbeSvc; Remove-Item "$folder\opprobe.exe" -Force }
+if (Test-Path "$folder\opprobe.exe") { Stop-Service OpProbeSvc; Get-Process opprobe -ErrorAction Ignore | Wait-Process -Timeout 20; Remove-Item "$folder\opprobe.exe" -Force }
 Remove-ItemProperty "HKLM:\$key" Number
 Msi "/fomus `"$one`""
 Check 'repair brings back files and values' { (Test-Path "$folder\opprobe.exe") -and (Get-ItemProperty "HKLM:\$key").Number -eq 31 }

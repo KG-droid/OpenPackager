@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (Screens.Primary is { } screen) FitTo(new(screen.WorkingArea.Width / screen.Scaling, screen.WorkingArea.Height / screen.Scaling));
         Shell = new WindowShell(this);
         Toast.DataContext = Overlay.DataContext = Shell;
         Shell.PropertyChanged += (_, e) =>
@@ -30,6 +31,14 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    /// <summary>Without this the title bar is out of reach on a small screen, because the window is centered.</summary>
+    public void FitTo(Size area)
+    {
+        const double edge = 16;
+        (MinWidth, MinHeight) = (Math.Min(MinWidth, area.Width - edge), Math.Min(MinHeight, area.Height - edge));
+        (Width, Height) = (Math.Min(Width, area.Width - edge), Math.Min(Height, area.Height - edge));
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;

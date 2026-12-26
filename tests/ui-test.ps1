@@ -57,7 +57,7 @@ function Click([string]$name, [scriptblock]$where = { $true }, [string]$then = '
     Start-Sleep -Milliseconds 500
     if ($then) { [void](Find $then) }
     Picture
-    Write-Host "  ok    $name$(if ($then) { " -> $then" })"
+    Write-Host "  ok    $name$(if ($then) { " -> $then" }) ($([int]$r.X),$([int]$r.Y) $([int]$r.Width)x$([int]$r.Height))"
 }
 function Keys([string]$keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 400 }
 
@@ -87,7 +87,8 @@ try {
     Click 'Build' { $_.BoundingRectangle.Y -lt 60 } -then 'Create the packages'
     Click 'Build' { $_.BoundingRectangle.Y -gt 120 -and $_.BoundingRectangle.X -gt 260 } -then 'Your packages are ready'
     Click 'Next' -then 'That was it'
-    Click 'Finish'
+    Click 'Finish' -then 'Problems'
+    if (@(Texts | Where-Object Name -eq 'Finish')) { Find 'The tour is still open' -seconds 1 }
 
     Write-Host 'Adding a registry value with the keyboard'
     Click 'Registry' $menu -then 'HKEY_LOCAL_MACHINE'
