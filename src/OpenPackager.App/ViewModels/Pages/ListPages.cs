@@ -339,6 +339,68 @@ public sealed partial class RequirementsPage : PageViewModel
     }
 }
 
+public sealed partial class PrerequisitesPage : PageViewModel
+{
+    public PrerequisitesPage(WorkspaceViewModel workspace) : base(workspace)
+    {
+        Editor = new(Model.Prerequisites, () => new() { Name = "New prerequisite" }, p => p.Name)
+        { AddLabel = "Add your own", EmptyTitle = "Nothing is needed first", EmptyText = "Add what your program cannot do without, such as .NET. The setup .exe checks for it and installs it before the MSI." };
+        Editor.SelectionChanged += Watch;
+        Model.Prerequisites.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(SetupExe)); OnPropertyChanged(nameof(CanSkipSetupExe)); };
+    }
+
+    private PrerequisiteItem? watched;
+    private void Watch()
+    {
+        if (watched is not null) watched.PropertyChanged -= OnItem;
+        watched = Editor.Selected;
+        if (watched is not null) watched.PropertyChanged += OnItem;
+        Notify();
+        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Notify();
+    }
+    private void Notify() { foreach (var n in (string[])[nameof(IsRegistry), nameof(IsDownload), nameof(LocationLabel)]) OnPropertyChanged(n); }
+
+    public override string Key => "prerequisites";
+    public override string Title => "Prerequisites";
+    public override string Description => "What the computer needs before your program, installed by a setup .exe.";
+    public override string Icon => "Prerequisites";
+    public override string Group => "Setup behavior";
+    public override PackageFormats Formats => PackageFormats.Msi;
+    public override int Count => Model.Prerequisites.Count;
+    public ListEditor<PrerequisiteItem> Editor { get; }
+    public override void Reveal(string itemId) => Editor.SelectById(itemId);
+
+    public bool SetupExe { get => Model.NeedsSetupExe; set => Model.Msi.SetupExe = value; }
+    public bool CanSkipSetupExe => Model.Prerequisites.Count == 0;
+    public bool IsRegistry => Editor.Selected?.Check == PrerequisiteCheck.Registry;
+    public RegistryRoot[] Roots { get; } = [RegistryRoot.LocalMachine, RegistryRoot.CurrentUser];
+    public bool IsDownload => Editor.Selected?.Source == PrerequisiteSource.Download;
+    public string LocationLabel => Editor.Selected?.Check switch { PrerequisiteCheck.VersionFolder => "Folder above it", PrerequisiteCheck.File => "File", _ => "Key" };
+
+    public IReadOnlyList<PrerequisiteItem> Presets => PrerequisitePresets.For(Model.Product.Architecture);
+    [RelayCommand]
+    private void AddPreset(PrerequisiteItem preset)
+    {
+        var item = ProjectSerializer.CloneItem(preset);
+        item.Id = Names.UniqueId(preset.Id, Model.Prerequisites.Select(p => p.Id));
+        Model.Prerequisites.Add(item);
+        Editor.SearchText = "";
+        Editor.Selected = item;
+    }
+
+    /// <summary>Downloads the file once to find out how setup can recognize it.</summary>
+    [RelayCommand]
+    private async Task ReadDownload()
+    {
+        if (Editor.Selected is not { } item) return;
+        (string Hash, string? Signer) found = ("", null);
+        if (!await Shell.RunAsync("Downloading", async (progress, cancel) => found = await PrerequisitePresets.InspectAsync(item.Url, progress, cancel))) return;
+        (item.Signer, item.Sha256) = found.Signer is { } signer ? (signer, "") : ("", found.Hash);
+        Shell.Notify(found.Signer is null ? "The file is not signed, so setup will accept exactly this file and no other version." : $"The file is signed by {found.Signer}. Setup will accept any version with that signature.");
+    }
+    [RelayCommand] private async Task ChooseFile() { if (await Workspace.PickFileAsync("Choose the installer", new FileKind("Installer", "*.exe", "*.msi")) is { } path && Editor.Selected is { } item) item.SourcePath = path; }
+}
+
 public sealed partial class PropertiesPage : PageViewModel
 {
     public PropertiesPage(WorkspaceViewModel workspace) : base(workspace) => Editor = new(Model.Properties, () => new() { Name = Unique("MYPROPERTY") }, p => $"{p.Name} {p.Value}")

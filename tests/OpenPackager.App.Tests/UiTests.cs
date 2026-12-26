@@ -95,6 +95,7 @@ public sealed class UiTests : IDisposable
         p.Environment.Add(new() { Id = "e1", Name = "PATH", Value = "[INSTALLDIR]", Action = EnvironmentAction.Append });
         p.ScheduledTasks.Add(new() { Id = "t1", Name = "Contoso cleanup", FileId = exe, Arguments = "/cleanup", Trigger = TaskTrigger.Weekly });
         p.FirewallRules.Add(new() { Id = "f1", Name = "Contoso Sync", FileId = sync, Ports = "8443", OnPublic = false });
+        p.Prerequisites.Add(PrerequisitePresets.For(PackageArchitecture.X64)[1]);
         p.Users.Add(new() { Id = "u1", Name = "svc_contoso", FullName = "Contoso service", Password = "[USERPASSWORD]", Groups = "Users" });
         p.LaunchConditions.Add(new() { Id = "l1", Condition = "Installed OR VersionNT64", Message = "[ProductName] needs a 64-bit version of Windows." });
         p.Properties.Add(new() { Id = "REBOOT", Name = "REBOOT", Value = "ReallySuppress" });
@@ -184,11 +185,12 @@ public sealed class UiTests : IDisposable
         main.Show(new ProjectDocument(Sample()));
         var workspace = main.Workspace!;
         var before = ProjectSerializer.Serialize(workspace.Model);
+        var p10 = workspace.Model.Prerequisites[0].Id;
         foreach (var (i, page) in workspace.AllPages.Index())
         {
             workspace.CurrentPage = page;
             if (page is TablesPage) await Task.Delay(300);
-            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "certificates" => "c1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
+            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
             if (id is not null) page.Reveal(id);
             await Shoot(window, $"{i + 10}-{page.Key}");
             Assert.Equal(before, ProjectSerializer.Serialize(workspace.Model));
@@ -582,7 +584,8 @@ public sealed class UiTests : IDisposable
         build.BuildMsix = false;
         await build.BuildCommand.ExecuteAsync(null);
         Assert.Null(window.Shell.Current?.Text);
-        var output = Assert.Single(build.Results);
+        Assert.Equal([".msi", ".exe"], build.Results.Select(r => Path.GetExtension(r.Path)));
+        var output = build.Results[0];
         await Shoot(window, "51-built");
         workspace.IsDirty = false;
 

@@ -38,6 +38,8 @@ public static class ProjectSerializer
         return clone;
     }
 
+    public static T CloneItem<T>(T item) where T : PackageItem => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(item, Options), Options)!;
+
     public static PackageProject Load(string path) => Deserialize(File.ReadAllText(path));
 
     public static void Save(PackageProject project, string path)

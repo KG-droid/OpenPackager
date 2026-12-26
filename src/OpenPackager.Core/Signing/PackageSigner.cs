@@ -84,7 +84,7 @@ public static class PackageSigner
         }
         // Nobody else trusts a test certificate, so there is no point in having the time confirmed.
         if (settings.TimestampUrl.Length > 0 && settings.Source != SigningSource.SelfSigned) foreach (var argument in (string[])["/tr", settings.TimestampUrl, "/td", "SHA256"]) start.ArgumentList.Add(argument);
-        if (packagePath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) { start.ArgumentList.Add("/d"); start.ArgumentList.Add(description); }
+        if (Path.GetExtension(packagePath).ToLowerInvariant() is ".msi" or ".exe") { start.ArgumentList.Add("/d"); start.ArgumentList.Add(description); }
         start.ArgumentList.Add(packagePath);
 
         using var process = Process.Start(start)!;

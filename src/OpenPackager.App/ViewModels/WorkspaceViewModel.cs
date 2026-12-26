@@ -150,7 +150,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         [
             new GeneralPage(this), new LogoPage(this), new FeaturesPage(this), new FilesPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
             new ServicesPage(this), new EnvironmentPage(this), new TasksPage(this), new CertificatesPage(this), new DriversPage(this), new FirewallPage(this), new AccountsPage(this), new PermissionsPage(this),
-            new RequirementsPage(this), new PropertiesPage(this), new ActionsPage(this), .. IsProject ? [new SetupUiPage(this)] : Array.Empty<PageViewModel>(), new TablesPage(this), new ApplicationsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
+            new RequirementsPage(this), new PropertiesPage(this), new ActionsPage(this), .. IsProject ? [new PrerequisitesPage(this), new SetupUiPage(this)] : Array.Empty<PageViewModel>(), new TablesPage(this), new ApplicationsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
             new SigningPage(this), new BuildPage(this)
         ];
         ShowPages(page);
@@ -359,6 +359,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         foreach (var c in Model.Certificates) c.SourcePath = Move(c.SourcePath);
         foreach (var d in Model.Drivers) d.InfPath = Move(d.InfPath);
         foreach (var a in Model.CustomActions.Where(a => a.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe)) a.Source = Move(a.Source);
+        foreach (var i in Model.Prerequisites) i.SourcePath = Move(i.SourcePath);
         foreach (var i in Model.LogoImages) i.SourcePath = Move(i.SourcePath);
         Model.Msi.PreviousPackage = Move(Model.Msi.PreviousPackage);
         Model.Product.IconPath = Move(Model.Product.IconPath);

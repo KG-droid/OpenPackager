@@ -10,6 +10,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
 - **Compare two versions.** See which files, registry values, services and settings were added, removed or changed.
+- **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI.
 - **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards.
 - **Find out why setup failed.** The log viewer finds the step that went wrong in a Windows Installer log, explains it and says what to try.
 - **Scripts that work with setup.** PowerShell custom actions can read and set MSI properties with `Get-MsiProperty` and `Set-MsiProperty`.
@@ -60,6 +61,7 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 - An MSIX must be signed before Windows installs it. For testing, choose "Sign it myself" on the Signing page (or `opkg sign --self-signed`), and let the computer trust the certificate there (or `opkg trust <publisher>`). For anything you give to others, use a certificate file or one from the Windows certificate store. The page can also download Microsoft's SignTool from nuget.org.
 - Windows Installer skips a file when a higher version of it is installed, and the upgrade then removes that one with the old product, so the file ends up missing. If your versions do not always go up, choose Always replace on the General page, or for single files on the Files page. Give it a previous MSI and every build warns about files an upgrade would not replace.
 - Opening an MSI reads its tables only. Its files are only unpacked when you import it or extract them.
+- The setup `.exe` takes `/quiet`, `/passive`, `/uninstall`, `/log <file>` and `NAME=VALUE`, and returns the exit codes of Windows Installer. It runs a download only when it has the signature or the SHA-256 hash that you chose. Its source is in `src/OpenPackager.Msi/Native`.
 - Only a DLL can set properties, so an MSI whose scripts use those two commands also contains a small helper, `ScriptHost.dll`. Its source is in `src/OpenPackager.Msi/Native`. The scripts run before setup makes changes, and later scripts can use the values as `[NAME]`.
 - Drivers, certificates, scheduled tasks, firewall rules and accounts are installed by custom actions that call `pnputil`, `certutil`, `schtasks`, `netsh` and Windows PowerShell. Of these an MSIX can only contain firewall rules that allow connections for one program; the build says what it leaves out.
 - Do not put passwords in a package. Use a property such as `[SERVICEPASSWORD]` and pass its value when installing. Service passwords typed into a project are also part of its recovery copy; the signing password is never saved.

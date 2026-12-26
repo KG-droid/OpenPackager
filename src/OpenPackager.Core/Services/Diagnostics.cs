@@ -17,7 +17,11 @@ public sealed class BuildException(string message, IReadOnlyList<Diagnostic>? di
     public IReadOnlyList<Diagnostic> Diagnostics { get; } = diagnostics ?? [];
 }
 
-public sealed record BuildResult(string Path, PackageFormats Format, TimeSpan Duration, IReadOnlyList<Diagnostic> Diagnostics);
+public sealed record BuildResult(string Path, PackageFormats Format, TimeSpan Duration, IReadOnlyList<Diagnostic> Diagnostics)
+{
+    /// <summary>Files made along with the package, such as a setup .exe.</summary>
+    public IReadOnlyList<string> AlsoCreated { get; init; } = [];
+}
 
 public sealed record BuildOptions
 {

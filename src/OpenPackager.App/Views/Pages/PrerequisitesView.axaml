@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.PrerequisitesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:PrerequisitesPage">
+  <DockPanel>
+  <CheckBox DockPanel.Dock="Top" Margin="0,0,0,12" Content="Also create a setup .exe that contains the MSI" IsChecked="{Binding SetupExe}" IsEnabled="{Binding CanSkipSetupExe}" ToolTip.Tip="Always made when there are prerequisites" ToolTip.ShowOnDisabled="True" />
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Prerequisites}" DetailWidth="440">
+    <c:ListDetail.Tools><Button><Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ItemsControl ItemsSource="{Binding Presets}"><ItemsControl.ItemTemplate><DataTemplate DataType="m:PrerequisiteItem"><Button Classes="quiet" HorizontalAlignment="Stretch" Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:PrerequisitesPage)DataContext).AddPresetCommand}" CommandParameter="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Flyout></Button.Flyout><TextBlock Text="Add .NET, Visual C++ and others" /></Button></c:ListDetail.Tools>
+    <c:ListDetail.EmptyTools><Button><Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ItemsControl ItemsSource="{Binding Presets}"><ItemsControl.ItemTemplate><DataTemplate DataType="m:PrerequisiteItem"><Button Classes="quiet" HorizontalAlignment="Stretch" Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:PrerequisitesPage)DataContext).AddPresetCommand}" CommandParameter="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Flyout></Button.Flyout><TextBlock Text="Add .NET, Visual C++ and others" /></Button></c:ListDetail.EmptyTools>
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:PrerequisiteItem"><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Source, Converter={x:Static s:Text.Enum}}" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <TextBlock Classes="section" Text="Is it installed already?" />
+        <c:Field Label="Look for"><ComboBox ItemsSource="{x:Static s:Text.PrerequisiteChecks}" SelectedItem="{Binding Editor.Selected.Check}" /></c:Field>
+        <c:Field Label="Root" IsVisible="{Binding IsRegistry}"><ComboBox ItemsSource="{Binding Roots}" SelectedItem="{Binding Editor.Selected.Root}" /></c:Field>
+        <c:Field Label="{Binding LocationLabel}"><TextBox Text="{Binding Editor.Selected.Location}" /></c:Field>
+        <c:Field Label="Value name" IsVisible="{Binding IsRegistry}"><TextBox Text="{Binding Editor.Selected.ValueName}" PlaceholderText="Only the key" /></c:Field>
+        <c:Field Label="Lowest version"><TextBox Text="{Binding Editor.Selected.MinVersion}" PlaceholderText="Any" /></c:Field>
+        <TextBlock Classes="section" Text="If not, install it" />
+        <c:Field Label="Installer"><ComboBox ItemsSource="{x:Static s:Text.PrerequisiteSources}" SelectedItem="{Binding Editor.Selected.Source}" /></c:Field>
+        <StackPanel Spacing="16" IsVisible="{Binding IsDownload}">
+          <c:Field Label="Address"><TextBox Text="{Binding Editor.Selected.Url}" PlaceholderText="https://" /></c:Field>
+          <c:Field Label="Signed by" Hint="Setup only runs the download when it has this company's signature, or the SHA-256 hash below."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Find out" ToolTip.Tip="Download the file once and read its signature or hash" Command="{Binding ReadDownloadCommand}" /><TextBox Text="{Binding Editor.Selected.Signer}" /></DockPanel></c:Field>
+          <c:Field Label="SHA-256 hash" Hint="For files without a signature. Only this exact file is accepted."><TextBox Classes="mono" Text="{Binding Editor.Selected.Sha256}" /></c:Field>
+        </StackPanel>
+        <c:Field Label="File" IsVisible="{Binding !IsDownload}"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFileCommand}" /><TextBox Text="{Binding Editor.Selected.SourcePath}" /></DockPanel></c:Field>
+        <c:Field Label="Arguments" Hint="Make it install without questions and without restarting."><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Exit codes that mean success" Hint="3010, which asks for a restart, always does."><TextBox Text="{Binding Editor.Selected.SuccessCodes}" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+  </DockPanel>
+</UserControl>

@@ -220,6 +220,29 @@ public sealed partial class FirewallRuleItem : PackageItem
     public string? MsixProblem => Action == FirewallAction.Block ? "it blocks connections" : FileId.Length == 0 ? "it is not for one program" : RemoteAddresses.Trim().Length > 0 ? "it is limited to certain addresses" : Ports.Contains('[') ? "its ports are chosen during setup" : null;
 }
 
+/// <summary>Something that has to be on the computer before the MSI is installed. The setup .exe takes care of it.</summary>
+public sealed partial class PrerequisiteItem : PackageItem
+{
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    [ObservableProperty] public partial PrerequisiteCheck Check { get; set; }
+    [ObservableProperty] public partial RegistryRoot Root { get; set; } = RegistryRoot.LocalMachine;
+    /// <summary>The registry key, the folder with subfolders named after versions, or the file. Folders and files can use %ProgramFiles% and the like.</summary>
+    [ObservableProperty] public partial string Location { get; set; } = "";
+    [ObservableProperty] public partial string ValueName { get; set; } = "";
+    /// <summary>The lowest version that is good enough. Empty when any will do.</summary>
+    [ObservableProperty] public partial string MinVersion { get; set; } = "";
+    [ObservableProperty] public partial PrerequisiteSource Source { get; set; }
+    [ObservableProperty] public partial string Url { get; set; } = "";
+    [ObservableProperty] public partial string SourcePath { get; set; } = "";
+    /// <summary>The company whose signature a download must have. The file behind the address may change then.</summary>
+    [ObservableProperty] public partial string Signer { get; set; } = "";
+    /// <summary>The exact contents a download must have, for files without a signature.</summary>
+    [ObservableProperty] public partial string Sha256 { get; set; } = "";
+    [ObservableProperty] public partial string Arguments { get; set; } = "/install /quiet /norestart";
+    /// <summary>Exit codes that mean success. 3010 and 1641, which ask for a restart, always do.</summary>
+    [ObservableProperty] public partial string SuccessCodes { get; set; } = "0,1638";
+}
+
 public sealed partial class UserItem : PackageItem
 {
     [ObservableProperty] public partial string Name { get; set; } = "";

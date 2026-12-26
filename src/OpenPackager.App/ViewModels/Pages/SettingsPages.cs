@@ -201,9 +201,9 @@ public sealed partial class BuildPage : PageViewModel
             foreach (var builder in new IPackageBuilder[] { new MsiBuilder(), new MsixBuilder() }.Where(b => copy.Formats.HasFlag(b.Format)))
                 done.Add(await builder.BuildAsync(copy, paths, new BuildOptions(), progress, cancel));
         }, cancel));
-        foreach (var result in done) Results.Add(new(result.Path, result.Format, new FileInfo(result.Path).Length, result.Duration));
+        foreach (var result in done) foreach (var path in (string[])[result.Path, .. result.AlsoCreated]) Results.Add(new(path, result.Format, new FileInfo(path).Length, result.Duration));
         OnPropertyChanged(nameof(HasResults));
-        if (ok) Shell.Notify(done.Count == 1 ? "The package is ready." : $"{done.Count} packages are ready.");
+        if (ok) Shell.Notify(Results.Count == 1 ? "The package is ready." : $"{Results.Count} packages are ready.");
     }
 
     [RelayCommand] private void ShowOutput(BuildOutput output) => Shell.OpenInExplorer(output.Path);
@@ -250,6 +250,7 @@ public sealed partial class BuildPage : PageViewModel
 public sealed record BuildOutput(string Path, PackageFormats Format, long Size, TimeSpan Duration)
 {
     public string Name => System.IO.Path.GetFileName(Path);
+    public bool CanTest => System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".msi" or ".msix" or ".exe";
 }
 
 public sealed partial class ManifestPage(WorkspaceViewModel workspace) : PageViewModel(workspace)

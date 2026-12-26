@@ -66,6 +66,7 @@ namespace OpenPackager.App.Views.Pages
     public partial class AssociationsView : UserControl { public AssociationsView() => InitializeComponent(); }
     public partial class ServicesView : UserControl { public ServicesView() => InitializeComponent(); }
     public partial class EnvironmentView : UserControl { public EnvironmentView() => InitializeComponent(); }
+    public partial class PrerequisitesView : UserControl { public PrerequisitesView() => InitializeComponent(); }
     public partial class FirewallView : UserControl { public FirewallView() => InitializeComponent(); }
     public partial class TasksView : UserControl { public TasksView() => InitializeComponent(); }
     public partial class CertificatesView : UserControl { public CertificatesView() => InitializeComponent(); }

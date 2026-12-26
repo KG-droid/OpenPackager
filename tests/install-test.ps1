@@ -189,15 +189,17 @@ Remove-Item "Cert:\LocalMachine\My\$($shared.Thumbprint)", "Cert:\CurrentUser\My
 Write-Host 'Testing like the sandbox does'
 # Build servers have no Windows Sandbox, so this runs the script that would run inside it.
 Get-ChildItem out\*.msix | Copy-Item -Destination "$work\self\test.msix"
-foreach ($file in $msi, "$work\self\test.msix") {
+# The MSIX goes first: both have a service with the same name, so they cannot be installed at the same time.
+foreach ($file in "$work\self\test.msix", $msi) {
     $root = "$work\sandbox-" + [IO.Path]::GetExtension($file).Trim('.')
     Opkg test $file --prepare $root --args "USERPASSWORD=$secret MODE=`"from the test`""
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root\Package\Test.ps1" -Root $root | Out-Host
     Check "sandbox script reports success for $(Split-Path $file -Leaf)" { (Get-Content "$root\Results\result.json" -Raw | ConvertFrom-Json).ExitCode -eq 0 -and (Test-Path "$root\Results\install.log") }
+    if ((Get-Content "$root\Results\result.json" -Raw | ConvertFrom-Json).ExitCode) { Get-Content "$root\Results\install.log" -Tail 15 | Out-Host }
+    Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage
 }
 Check 'sandbox script passes the arguments on' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoTest).Mode -eq 'from the test' }
 Check 'the log of a good installation says so' { "$(& $Opkg log "$work\sandbox-msi\Results\install.log")" -match 'Contoso Test .*finished without errors' }
-Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage
 Get-Content "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd" | Out-Host
 Remove-Item "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd"
 Msi "/x `"$msi`""
@@ -218,6 +220,43 @@ function Broken([string]$name, [string]$expected, [scriptblock]$change) {
 Broken 'action' '(?s)StopHere ended with code 7.*1722: A program' { $b.CustomActions = @(@{ Id = 'a'; Name = 'StopHere'; Kind = 'RunCommand'; Target = 'cmd.exe /c exit 7' }) }
 Broken 'requirement' '(?s)This needs the moon\..*LaunchConditions: ' { $b.LaunchConditions = @(@{ Id = 'l'; Condition = 'MOON'; Message = 'This needs the moon.' }) }
 Broken 'service' '1920: A service could not be started' { $b.Services = @(@{ Id = 's'; Name = 'ContosoBroken'; DisplayName = 'Contoso Broken'; FileId = $b.Shortcuts[0].TargetFileId; StartOnInstall = $true }) }
+
+Write-Host 'Installing with a setup program'
+$s = Get-Content test.opkg -Raw | ConvertFrom-Json -AsHashtable
+$s.Product.Name = 'Contoso Setup'; $s.Product.Id = "$([guid]::NewGuid())".ToUpper(); $s.Msi.UpgradeCode = [guid]::NewGuid().ToString('B').ToUpper(); $s.Msi.Ui = 'None'
+$s.Msix.IdentityName = 'Contoso.Setup'; $s.CustomActions = @(); $s.LaunchConditions = @()
+$s.Registry = @(@{ Id = 'r1'; Key = 'SOFTWARE\ContosoSetup'; Name = 'Name'; Value = '[NAME]' }); $s.Properties = @(@{ Id = 'NAME'; Name = 'NAME'; Value = ''; Secure = $true })
+foreach ($list in 'Services', 'Users', 'ScheduledTasks', 'Certificates', 'FirewallRules', 'Permissions', 'Environment', 'IniFiles', 'FileEdits') { if ($s.ContainsKey($list)) { $s[$list] = @() } }
+Copy-Item "$env:SystemRoot\System32\cmd.exe" need.exe
+$there = @{ Id = 'there'; Name = 'Windows'; Check = 'File'; Location = '%SystemRoot%\System32\kernel32.dll'; MinVersion = '10.0'; Source = 'Include'; SourcePath = 'need.exe'; Arguments = '/c exit 9'; SuccessCodes = '0' }
+$need = @{ Id = 'need'; Name = 'Contoso Need'; Check = 'Registry'; Location = 'SOFTWARE\ContosoNeed'; ValueName = 'Version'; MinVersion = '2.10'; Source = 'Include'; SourcePath = 'need.exe'; Arguments = '/c reg add HKLM\SOFTWARE\ContosoNeed /v Version /d 2.9.%RANDOM% /f'; SuccessCodes = '0' }
+# Not looked for where it is, so that it is always downloaded and its signature checked.
+$download = @{ Id = 'download'; Name = 'Visual C++'; Check = 'Registry'; Location = 'SOFTWARE\ContosoMissing'; Source = 'Download'; Url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'; Signer = 'Microsoft Corporation'; Arguments = '/install /quiet /norestart'; SuccessCodes = '0,1638' }
+function Setup([string]$name, $prerequisites) {
+    $s.Prerequisites = @($prerequisites); $s.Output = @{ Folder = "$work\$name" }
+    ConvertTo-Json $s -Depth 20 | Set-Content "$name.opkg"
+    Opkg build "$name.opkg" --format msi --sign
+    (Get-ChildItem "$work\$name" -Filter *.exe).FullName
+}
+function Start-Setup([string]$path, [string]$arguments) { (Start-Process $path $arguments -PassThru -Wait).ExitCode }
+$setup = Setup 'setup' @($there, $need, $download)
+Check 'setup program is signed' { (Get-AuthenticodeSignature $setup).SignerCertificate.Subject -eq 'CN=Contoso' }
+$code = Start-Setup $setup "/quiet /norestart /log `"$work\setup.log`" `"NAME=A b`""
+Check "setup returned 0 or 3010 ($code)" { $code -in 0, 3010 }
+Check 'prerequisite was installed' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoNeed).Version -like '2.9.*' }
+Check 'property reached the MSI' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'A b' }
+Check 'setup wrote a log' { (Get-Item "$work\setup.log").Length -gt 1000 }
+$code = Start-Setup $setup '/uninstall /quiet'
+Check "setup removed the program ($code)" { $code -in 0, 3010 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
+$download.Signer = 'Somebody Else'
+$setup = Setup 'untrusted' $download
+Check 'download with another signature is refused' { (Start-Setup $setup '/quiet') -eq 1603 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
+$download.Signer = ''; $download.Sha256 = '0' * 64
+$setup = Setup 'changed' $download
+Check 'download with other contents is refused' { (Start-Setup $setup '/quiet') -eq 1603 }
+Check 'setup cleans up' { -not (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*') }
+$p1 = Start-Process $setup -PassThru; Start-Sleep 3; Picture 'setup-exe'; Stop-Process $p1 -ErrorAction Ignore
+Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse
 
 Write-Host 'Upgrading'
 # lib.dll goes back from version 2 to 1; same.dll changes without a new version.

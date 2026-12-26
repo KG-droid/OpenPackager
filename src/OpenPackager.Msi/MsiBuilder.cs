@@ -25,15 +25,25 @@ public sealed class MsiBuilder : IPackageBuilder
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         // Build next to the destination and move at the end, so a failed build never replaces a good package.
         var temp = output + ".building";
+        var also = new List<string>();
         try
         {
             await Task.Run(() => diagnostics.AddRange(Build(project, paths, temp, progress, cancellationToken)), cancellationToken);
             File.Move(temp, output, true);
             if (options.Sign) await PackageSigner.SignAsync(output, project.Signing, project.Product.Name, paths, progress, cancellationToken, project.Msix.Publisher);
+            if (project.NeedsSetupExe)
+            {
+                var setup = Path.ChangeExtension(output, ".exe");
+                progress?.Report(new("Creating the setup program", 0.98));
+                await Task.Run(() => SetupBuilder.Build(ProjectResolver.Resolve(project, paths), output, temp), cancellationToken);
+                File.Move(temp, setup, true);
+                if (options.Sign) await PackageSigner.SignAsync(setup, project.Signing, project.Product.Name, paths, progress, cancellationToken, project.Msix.Publisher);
+                also.Add(setup);
+            }
         }
         finally { File.Delete(temp); }
-        progress?.Report(new($"Created {output}", 1));
-        return new BuildResult(output, PackageFormats.Msi, watch.Elapsed, diagnostics);
+        foreach (var path in (string[])[output, .. also]) progress?.Report(new($"Created {path}", 1));
+        return new BuildResult(output, PackageFormats.Msi, watch.Elapsed, diagnostics) { AlsoCreated = also };
     }
 
     /// <summary>Creates a database with all tables but no compressed files, for previewing the generated tables.</summary>

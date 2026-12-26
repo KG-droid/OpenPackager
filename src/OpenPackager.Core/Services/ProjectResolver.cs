@@ -16,6 +16,7 @@ public static class ProjectResolver
         foreach (var item in project.Shortcuts) item.IconPath = paths.Resolve(item.IconPath);
         foreach (var item in project.Certificates) item.SourcePath = paths.Resolve(item.SourcePath);
         foreach (var item in project.Drivers) item.InfPath = paths.Resolve(item.InfPath);
+        foreach (var item in project.Prerequisites) item.SourcePath = paths.Resolve(item.SourcePath);
         foreach (var item in project.CustomActions)
             if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe && item.ImportedBinary is null) item.Source = paths.Resolve(item.Source);
         foreach (var item in project.LogoImages) item.SourcePath = paths.Resolve(item.SourcePath);

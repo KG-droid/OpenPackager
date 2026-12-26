@@ -38,6 +38,8 @@ public sealed partial class MsiSettings : ObservableObject
     [ObservableProperty] public partial int Language { get; set; } = 1033;
     [ObservableProperty] public partial bool DisableModify { get; set; } = true;
     [ObservableProperty] public partial bool DisableRepair { get; set; }
+    /// <summary>Also puts the MSI into a setup .exe. Prerequisites need one anyway.</summary>
+    [ObservableProperty] public partial bool SetupExe { get; set; }
     [ObservableProperty] public partial bool HideFromInstalledApps { get; set; }
     /// <summary>Names in SecureCustomProperties that have no row in the Property table.</summary>
     public string ExtraSecureProperties { get; set; } = "";
@@ -104,6 +106,7 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<CertificateItem> Certificates { get; set; } = [];
     public ObservableCollection<DriverItem> Drivers { get; set; } = [];
     public ObservableCollection<FirewallRuleItem> FirewallRules { get; set; } = [];
+    public ObservableCollection<PrerequisiteItem> Prerequisites { get; set; } = [];
     public ObservableCollection<UserItem> Users { get; set; } = [];
     public ObservableCollection<GroupItem> Groups { get; set; } = [];
     public ObservableCollection<PropertyItem> Properties { get; set; } = [];
@@ -149,6 +152,9 @@ public sealed partial class PackageProject : ObservableObject
         else install.ParentId = parent.Id;
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsSetupExe => Msi.SetupExe || Prerequisites.Count > 0;
+
     public static string NewGuid() => Guid.NewGuid().ToString("B").ToUpperInvariant();
 
     /// <summary>Every item collection, for operations that apply to all of them.</summary>
@@ -156,7 +162,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules
+        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, Prerequisites
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, SetupDesign];
