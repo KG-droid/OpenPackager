@@ -41,6 +41,53 @@ public sealed class SetupExeTests
         Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "opkg-????????????????"));
     }
 
+    [Fact]
+    public async Task Large_packages_get_cabinets_next_to_them()
+    {
+        using var sample = new Sample();
+        sample.Project.Msi.SetupExe = true;
+        var result = await new MsiBuilder { EmbedLimit = 10 }.BuildAsync(sample.Project, sample.Paths, new BuildOptions(), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains(result.Diagnostics, d => d.Message.Contains(".cab files next to the MSI"));
+        Assert.Equal([".exe", ".cab"], result.AlsoCreated.Select(Path.GetExtension));
+        Assert.All(result.AlsoCreated, f => Assert.True(File.Exists(f)));
+        // The setup program holds both.
+        var cabinet = await File.ReadAllBytesAsync(result.AlsoCreated[1], TestContext.Current.CancellationToken);
+        Assert.Equal(cabinet, (await File.ReadAllBytesAsync(result.AlsoCreated[0], TestContext.Current.CancellationToken))[^cabinet.Length..]);
+        using var document = MsiDocument.Open(result.Path);
+        Assert.False(document.Model.Msi.EmbedCabinets);
+        var folder = Path.Combine(sample.Folder, "unpacked");
+        Directory.CreateDirectory(folder);
+        document.ExtractFiles(f => Path.Combine(folder, f.Id), TestContext.Current.CancellationToken);
+        Assert.Contains(Directory.EnumerateFiles(folder), f => File.ReadAllText(f) == "Hello from the package");
+    }
+
+    [Fact]
+    public async Task Extras_can_be_left_out()
+    {
+        Assert.SkipUnless(Sample.IsWine, "Changes the computer; the install test covers this on Windows.");
+        using var sample = new Sample();
+        var other = Directory.CreateDirectory(Path.Combine(sample.Folder, "other")).FullName;
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Path.Combine(other, "extra.exe"));
+        var marker = Path.Combine(sample.Folder, "ran.txt");
+        sample.Project.Msi.Scope = InstallScope.PerUser;
+        sample.Project.Prerequisites.Add(new() { Id = "extra", Name = "Large thing", Location = @"SOFTWARE\Contoso\Missing", Source = PrerequisiteSource.Beside, SourcePath = "other/extra.exe", Arguments = $"/c echo ran> \"{marker}\" & exit 9", Optional = true });
+        // Stops setup before it gets to the package.
+        sample.Project.Prerequisites.Add(new() { Id = "stop", Name = "Stop", Location = @"SOFTWARE\Contoso\Missing", Source = PrerequisiteSource.Include, SourcePath = "other/extra.exe", Arguments = "/c exit 7" });
+        var result = await new MsiBuilder().BuildAsync(sample.Project, sample.Paths, new BuildOptions(), cancellationToken: TestContext.Current.CancellationToken);
+        var (setup, extra) = (result.AlsoCreated[0], result.AlsoCreated[1]);
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(setup)!, "extra.exe"), extra);
+        Assert.Equal(1603, await Run(setup, "/quiet /extras=none"));
+        Assert.False(File.Exists(marker));
+        Assert.Equal(1603, await Run(setup, "/quiet"));
+        Assert.True(File.Exists(marker));
+        Assert.True(File.Exists(extra));
+        // Only the expected file runs.
+        File.Delete(marker);
+        await File.AppendAllTextAsync(extra, "changed", TestContext.Current.CancellationToken);
+        Assert.Equal(1603, await Run(setup, "/quiet"));
+        Assert.False(File.Exists(marker));
+    }
+
     private static async Task<int> Run(string path, string arguments)
     {
         using var process = Process.Start(path, arguments);

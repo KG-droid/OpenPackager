@@ -19,10 +19,23 @@ jobs:
         run: dotnet publish src/OpenPackager.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
       - if: ${{ !cancelled() }}
         run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+      # The model is large and never changes, so it is only downloaded once.
+      - uses: actions/cache@v5
+        with:
+          path: artifacts/download
+          key: assistant-${{ hashFiles('src/OpenPackager.Assistant/LanguageModels.cs', 'src/OpenPackager.Assistant/ModelStore.cs') }}
+      - name: Build our own setup
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: installer/build.ps1
+      - name: Install and remove our own setup
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: tests/own-setup-test.ps1 -Setup "$PWD/artifacts/setup" -Pictures "$PWD/pictures"
       - name: Install and remove real packages
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: tests/install-test.ps1 -Opkg "$PWD/publish/opkg.exe" -App "$PWD/publish/OpenPackager.exe" -Pictures "$PWD/pictures"
+        run: tests/install-test.ps1 -Opkg "$PWD/publish/opkg.exe" -App "$PWD/publish/OpenPackager.exe" -Pictures "$PWD/pictures" -Model "$PWD/artifacts/download/granite.gguf"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -31,6 +44,5 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v6
         with:
-          name: OpenPackager-win-x64
-          path: |
-            publish/*.exe
+          name: OpenPackager-setup
+          path: artifacts/setup/OpenPackager-*.exe

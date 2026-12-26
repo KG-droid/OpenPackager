@@ -241,6 +241,9 @@ public sealed partial class PrerequisiteItem : PackageItem
     [ObservableProperty] public partial string Arguments { get; set; } = "/install /quiet /norestart";
     /// <summary>Exit codes that mean success. 3010 and 1641, which ask for a restart, always do.</summary>
     [ObservableProperty] public partial string SuccessCodes { get; set; } = "0,1638";
+    /// <summary>The package works without it, so setup shows a check box with its size.</summary>
+    [ObservableProperty] public partial bool Optional { get; set; }
+    [ObservableProperty] public partial bool ChosenByDefault { get; set; } = true;
 }
 
 public sealed partial class UserItem : PackageItem

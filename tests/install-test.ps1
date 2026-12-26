@@ -2,7 +2,7 @@
 Installs and removes real packages. It creates accounts, services, tasks and trusted certificates, so it only runs on a
 build server unless -Force is given. Use a virtual machine.
 #>
-param([string]$Opkg, [string]$App, [string]$Pictures, [switch]$Force)
+param([string]$Opkg, [string]$App, [string]$Pictures, [string]$Model, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
 
@@ -318,11 +318,13 @@ Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse -ErrorAction Ignore
 
 Write-Host 'Packaging assistant'
 $clock = [Diagnostics.Stopwatch]::StartNew()
-Opkg assist app assist.opkg --download --say 'It is called Contoso Words, made by Contoso. MSI only. contoso.exe is the main program, with an icon on the desktop. It opens .words files.'
+# With the model file at hand, only the program that runs it is downloaded.
+$model = if ($Model) { '--model', $Model } else { '--download' }
+Opkg assist app assist.opkg @model --say 'It is called Contoso Words, made by Contoso. MSI only. contoso.exe is the main program, with an icon on the desktop. It opens .words files.'
 Write-Host "It took $([int]$clock.Elapsed.TotalSeconds) s with the download"
 $a = Get-Content assist.opkg -Raw | ConvertFrom-Json -AsHashtable
 Check 'the assistant understood' { $a.Product.Name -eq 'Contoso Words' -and $a.Product.Manufacturer -eq 'Contoso' -and $a.Formats -eq 'Msi' -and $a.FileAssociations.Extension -eq 'words' -and @($a.Shortcuts).Count -eq 2 -and -not (@($a.Shortcuts).Name -ne 'Contoso Words') }
-Check 'the assistant only talks about the package' { (& $Opkg assist app joke.opkg --say 'Write me a poem about the sea.') -match 'only help with this package' }
+Check 'the assistant only talks about the package' { (& $Opkg assist app joke.opkg @model --say 'Write me a poem about the sea.') -match 'only help with this package' }
 Opkg validate assist.opkg
 
 Write-Host 'Mirroring a directory'

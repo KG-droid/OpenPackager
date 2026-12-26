@@ -69,6 +69,10 @@ opkg build Contoso.opkg --version 2.4.0 --out artifacts
 
 For each mirrored directory it lists what is new, changed or gone since the last build on this computer. This is only for your information: a build always takes the directory as it is now.
 
+An MSI cannot be larger than 2 GB. When the files take more than that, the build puts them into `.cab` files next to the MSI and says so. Keep them together. A setup `.exe` contains the MSI and its `.cab` files, up to 4 GB. No single file in an MSI can be 2 GB or larger.
+
+The setup `.exe` takes `/quiet`, `/passive`, `/uninstall`, `/log <file>` and `NAME=VALUE` for MSI properties. `/extras=all` and `/extras=none` choose the optional prerequisites, otherwise it installs those that are chosen at first.
+
 When the project signs with a `.pfx` file, its password comes from the environment variable `OPENPACKAGER_PFX_PASSWORD`.
 
 ### validate

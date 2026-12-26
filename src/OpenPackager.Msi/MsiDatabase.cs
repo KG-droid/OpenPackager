@@ -92,6 +92,9 @@ public sealed class MsiDatabase : IDisposable
 
     public IReadOnlyList<string> GetTables() => [.. Query("SELECT `Name` FROM `_Tables`").Select(r => (string)r[0]!).Order(StringComparer.Ordinal)];
 
+    /// <summary>The cabinets that are files next to the MSI.</summary>
+    public IReadOnlyList<string> ExternalCabinets() => [.. ReadTable("Media").Select(m => m.Text("Cabinet")).Where(c => c.Length > 0 && c[0] != '#')];
+
     public bool HasTable(string name) => Query("SELECT `Name` FROM `_Tables` WHERE `Name` = ?", name).Count > 0;
 
     public IReadOnlyList<MsiColumn> GetColumns(string table)

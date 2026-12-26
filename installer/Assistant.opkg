@@ -1,0 +1,235 @@
+{
+  "FormatVersion": 1,
+  "Formats": "Msi",
+  "Product": {
+    "Name": "OpenPackager Assistant",
+    "Manufacturer": "OpenPackager contributors",
+    "Version": "1.0.0",
+    "Description": "The language model of the packaging assistant",
+    "Architecture": "X64",
+    "IconPath": "../src/OpenPackager.App/Assets/icon.ico",
+    "HelpUrl": "",
+    "SupportPhone": "",
+    "AboutUrl": "",
+    "UpdateUrl": ""
+  },
+  "Msi": {
+    "ProductCode": "",
+    "UpgradeCode": "{433C6528-838A-4046-8303-8324AD8649FB}",
+    "Scope": "PerMachine",
+    "Ui": "None",
+    "LicensePath": "",
+    "Upgrade": "MajorUpgrade",
+    "AllowDowngrade": false,
+    "AllowSameVersion": true,
+    "FileReplacement": "Default",
+    "PreviousPackage": "",
+    "DowngradeMessage": "A newer version of [ProductName] is already installed.",
+    "Compression": "None",
+    "EmbedCabinets": false,
+    "Language": 1033,
+    "DisableModify": true,
+    "DisableRepair": false,
+    "SetupExe": false,
+    "HideFromInstalledApps": false,
+    "ExtraSecureProperties": "",
+    "ExtraHiddenProperties": ""
+  },
+  "Msix": {
+    "IdentityName": "OpenPackagercontributors.OpenPackager",
+    "Publisher": "CN=OpenPackager contributors",
+    "PublisherDisplayName": "OpenPackager contributors",
+    "DisplayName": "",
+    "LogoPath": "",
+    "LogoSpacing": 17,
+    "MinVersion": "10.0.19041.0",
+    "MaxVersionTested": "10.0.26100.0",
+    "Language": "en-us"
+  },
+  "Signing": {
+    "Source": "None",
+    "PfxPath": "",
+    "Thumbprint": "",
+    "TimestampUrl": "http://timestamp.digicert.com"
+  },
+  "Output": {
+    "Folder": "../artifacts/setup",
+    "FileName": "OpenPackager-Assistant-${Version}-${Architecture}"
+  },
+  "Distribution": {
+    "IntuneArguments": "",
+    "WingetId": "",
+    "DownloadUrl": "",
+    "License": "",
+    "LicenseUrl": "",
+    "ShortDescription": "",
+    "UpdateLocation": "",
+    "UpdateCheckHours": 24,
+    "UpdatePrompt": false,
+    "UpdateRequired": false,
+    "UpdateInBackground": true,
+    "UpdateAllowsOlder": false
+  },
+  "SetupDesign": {
+    "WindowTitle": "[ProductName] Setup",
+    "FontName": "Segoe UI",
+    "AccentColor": "#255FD9",
+    "SideImagePath": "",
+    "LogoPath": "",
+    "NextText": "Next",
+    "BackText": "Back",
+    "CancelText": "Cancel",
+    "InstallText": "Install",
+    "FinishText": "Finish",
+    "RunFileId": "",
+    "RunText": "Start [ProductName]",
+    "RunByDefault": true
+  },
+  "Directories": [
+    {
+      "ParentId": "TARGETDIR",
+      "Name": ".",
+      "CreateIfEmpty": false,
+      "Id": "ProgramFiles64Folder",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Id": "AppFolder",
+      "ParentId": "ProgramFiles64Folder",
+      "Name": "OpenPackager"
+    },
+    {
+      "ParentId": "AppFolder",
+      "Name": "Assistant",
+      "CreateIfEmpty": false,
+      "Id": "INSTALLDIR",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Features": [
+    {
+      "Title": "OpenPackager Assistant",
+      "Description": "The language model.",
+      "InstallByDefault": true,
+      "Required": true,
+      "ExtraAttributes": 0,
+      "Id": "Main",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Files": [],
+  "FolderSources": [
+    {
+      "SourceFolder": "../artifacts/model",
+      "DirectoryId": "INSTALLDIR",
+      "Include": "**/*",
+      "Exclude": "",
+      "NeverOverwrite": false,
+      "AlwaysOverwrite": false,
+      "Id": "AppFiles",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Registry": [],
+  "Shortcuts": [],
+  "Services": [],
+  "Environment": [],
+  "ScheduledTasks": [],
+  "Certificates": [],
+  "Drivers": [],
+  "FirewallRules": [],
+  "Prerequisites": [],
+  "Users": [],
+  "Groups": [],
+  "Properties": [],
+  "Searches": [],
+  "LaunchConditions": [],
+  "CustomActions": [],
+  "TableEdits": [],
+  "FileAssociations": [],
+  "Protocols": [],
+  "Applications": [],
+  "Capabilities": [],
+  "LogoImages": [],
+  "Permissions": [],
+  "PermissionEntries": [],
+  "SetupLanguages": [],
+  "SetupTranslations": [],
+  "SetupPages": [
+    {
+      "Kind": "Welcome",
+      "Title": "Welcome to [ProductName]",
+      "Text": "This wizard installs [ProductName] [ProductVersion] on your computer. Select Next to continue, or Cancel to leave.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Welcome",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "License",
+      "Title": "Licence agreement",
+      "Text": "Please read the agreement below before you continue.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "License",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Features",
+      "Title": "Choose features",
+      "Text": "Select the icons to change what is installed.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Features",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Folder",
+      "Title": "Choose where to install",
+      "Text": "Use this folder, or change it to a different one.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Folder",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Ready",
+      "Title": "Ready to install",
+      "Text": "Select Install to begin. Select Back to review or change any of your settings.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Ready",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Progress",
+      "Title": "Working on it",
+      "Text": "Please wait while [ProductName] is being set up.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Progress",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Finish",
+      "Title": "All done",
+      "Text": "[ProductName] setup finished successfully.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Finish",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "SetupQuestions": []
+}

@@ -26,17 +26,17 @@
 /* Filled in by SetupBuilder, which looks for the marker. */
 static volatile const struct { char marker[16]; ULONGLONG offset; } contents = { "OPENPACKAGERDATA", 0 };
 
-typedef struct { WCHAR *f[14]; BOOL missing; } Item; /* name, check, root, key, value, version, source, address, hash, signer, arguments, codes */
-enum { NAME = 1, CHECK, ROOT, KEY, VALUE, VERSION, SOURCE, ADDRESS, HASH, SIGNER, ARGUMENTS, CODES };
+typedef struct { WCHAR *f[15]; BOOL missing, chosen; HWND box; } Item; /* name, check, root, key, value, version, source, address, hash, signer, arguments, codes, optional: 1 chosen at first or 0 not, size */
+enum { NAME = 1, CHECK, ROOT, KEY, VALUE, VERSION, SOURCE, ADDRESS, HASH, SIGNER, ARGUMENTS, CODES, EXTRA, ADDS };
 
 static Item items[MAXITEMS];
 static int itemCount, missingCount;
-static WCHAR *texts[32], *package[8]; /* file, product, shows wizard, product code, per user, architecture */
+static WCHAR *texts[32], *package[8]; /* file, product, shows wizard, product code, per user, architecture, cabinets that end with | */
 static WCHAR folder[MAX_PATH], logPath[MAX_PATH], problem[2048];
 static WCHAR properties[8192];
-static BOOL quiet, passive, uninstall, restart, cancelled, busy;
+static BOOL quiet, passive, uninstall, restart, cancelled, busy, allExtras, noExtras;
 static HANDLE self;
-static HWND window, status, bar, list, install, cancel;
+static HWND window, status, bar, list, extras, install, cancel;
 static HFONT font, large;
 static int result = 1, dpi = 96;
 
@@ -75,7 +75,7 @@ static BOOL Load(void)
         WCHAR *line = Next(&at, L'\n'), *field = line, *kind = Next(&field, SEPARATOR);
         int i;
         if (*kind == 'N') mainLanguage = PRIMARYLANGID(_wtoi(field)) == PRIMARYLANGID(user);
-        else if (*kind == 'P' && itemCount < MAXITEMS) { for (i = 1; i < 13; i++) items[itemCount].f[i] = Next(&field, SEPARATOR); itemCount++; }
+        else if (*kind == 'P' && itemCount < MAXITEMS) { for (i = 1; i < 15; i++) items[itemCount].f[i] = Next(&field, SEPARATOR); itemCount++; }
         else if (*kind == 'T') { i = _wtoi(Next(&field, SEPARATOR)); if (i >= 0 && i < (int)COUNT(texts)) texts[i] = field; }
         else if (*kind == 'L')
         {
@@ -106,7 +106,7 @@ static const WCHAR *Text(int number, const WCHAR *first, const WCHAR *second)
     *out = 0;
     return buffers[turn];
 }
-enum { T_TITLE, T_NEEDED, T_INSTALL, T_CANCEL, T_CLOSE, T_DOWNLOADING, T_INSTALLING, T_DONE, T_RESTART, T_FAILED, T_DOWNLOADFAILED, T_UNTRUSTED, T_DAMAGED, T_ARCHITECTURE, T_REMOVING, T_REMOVED, T_CANCELLED };
+enum { T_TITLE, T_NEEDED, T_INSTALL, T_CANCEL, T_CLOSE, T_DOWNLOADING, T_INSTALLING, T_DONE, T_RESTART, T_FAILED, T_DOWNLOADFAILED, T_UNTRUSTED, T_DAMAGED, T_ARCHITECTURE, T_REMOVING, T_REMOVED, T_CANCELLED, T_NOTBESIDE, T_OPTIONAL, T_ADDS };
 
 /* A folder that only administrators can write to. The user's own Temp folder is not safe for that: its owner can swap the folder. */
 static BOOL MakeFolder(void)
@@ -134,6 +134,7 @@ static void RemoveFolder(void)
     WCHAR path[MAX_PATH * 2];
     WIN32_FIND_DATAW found;
     HANDLE search;
+    int tries;
     if (!folder[0]) return;
     swprintf(path, COUNT(path), L"%ls\\*", folder);
     search = FindFirstFileW(path, &found);
@@ -142,7 +143,8 @@ static void RemoveFolder(void)
         do if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { swprintf(path, COUNT(path), L"%ls\\%ls", folder, found.cFileName); DeleteFileW(path); } while (FindNextFileW(search, &found));
         FindClose(search);
     }
-    RemoveDirectoryW(folder);
+    /* What ran in it a moment ago can still hold it. */
+    for (tries = 0; !RemoveDirectoryW(folder) && tries < 20; tries++) Sleep(100);
 }
 
 /* Unpacks one of the files. */
@@ -178,6 +180,15 @@ static BOOL Unpack(const WCHAR *wanted)
         return ok;
     }
     return FALSE;
+}
+
+/* A file in the folder of this program. */
+static void Beside(const WCHAR *name, WCHAR *path, int size)
+{
+    WCHAR *last;
+    GetModuleFileNameW(NULL, path, MAX_PATH);
+    last = wcsrchr(path, '\\') + 1;
+    swprintf(last, size - (last - path), L"%ls", name);
 }
 
 /* ---- Checks ---- */
@@ -412,8 +423,17 @@ static int InstallItem(Item *item)
 {
     WCHAR path[MAX_PATH * 2], *command, *extension, number[16];
     DWORD code;
-    BOOL started;
-    if (item->f[SOURCE][0] == 'D')
+    BOOL started, beside = item->f[SOURCE][0] == 'B';
+    HANDLE hold = INVALID_HANDLE_VALUE;
+    if (beside)
+    {
+        /* Too large to be inside, so it is next to this program. It stays open, so that nobody can replace it after the check. */
+        Beside(item->f[ADDRESS], path, COUNT(path));
+        Show(Text(T_INSTALLING, item->f[NAME], L""));
+        hold = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (hold == INVALID_HANDLE_VALUE || !HasHash(path, item->f[HASH])) { if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold); return Fail(Text(T_NOTBESIDE, item->f[NAME], L""), 1603); }
+    }
+    else if (item->f[SOURCE][0] == 'D')
     {
         swprintf(path, COUNT(path), L"%ls\\prerequisite-%d.%ls", folder, (int)(item - items), wcsstr(item->f[ADDRESS], L".msi") ? L"msi" : L"exe");
         Show(Text(T_DOWNLOADING, item->f[NAME], L""));
@@ -433,7 +453,7 @@ static int InstallItem(Item *item)
     started = Run(command, &code);
     if (!started) code = GetLastError();
     free(command);
-    DeleteFileW(path);
+    if (beside) CloseHandle(hold); else DeleteFileW(path);
     if (started && (code == 3010 || code == 1641)) { restart = TRUE; return 0; }
     if (started && IsSuccess(item->f[CODES], code)) return 0;
     swprintf(number, COUNT(number), code > 0xFFFF ? L"0x%08lX" : L"%lu", code);
@@ -449,7 +469,10 @@ static int InstallPackage(void)
     if (uninstall) swprintf(command, 32768, L"\"%ls\\msiexec.exe\" /x %ls /qn /norestart /l*v \"%ls\" %ls", system, package[3], logPath, properties);
     else
     {
-        if (!Unpack(package[0])) return Fail(Text(T_DAMAGED, L"", L""), 1603);
+        WCHAR *cabinets = package[6];
+        BOOL ok = Unpack(package[0]);
+        while (ok && *cabinets) ok = Unpack(Next(&cabinets, '|'));
+        if (!ok) return Fail(Text(T_DAMAGED, L"", L""), 1603);
         swprintf(command, 32768, L"\"%ls\\msiexec.exe\" /i \"%ls\\%ls\" %ls /norestart /l*v \"%ls\" %ls", system, folder, package[0], wizard ? L"" : L"/qn", logPath, properties);
     }
     Show(Text(uninstall ? T_REMOVING : T_INSTALLING, package[1], L""));
@@ -472,7 +495,13 @@ static DWORD WINAPI Work(void *unused)
     int i, code = 0;
     (void)unused;
     if (!MakeFolder()) code = Fail(Text(T_DAMAGED, L"", L""), 1603);
-    for (i = 0; i < itemCount && !code && !uninstall; i++) if (items[i].missing) code = InstallItem(&items[i]);
+    for (i = 0; i < itemCount && !code && !cancelled && !uninstall; i++)
+        if (items[i].missing && items[i].chosen)
+        {
+            code = InstallItem(&items[i]);
+            /* The program works without it. The window still says what went wrong. */
+            if (items[i].f[EXTRA][0] && code != 1602) code = 0;
+        }
     if (!code && cancelled) code = 1602;
     if (!code) code = InstallPackage();
     RemoveFolder();
@@ -493,9 +522,12 @@ static HWND Control(const WCHAR *type, const WCHAR *text, DWORD style, int x, in
 
 static void Begin(void)
 {
+    int i;
     busy = TRUE;
+    for (i = 0; i < itemCount; i++) if (items[i].box) { items[i].chosen = SendMessageW(items[i].box, BM_GETCHECK, 0, 0) == BST_CHECKED; ShowWindow(items[i].box, SW_HIDE); }
     ShowWindow(install, SW_HIDE);
     ShowWindow(list, SW_HIDE);
+    ShowWindow(extras, SW_HIDE);
     ShowWindow(bar, SW_SHOW);
     ShowWindow(status, SW_SHOW);
     CloseHandle(CreateThread(NULL, 0, Work, NULL, 0, NULL));
@@ -550,7 +582,7 @@ static void ShowWindowAndRun(void)
     WCHAR needed[4096];
     MSG message;
     HDC screen = GetDC(NULL);
-    int i;
+    int i, required = 0, optional = 0, y = 66, bottom;
     dpi = GetDeviceCaps(screen, LOGPIXELSX);
     ReleaseDC(NULL, screen);
     InitCommonControlsEx(&controls);
@@ -561,19 +593,30 @@ static void ShowWindowAndRun(void)
     font = CreateFontIndirectW(&metrics.lfMessageFont);
     metrics.lfMessageFont.lfHeight = -MulDiv(15, dpi, 72);
     large = CreateFontIndirectW(&metrics.lfMessageFont);
-    area.right = Scale(480); area.bottom = Scale(256);
+    for (i = 0; i < itemCount; i++) if (items[i].missing) { if (items[i].f[EXTRA][0]) optional++; else required++; }
+    bottom = 66 + (required ? 26 + 17 * required : 0) + (optional ? 28 + 26 * optional : 0) + 62;
+    if (bottom < 256) bottom = 256;
+    area.right = Scale(480); area.bottom = Scale(bottom);
     AdjustWindowRect(&area, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
     window = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, Text(T_TITLE, package[1], L""), WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         (GetSystemMetrics(SM_CXSCREEN) - area.right + area.left) / 2, (GetSystemMetrics(SM_CYSCREEN) - area.bottom + area.top) / 2, area.right - area.left, area.bottom - area.top, NULL, NULL, type.hInstance, NULL);
     wcscpy(needed, Text(T_NEEDED, package[1], L""));
-    for (i = 0; i < itemCount; i++) if (items[i].missing && wcslen(needed) + wcslen(items[i].f[NAME]) < COUNT(needed) - 8) { wcscat(needed, L"\n   \x2022  "); wcscat(needed, items[i].f[NAME]); }
+    for (i = 0; i < itemCount; i++) if (items[i].missing && !items[i].f[EXTRA][0] && wcslen(needed) + wcslen(items[i].f[NAME]) < COUNT(needed) - 8) { wcscat(needed, L"\n   \x2022  "); wcscat(needed, items[i].f[NAME]); }
     Control(L"STATIC", package[1], SS_ENDELLIPSIS | SS_NOPREFIX, 24, 20, 432, 32, 10, large);
-    list = Control(L"STATIC", needed, SS_NOPREFIX, 24, 66, 432, 130, 11, font);
+    if (required) { list = Control(L"STATIC", needed, SS_NOPREFIX, 24, y, 432, optional ? 26 + 17 * required : bottom - 126, 11, font); y += 26 + 17 * required; }
+    if (optional) { extras = Control(L"STATIC", Text(T_OPTIONAL, package[1], L""), SS_NOPREFIX, 24, y, 432, 20, 14, font); y += 28; }
+    for (i = 0; i < itemCount; i++)
+        if (items[i].missing && items[i].f[EXTRA][0])
+        {
+            items[i].box = Control(L"BUTTON", items[i].f[ADDS][0] ? Text(T_ADDS, items[i].f[NAME], items[i].f[ADDS]) : items[i].f[NAME], WS_TABSTOP | BS_AUTOCHECKBOX, 24, y, 432, 22, 100 + i, font);
+            SendMessageW(items[i].box, BM_SETCHECK, items[i].chosen ? BST_CHECKED : BST_UNCHECKED, 0);
+            y += 26;
+        }
     status = Control(L"STATIC", L"", SS_NOPREFIX, 24, 84, 432, 40, 12, font);
     bar = Control(PROGRESS_CLASSW, L"", 0, 24, 130, 432, 8, 13, font);
     ShowWindow(status, SW_HIDE); ShowWindow(bar, SW_HIDE);
-    install = Control(L"BUTTON", Text(T_INSTALL, L"", L""), WS_TABSTOP | BS_DEFPUSHBUTTON, 256, 208, 96, 28, IDOK, font);
-    cancel = Control(L"BUTTON", Text(T_CANCEL, L"", L""), WS_TABSTOP, 360, 208, 96, 28, IDCANCEL, font);
+    install = Control(L"BUTTON", Text(T_INSTALL, L"", L""), WS_TABSTOP | BS_DEFPUSHBUTTON, 256, bottom - 48, 96, 28, IDOK, font);
+    cancel = Control(L"BUTTON", Text(T_CANCEL, L"", L""), WS_TABSTOP, 360, bottom - 48, 96, 28, IDCANCEL, font);
     ShowWindow(window, SW_SHOW);
     SetFocus(install);
     result = 1602;
@@ -597,6 +640,8 @@ static void ReadArguments(void)
             if (!_wcsicmp(a, L"quiet") || !_wcsicmp(a, L"q") || !_wcsicmp(a, L"qn") || !_wcsicmp(a, L"silent") || !_wcsicmp(a, L"s")) quiet = TRUE;
             else if (!_wcsicmp(a, L"passive")) passive = TRUE;
             else if (!_wcsicmp(a, L"uninstall") || !_wcsicmp(a, L"x")) uninstall = TRUE;
+            else if (!_wcsicmp(a, L"extras=all")) allExtras = TRUE;
+            else if (!_wcsicmp(a, L"extras=none")) noExtras = TRUE;
             /* /norestart needs nothing: this never restarts Windows itself. */
             else if ((!_wcsicmp(a, L"log") || !_wcsicmp(a, L"l")) && i + 1 < count) GetFullPathNameW(arguments[++i], COUNT(logPath), logPath, NULL);
         }
@@ -646,7 +691,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int sho
         swprintf(logPath, COUNT(logPath), L"%lsSetup %ls.log", temp, name);
     }
     if (!IsRightArchitecture()) { if (!quiet) MessageBoxW(NULL, Text(T_ARCHITECTURE, package[1], package[5]), Text(T_TITLE, package[1], L""), MB_ICONERROR); return 1633; }
-    for (i = 0; i < itemCount && !uninstall; i++) if ((items[i].missing = !IsInstalled(&items[i]))) missingCount++;
+    for (i = 0; i < itemCount && !uninstall; i++)
+    {
+        WCHAR path[MAX_PATH * 2];
+        BOOL optional = items[i].f[EXTRA][0] != 0;
+        items[i].missing = !IsInstalled(&items[i]);
+        /* An extra that is not here cannot be chosen. That makes one setup program do with and without its large files. */
+        if (items[i].missing && optional && items[i].f[SOURCE][0] == 'B') { Beside(items[i].f[ADDRESS], path, COUNT(path)); items[i].missing = GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
+        items[i].chosen = !optional || allExtras || (!noExtras && items[i].f[EXTRA][0] == '1');
+        if (items[i].missing) missingCount++;
+    }
     if (quiet) Work(NULL); else ShowWindowAndRun();
     return result; /* 3010 asks for a restart, which is left to the person or to whatever started this. */
 }

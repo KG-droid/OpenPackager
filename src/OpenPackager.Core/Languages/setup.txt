@@ -86,6 +86,9 @@ This setup file is damaged. Download or copy it again.
 Removing {0}
 {0} was removed.
 Setup was cancelled.
+{0} is missing or not the expected file. Keep all files of this setup in one folder.
+Choose what else to install:
+{0} (adds {1})
 [1031]
 [ProductName] Setup
 Weiter
@@ -173,6 +176,9 @@ Diese Setupdatei ist beschädigt. Laden Sie sie erneut herunter oder kopieren Si
 {0} wird entfernt
 {0} wurde entfernt.
 Das Setup wurde abgebrochen.
+{0} fehlt oder ist nicht die erwartete Datei. Lassen Sie alle Dateien dieses Setups in einem Ordner.
+Wählen Sie aus, was zusätzlich installiert wird:
+{0} (zusätzlich {1})
 [1036]
 Installation de [ProductName]
 Suivant
@@ -260,6 +266,9 @@ Ce fichier d'installation est endommagé. Téléchargez-le ou copiez-le à nouve
 Suppression de {0}
 {0} a été supprimé.
 L'installation a été annulée.
+{0} est absent ou n’est pas le fichier attendu. Gardez tous les fichiers de cette installation dans un même dossier.
+Choisissez ce qu’il faut installer en plus :
+{0} (ajoute {1})
 [3082]
 Instalación de [ProductName]
 Siguiente
@@ -347,6 +356,9 @@ Este archivo de instalación está dañado. Descárguelo o cópielo de nuevo.
 Quitando {0}
 {0} se ha quitado.
 Se canceló la instalación.
+Falta {0} o no es el archivo esperado. Mantenga todos los archivos de esta instalación en una misma carpeta.
+Elija qué más desea instalar:
+{0} (añade {1})
 [1040]
 Installazione di [ProductName]
 Avanti
@@ -434,6 +446,9 @@ Questo file di installazione è danneggiato. Scaricarlo o copiarlo di nuovo.
 Rimozione di {0}
 {0} è stato rimosso.
 L'installazione è stata annullata.
+{0} manca o non è il file previsto. Tenere tutti i file di questa installazione in un’unica cartella.
+Scegliere cos’altro installare:
+{0} (aggiunge {1})
 [1043]
 [ProductName] installeren
 Volgende
@@ -521,6 +536,9 @@ Dit installatiebestand is beschadigd. Download of kopieer het opnieuw.
 {0} verwijderen
 {0} is verwijderd.
 De installatie is geannuleerd.
+{0} ontbreekt of is niet het verwachte bestand. Houd alle bestanden van deze installatie in één map.
+Kies wat u nog meer wilt installeren:
+{0} (voegt {1} toe)
 [1046]
 Instalação do [ProductName]
 Avançar
@@ -608,6 +626,9 @@ Este arquivo de instalação está danificado. Baixe-o ou copie-o novamente.
 Removendo {0}
 {0} foi removido.
 A instalação foi cancelada.
+{0} está ausente ou não é o arquivo esperado. Mantenha todos os arquivos desta instalação em uma só pasta.
+Escolha o que mais instalar:
+{0} (adiciona {1})
 [1045]
 Instalator [ProductName]
 Dalej
@@ -695,6 +716,9 @@ Ten plik instalacyjny jest uszkodzony. Pobierz go lub skopiuj ponownie.
 Usuwanie: {0}
 Usunięto: {0}.
 Instalacja została anulowana.
+Brak pliku {0} lub nie jest to oczekiwany plik. Przechowuj wszystkie pliki tego instalatora w jednym folderze.
+Wybierz, co jeszcze zainstalować:
+{0} (dodatkowo {1})
 [1053]
 Installation av [ProductName]
 Nästa
@@ -782,6 +806,9 @@ Installationsfilen är skadad. Hämta eller kopiera den igen.
 Tar bort {0}
 {0} har tagits bort.
 Installationen avbröts.
+{0} saknas eller är inte den förväntade filen. Behåll alla installationsfiler i samma mapp.
+Välj vad mer som ska installeras:
+{0} (lägger till {1})
 [1041]
 [ProductName] セットアップ
 次へ
@@ -869,6 +896,9 @@ OK
 {0} を削除しています
 {0} を削除しました。
 セットアップはキャンセルされました。
+{0} が見つからないか、想定されたファイルではありません。このセットアップのファイルはすべて同じフォルダーに置いてください。
+追加でインストールするものを選択してください:
+{0} ({1} 追加)
 [2052]
 [ProductName] 安装程序
 下一步
@@ -956,3 +986,6 @@ OK
 正在删除 {0}
 {0} 已删除。
 安装已取消。
+{0} 缺失或不是预期的文件。请将此安装程序的所有文件放在同一个文件夹中。
+选择还要安装的内容:
+{0} (增加 {1})

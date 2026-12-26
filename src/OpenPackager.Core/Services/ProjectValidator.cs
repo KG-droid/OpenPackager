@@ -152,7 +152,7 @@ public static class ProjectValidator
             if (item.MinVersion.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(item.MinVersion, @"^\d+(\.\d+){0,3}$")) Error($"The version of prerequisite '{name}' must be numbers such as 14.40.33810.", "prerequisites", item.Id, msi);
             if (item.SuccessCodes.Split(',').Any(c => !int.TryParse(c, out _))) Error($"The success codes of prerequisite '{name}' must be numbers separated by commas.", "prerequisites", item.Id, msi);
             if (new[] { item.Name, item.Location, item.ValueName, item.Url, item.Arguments, item.Signer }.Any(t => t.Any(char.IsControl))) Error($"Prerequisite '{name}' contains a line break or another character that cannot be used.", "prerequisites", item.Id, msi);
-            if (item.Source == PrerequisiteSource.Include)
+            if (item.Source != PrerequisiteSource.Download)
             {
                 CheckSource(item.SourcePath, $"Prerequisite '{name}'", "prerequisites", item.Id, msi, required: true);
                 if (item.SourcePath.Length > 0 && Path.GetExtension(item.SourcePath).ToLowerInvariant() is not (".exe" or ".msi")) Error($"Prerequisite '{name}' must be an .exe or .msi.", "prerequisites", item.Id, msi);
@@ -160,7 +160,6 @@ public static class ProjectValidator
             else if (!Uri.TryCreate(item.Url, UriKind.Absolute, out var url) || url.Scheme != "https") Error($"Prerequisite '{name}' needs an address that starts with https://.", "prerequisites", item.Id, msi);
             else if (item.Sha256.Length == 0 ? item.Signer.Length == 0 : item.Sha256.Length != 64 || !item.Sha256.All(char.IsAsciiHexDigit)) Error($"Setup runs the download of '{name}' as administrator, so it needs the name of its signer or its SHA-256 hash.", "prerequisites", item.Id, msi);
         }
-        if (project.NeedsSetupExe && !project.Msi.EmbedCabinets) Error("A setup .exe needs an MSI with embedded cabinets. Turn that on under General.", "general", null, msi);
         if (project.Prerequisites.Count > 0) Warn("Only the setup .exe installs the prerequisites. The MSI and the MSIX do not.", "prerequisites");
         foreach (var item in project.Users)
         {

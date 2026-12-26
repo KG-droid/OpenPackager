@@ -20,11 +20,34 @@ public static class ModelStore
     private const string RuntimeUrl = $"https://api.nuget.org/v3-flatcontainer/llamasharp.backend.cpu/{RuntimeVersion}/llamasharp.backend.cpu.{RuntimeVersion}.nupkg";
 
     public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "Assistant");
-    internal static string RuntimeFolder => Path.Combine(Folder, "Runtime " + RuntimeVersion);
+    /// <summary>What came with the app: the library that runs a model.</summary>
+    public static string Included { get; set; } = Path.Combine(AppContext.BaseDirectory, "Assistant");
+    /// <summary>Where setup puts the model. It is a package of its own, so that updates of the app can leave it alone, and it does not know which folder the app is in.</summary>
+    public static string Installed { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OpenPackager", "Assistant");
+    private static string RuntimeName => "Runtime " + RuntimeVersion;
+    private static bool HasIncludedRuntime => File.Exists(Path.Combine(Included, RuntimeName, "noavx", "llama.dll"));
+    internal static string RuntimeFolder => Path.Combine(HasIncludedRuntime ? Included : Folder, RuntimeName);
 
-    public static string PathOf(LanguageModel model) => Path.Combine(Folder, model.Id + ".gguf");
-    public static bool Has(LanguageModel model) => File.Exists(PathOf(model)) && HasRuntime;
-    internal static bool HasRuntime => File.Exists(Path.Combine(RuntimeFolder, "done"));
+    // The name says which contents it has, so a new version of the app never takes the model of an older one for its own.
+    private static string NameOf(LanguageModel model) => $"{model.Id}-{model.Sha256[..8].ToLowerInvariant()}";
+    public static string PathOf(LanguageModel model) => InstalledPath(model) ?? Path.Combine(Folder, NameOf(model) + ".gguf");
+    public static bool Has(LanguageModel model) => HasModel(model) && HasRuntime;
+    private static bool HasModel(LanguageModel model)
+    {
+        var path = PathOf(model);
+        // The first versions of the app left the contents out of the name.
+        if (!File.Exists(path) && new FileInfo(Path.Combine(Folder, model.Id + ".gguf")) is { Exists: true } old && old.Length == model.Size) old.MoveTo(path);
+        return File.Exists(path);
+    }
+
+    /// <summary>The first part of an installed model. An MSI cannot hold files of 2 GB, so it comes in parts, and all of them have to be there.</summary>
+    private static string? InstalledPath(LanguageModel model)
+    {
+        if (!Directory.Exists(Installed)) return null;
+        var parts = Directory.GetFiles(Installed, NameOf(model) + "-*-of-*.gguf").Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return parts.Length > 0 && int.TryParse(Path.GetFileNameWithoutExtension(parts[0])[^5..], out var count) && count == parts.Length ? parts[0] : null;
+    }
+    internal static bool HasRuntime => HasIncludedRuntime || File.Exists(Path.Combine(RuntimeFolder, "done"));
 
     /// <summary>How much memory this computer has, in GB.</summary>
     public static double Memory => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1073741824.0;
@@ -33,10 +56,11 @@ public static class ModelStore
     {
         Directory.CreateDirectory(Folder);
         await DownloadRuntimeAsync(progress, cancellationToken);
-        if (File.Exists(PathOf(model))) return;
+        if (HasModel(model)) return;
         var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!).AvailableFreeSpace;
         if (free < model.Size + (500L << 20)) throw new BuildException($"There is not enough space on the drive. The model needs {model.Size / 1e9:0.0} GB.");
         await FetchAsync(model.Url, PathOf(model), model.Sha256, model.Name, progress, cancellationToken);
+        foreach (var old in Directory.GetFiles(Folder, model.Id + "-*.gguf").Where(f => !f.Equals(PathOf(model), StringComparison.OrdinalIgnoreCase))) File.Delete(old);
     }
 
     public static async Task DownloadRuntimeAsync(IProgress<BuildProgress>? progress, CancellationToken cancellationToken)

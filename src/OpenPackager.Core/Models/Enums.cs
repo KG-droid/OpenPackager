@@ -64,6 +64,6 @@ public enum FirewallAction { Allow, Block }
 public enum FirewallProtocol { Any, Tcp, Udp }
 
 public enum PrerequisiteCheck { Registry, VersionFolder, File }
-public enum PrerequisiteSource { Download, Include }
+public enum PrerequisiteSource { Download, Include, Beside }
 
 public enum TableEditAction { Set, Delete }

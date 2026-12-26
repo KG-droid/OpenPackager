@@ -1,0 +1,281 @@
+{
+  "FormatVersion": 1,
+  "Formats": "Msi",
+  "Product": {
+    "Name": "OpenPackager",
+    "Manufacturer": "OpenPackager contributors",
+    "Version": "0.1.0",
+    "Description": "Creates and edits MSI and MSIX packages",
+    "Architecture": "X64",
+    "IconPath": "../src/OpenPackager.App/Assets/icon.ico",
+    "HelpUrl": "",
+    "SupportPhone": "",
+    "AboutUrl": "https://github.com/KG-droid/OpenPackager",
+    "UpdateUrl": ""
+  },
+  "Msi": {
+    "ProductCode": "",
+    "UpgradeCode": "{906A6B08-7C38-4251-BF84-2427465746E1}",
+    "Scope": "PerMachine",
+    "Ui": "Wizard",
+    "LicensePath": "../LICENSE",
+    "Upgrade": "MajorUpgrade",
+    "AllowDowngrade": false,
+    "AllowSameVersion": true,
+    "FileReplacement": "Default",
+    "PreviousPackage": "",
+    "DowngradeMessage": "A newer version of [ProductName] is already installed.",
+    "Compression": "High",
+    "EmbedCabinets": true,
+    "Language": 1033,
+    "DisableModify": true,
+    "DisableRepair": false,
+    "SetupExe": false,
+    "HideFromInstalledApps": false,
+    "ExtraSecureProperties": "",
+    "ExtraHiddenProperties": ""
+  },
+  "Msix": {
+    "IdentityName": "OpenPackagercontributors.OpenPackager",
+    "Publisher": "CN=OpenPackager contributors",
+    "PublisherDisplayName": "OpenPackager contributors",
+    "DisplayName": "",
+    "LogoPath": "",
+    "LogoSpacing": 17,
+    "MinVersion": "10.0.19041.0",
+    "MaxVersionTested": "10.0.26100.0",
+    "Language": "en-us"
+  },
+  "Signing": {
+    "Source": "None",
+    "PfxPath": "",
+    "Thumbprint": "",
+    "TimestampUrl": "http://timestamp.digicert.com"
+  },
+  "Output": {
+    "Folder": "../artifacts/setup",
+    "FileName": "${Name}-${Version}-${Architecture}"
+  },
+  "Distribution": {
+    "IntuneArguments": "",
+    "WingetId": "",
+    "DownloadUrl": "",
+    "License": "",
+    "LicenseUrl": "",
+    "ShortDescription": "",
+    "UpdateLocation": "",
+    "UpdateCheckHours": 24,
+    "UpdatePrompt": false,
+    "UpdateRequired": false,
+    "UpdateInBackground": true,
+    "UpdateAllowsOlder": false
+  },
+  "SetupDesign": {
+    "WindowTitle": "[ProductName] Setup",
+    "FontName": "Segoe UI",
+    "AccentColor": "#255FD9",
+    "SideImagePath": "",
+    "LogoPath": "",
+    "NextText": "Next",
+    "BackText": "Back",
+    "CancelText": "Cancel",
+    "InstallText": "Install",
+    "FinishText": "Finish",
+    "RunFileId": "OpenPackager.exe_4442BC40",
+    "RunText": "Start [ProductName]",
+    "RunByDefault": true
+  },
+  "Directories": [
+    {
+      "ParentId": "TARGETDIR",
+      "Name": ".",
+      "CreateIfEmpty": false,
+      "Id": "ProgramFiles64Folder",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "ParentId": "ProgramFiles64Folder",
+      "Name": "OpenPackager",
+      "CreateIfEmpty": false,
+      "Id": "INSTALLDIR",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "ParentId": "TARGETDIR",
+      "Name": ".",
+      "CreateIfEmpty": false,
+      "Id": "ProgramMenuFolder",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Features": [
+    {
+      "Title": "OpenPackager",
+      "Description": "The main application.",
+      "InstallByDefault": true,
+      "Required": true,
+      "ExtraAttributes": 0,
+      "Id": "Main",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Files": [],
+  "FolderSources": [
+    {
+      "SourceFolder": "../artifacts/app",
+      "DirectoryId": "INSTALLDIR",
+      "Include": "**/*",
+      "Exclude": "**/*.pdb",
+      "NeverOverwrite": false,
+      "AlwaysOverwrite": false,
+      "Id": "AppFiles",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Registry": [],
+  "Shortcuts": [
+    {
+      "Name": "OpenPackager",
+      "DirectoryId": "ProgramMenuFolder",
+      "TargetFileId": "OpenPackager.exe_4442BC40",
+      "CustomTarget": "",
+      "Arguments": "",
+      "Description": "Creates and edits MSI and MSIX packages",
+      "WorkingDirectoryId": "",
+      "IconPath": "",
+      "Id": "StartMenu",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "Services": [],
+  "Environment": [
+    {
+      "Id": "Path",
+      "Name": "PATH",
+      "Value": "[INSTALLDIR]",
+      "Action": "Append",
+      "IsSystem": true
+    }
+  ],
+  "ScheduledTasks": [],
+  "Certificates": [],
+  "Drivers": [],
+  "FirewallRules": [],
+  "Prerequisites": [
+    {
+      "Id": "Assistant",
+      "Name": "Packaging assistant, an AI that runs on your computer",
+      "Check": "File",
+      "Location": "%ProgramW6432%\\OpenPackager\\Assistant\\granite-e0406663-00001-of-00003.gguf",
+      "Source": "Beside",
+      "SourcePath": "../artifacts/setup/OpenPackager-Assistant-1.0.0-x64.msi",
+      "Arguments": "/qn /norestart",
+      "SuccessCodes": "0",
+      "Optional": true,
+      "ChosenByDefault": true
+    }
+  ],
+  "Users": [],
+  "Groups": [],
+  "Properties": [],
+  "Searches": [],
+  "LaunchConditions": [],
+  "CustomActions": [],
+  "TableEdits": [],
+  "FileAssociations": [
+    {
+      "Id": "Project",
+      "Extension": "opkg",
+      "ProgId": "OpenPackager.Project",
+      "Description": "OpenPackager project",
+      "FileId": "OpenPackager.exe_4442BC40"
+    }
+  ],
+  "Protocols": [],
+  "Applications": [],
+  "Capabilities": [],
+  "LogoImages": [],
+  "Permissions": [],
+  "PermissionEntries": [],
+  "SetupLanguages": [],
+  "SetupTranslations": [],
+  "SetupPages": [
+    {
+      "Kind": "Welcome",
+      "Title": "Welcome to [ProductName]",
+      "Text": "This wizard installs [ProductName] [ProductVersion] on your computer. Select Next to continue, or Cancel to leave.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Welcome",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "License",
+      "Title": "Licence agreement",
+      "Text": "Please read the agreement below before you continue.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "License",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Features",
+      "Title": "Choose features",
+      "Text": "Select the icons to change what is installed.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Features",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Folder",
+      "Title": "Choose where to install",
+      "Text": "Use this folder, or change it to a different one.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Folder",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Ready",
+      "Title": "Ready to install",
+      "Text": "Select Install to begin. Select Back to review or change any of your settings.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Ready",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Progress",
+      "Title": "Working on it",
+      "Text": "Please wait while [ProductName] is being set up.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Progress",
+      "IsImported": false,
+      "FeatureId": ""
+    },
+    {
+      "Kind": "Finish",
+      "Title": "All done",
+      "Text": "[ProductName] setup finished successfully.",
+      "IsShown": true,
+      "Condition": "",
+      "Id": "Finish",
+      "IsImported": false,
+      "FeatureId": ""
+    }
+  ],
+  "SetupQuestions": []
+}

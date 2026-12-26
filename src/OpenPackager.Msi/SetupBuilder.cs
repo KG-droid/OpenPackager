@@ -12,13 +12,14 @@ namespace OpenPackager.Msi;
 public static partial class SetupBuilder
 {
     private const char Separator = '\x1f';
+    private const long MaximumSize = 4_200_000_000;
 
     /// <summary>What the setup program says, in the order its source lists. {0} and {1} are filled in and | starts a new line.</summary>
     public static readonly IReadOnlyList<string> Texts =
     [
         "{0} Setup", "Before {0}, setup installs what it needs:", "Install", "Cancel", "Close", "Downloading {0}", "Installing {0}", "{0} is installed.", "{0} is installed. Restart Windows to finish.",
         "{0} could not be installed. Code {1}.", "{0} could not be downloaded. Check the internet connection, then try again.||{1}", "The download of {0} is not the expected file, so setup did not run it.", "This setup file is damaged. Download or copy it again.",
-        "{0} is for computers with another type of processor ({1}).", "Removing {0}", "{0} was removed.", "Setup was cancelled."
+        "{0} is for computers with another type of processor ({1}).", "Removing {0}", "{0} was removed.", "Setup was cancelled.", "{0} is missing or not the expected file. Keep all files of this setup in one folder.", "Choose what else to install:", "{0} (adds {1})"
     ];
 
     /// <param name="project">A resolved project.</param>
@@ -33,13 +34,16 @@ public static partial class SetupBuilder
             WriteResources(output, project, perUser);
 
             var files = new List<(string Name, string Path)> { ("package.msi", msiPath) };
+            var cabinets = database.ExternalCabinets();
+            files.AddRange(cabinets.Select(c => (c, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(msiPath))!, c))));
             var text = new StringBuilder();
             foreach (var (i, p) in project.Prerequisites.Index())
             {
                 var included = $"prerequisite-{i}{Path.GetExtension(p.SourcePath).ToLowerInvariant()}";
                 if (p.Source == PrerequisiteSource.Include) files.Add((included, p.SourcePath));
                 Line("P", p.Name, p.Check switch { PrerequisiteCheck.VersionFolder => "V", PrerequisiteCheck.File => "F", _ => "R" }, p.Root == RegistryRoot.CurrentUser ? "HKCU" : "HKLM", p.Location.Trim('\\'), p.ValueName, p.MinVersion,
-                    p.Source == PrerequisiteSource.Include ? "I" : "D", p.Source == PrerequisiteSource.Include ? included : p.Url, p.Sha256, p.Signer, p.Arguments, p.SuccessCodes);
+                    p.Source switch { PrerequisiteSource.Include => "I", PrerequisiteSource.Beside => "B", _ => "D" }, p.Source switch { PrerequisiteSource.Include => included, PrerequisiteSource.Beside => Path.GetFileName(p.SourcePath), _ => p.Url },
+                    p.Source == PrerequisiteSource.Beside ? HashOf(p.SourcePath) : p.Sha256, p.Signer, p.Arguments, p.SuccessCodes, p.Optional ? p.ChosenByDefault ? "1" : "0" : "", p.Optional ? SizeOf(p) : "");
             }
             Line("N", project.Msi.Language.ToString());
             foreach (var (i, t) in Texts.Index())
@@ -47,9 +51,10 @@ public static partial class SetupBuilder
                 Line("T", i.ToString(), SetupTexts.Get(project, project.Msi.Language, t));
                 foreach (var language in project.SetupLanguages) Line("L", i.ToString(), language.Code.ToString(), SetupTexts.Get(project, language.Code, t));
             }
-            Line("M", "package.msi", project.Product.Name, project.Msi.Ui == InstallerUi.Wizard ? "1" : "0", properties["ProductCode"], perUser ? "1" : "0", project.Product.Architecture.ToString(), "", "");
+            Line("M", "package.msi", project.Product.Name, project.Msi.Ui == InstallerUi.Wizard ? "1" : "0", properties["ProductCode"], perUser ? "1" : "0", project.Product.Architecture.ToString(), string.Concat(cabinets.Select(c => c + "|")), "");
             void Line(params string[] fields) => text.Append(string.Join(Separator, fields.Select(f => f.Replace('\n', ' ').Replace(Separator, ' ')))).Append('\n');
 
+            if (files.Sum(f => new FileInfo(f.Path).Length) > MaximumSize) throw new BuildException("The setup .exe would be larger than 4 GB, and Windows cannot start such a file. Give people the MSI with its .cab files, or move large parts to a prerequisite next to the setup .exe.");
             using var exe = new FileStream(output, FileMode.Open, FileAccess.ReadWrite);
             var program = new byte[exe.Length];
             exe.ReadExactly(program);
@@ -72,6 +77,49 @@ public static partial class SetupBuilder
                 source.CopyTo(exe);
             }
         }
+    }
+
+    /// <summary>How much room it takes once it is installed. Not known for a download, or for what another setup program does.</summary>
+    private static string SizeOf(PrerequisiteItem item)
+    {
+        if (item.Source == PrerequisiteSource.Download) return "";
+        var size = new FileInfo(item.SourcePath).Length;
+        if (Path.GetExtension(item.SourcePath).Equals(".msi", StringComparison.OrdinalIgnoreCase))
+        {
+            using var database = MsiDatabase.Open(item.SourcePath);
+            size = database.ReadTable("File").Sum(f => long.TryParse(f.Text("FileSize"), out var length) ? length : 0);
+        }
+        return size >= 1e9 ? FormattableString.Invariant($"{size / 1e9:0.0} GB") : FormattableString.Invariant($"{Math.Max(1, size / 1e6):0} MB");
+    }
+
+    private static string HashOf(string path)
+    {
+        using var file = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
+    }
+
+    /// <summary>Copies the prerequisites that belong next to the setup program, with the cabinets of an MSI. Returns the copies.</summary>
+    public static List<string> CopyBeside(PackageProject project, string folder)
+    {
+        var copies = new List<string>();
+        foreach (var path in project.Prerequisites.Where(p => p.Source == PrerequisiteSource.Beside).Select(p => Path.GetFullPath(p.SourcePath)))
+        {
+            var from = Path.GetDirectoryName(path)!;
+            if (from.Equals(Path.GetFullPath(folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
+            var names = new List<string> { Path.GetFileName(path) };
+            if (Path.GetExtension(path).Equals(".msi", StringComparison.OrdinalIgnoreCase))
+            {
+                using var database = MsiDatabase.Open(path);
+                names.AddRange(database.ExternalCabinets());
+            }
+            foreach (var name in names)
+            {
+                var copy = Path.Combine(folder, Path.GetFileName(name));
+                File.Copy(Path.Combine(from, name), copy, true);
+                copies.Add(copy);
+            }
+        }
+        return copies;
     }
 
     // ---- Icon, version information and manifest ----

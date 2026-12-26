@@ -11,7 +11,8 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
 - **Compare two versions.** See which files, registry values, services and settings were added, removed or changed.
-- **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI.
+- **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI. Extras get a check box with their size.
+- **Any size.** A package that is too large for one MSI gets `.cab` files next to it, without any setting.
 - **Distribute.** Create the `.intunewin` file for Intune with the commands and the detection rule to fill in, a winget manifest, or an `.appinstaller` file that keeps an MSIX up to date from a web address or a share.
 - **Start quickly.** Templates for a desktop app, a Windows service, a command-line tool or a driver, and any project can be saved as a template of your own.
 - **Describe it in your own words.** An assistant looks at the files, asks what it needs to know and fills in a project. It is a small language model that runs on your computer, so nothing you type leaves it. It is optional and downloaded only when you want it.
@@ -34,6 +35,10 @@ dotnet run --project tests/OpenPackager.App.Tests
 ```
 
 To test with real packages from other tools, put some MSI files in a folder and set `OPENPACKAGER_SAMPLE_MSIS` to it. They are only read, never installed.
+
+## Setup
+
+OpenPackager makes its own setup: `installer/build.ps1` builds it from `installer/OpenPackager.opkg`. The language model of the packaging assistant is a package of its own. While its files are next to the setup `.exe`, setup offers it as an extra. Without them the app is installed alone, and it can download the model when you first use the assistant. Updates of the app leave an installed model alone, unless they need a new one.
 
 ## Projects
 

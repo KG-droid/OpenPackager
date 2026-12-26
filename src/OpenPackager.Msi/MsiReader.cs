@@ -13,6 +13,7 @@ public static class MsiReader
     {
         var project = new PackageProject { Formats = PackageFormats.Msi };
         project.Msi.DisableModify = false;
+        project.Msi.EmbedCabinets = database.ExternalCabinets().Count == 0;
         var components = database.ReadTable("Component").ToDictionary(r => r.Text("Component"));
         var featureOf = database.ReadTable("FeatureComponents").GroupBy(r => r.Text("Component_")).ToDictionary(g => g.Key, g => g.First().Text("Feature_"));
         string Feature(string component) => featureOf.GetValueOrDefault(component, "");

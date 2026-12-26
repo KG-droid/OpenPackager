@@ -13,6 +13,9 @@ namespace OpenPackager.Msi;
 public sealed class MsiBuilder : IPackageBuilder
 {
     private const long CabinetSourceLimit = 512L << 20;
+    /// <summary>An MSI cannot grow past 2 GB, so larger cabinets go next to it.</summary>
+    public long EmbedLimit { get; init; } = DefaultEmbedLimit;
+    private const long DefaultEmbedLimit = 1_900_000_000;
 
     public PackageFormats Format => PackageFormats.Msi;
 
@@ -28,17 +31,20 @@ public sealed class MsiBuilder : IPackageBuilder
         var also = new List<string>();
         try
         {
-            await Task.Run(() => diagnostics.AddRange(Build(project, paths, temp, progress, cancellationToken)), cancellationToken);
+            await Task.Run(() => diagnostics.AddRange(Build(project, paths, temp, progress, cancellationToken, embedLimit: EmbedLimit)), cancellationToken);
             File.Move(temp, output, true);
             if (options.Sign) await PackageSigner.SignAsync(output, project.Signing, project.Product.Name, paths, progress, cancellationToken, project.Msix.Publisher);
+            using (var database = MsiDatabase.Open(output)) also.AddRange(database.ExternalCabinets().Select(c => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, c)));
             if (project.NeedsSetupExe)
             {
                 var setup = Path.ChangeExtension(output, ".exe");
                 progress?.Report(new("Creating the setup program", 0.98));
-                await Task.Run(() => SetupBuilder.Build(ProjectResolver.Resolve(project, paths), output, temp), cancellationToken);
+                var resolved = ProjectResolver.Resolve(project, paths);
+                await Task.Run(() => SetupBuilder.Build(resolved, output, temp), cancellationToken);
                 File.Move(temp, setup, true);
                 if (options.Sign) await PackageSigner.SignAsync(setup, project.Signing, project.Product.Name, paths, progress, cancellationToken, project.Msix.Publisher);
-                also.Add(setup);
+                also.Insert(0, setup);
+                also.AddRange(await Task.Run(() => SetupBuilder.CopyBeside(resolved, Path.GetDirectoryName(output)!), cancellationToken));
             }
         }
         finally { File.Delete(temp); }
@@ -49,7 +55,7 @@ public sealed class MsiBuilder : IPackageBuilder
     /// <summary>Creates a database with all tables but no compressed files, for previewing the generated tables.</summary>
     public static void BuildPreview(PackageProject project, PathResolver paths, string path) => Build(project, paths, path, null, default, false);
 
-    private static List<Diagnostic> Build(PackageProject source, PathResolver paths, string path, IProgress<BuildProgress>? progress, CancellationToken cancellation, bool compress = true)
+    private static List<Diagnostic> Build(PackageProject source, PathResolver paths, string path, IProgress<BuildProgress>? progress, CancellationToken cancellation, bool compress = true, long embedLimit = DefaultEmbedLimit)
     {
         progress?.Report(new("Collecting files", 0.02));
         var project = ProjectResolver.Resolve(source, paths);
@@ -75,6 +81,13 @@ public sealed class MsiBuilder : IPackageBuilder
             {
                 SetCodepage(database, work);
                 var cabinets = PlanCabinets(generator.Payloads, project.Msi.Compression);
+                if (compress) CreateCabinets(cabinets, work, project.Msi.Compression, progress, cancellation);
+                var total = compress ? cabinets.Index().Sum(c => new FileInfo(Path.Combine(work, $"{c.Index}.cab")).Length) : 0;
+                if (project.Msi.EmbedCabinets && total > embedLimit)
+                {
+                    project.Msi.EmbedCabinets = false;
+                    generator.Diagnostics.Add(new(Severity.Warning, $"The files take {total / 1e9:0.0} GB, and an MSI cannot be larger than 2 GB. They are in {cabinets.Count} .cab files next to the MSI. Keep them together.", "general"));
+                }
                 var media = new List<object?[]>();
                 foreach (var (index, cabinet) in cabinets.Index())
                     media.Add([index + 1, cabinet.LastSequence, null, (project.Msi.EmbedCabinets ? "#" : "") + CabinetName(path, index, project.Msi.EmbedCabinets)]);
@@ -101,7 +114,6 @@ public sealed class MsiBuilder : IPackageBuilder
 
                 if (compress)
                 {
-                    CreateCabinets(cabinets, work, project.Msi.Compression, progress, cancellation);
                     foreach (var (index, _) in cabinets.Index())
                     {
                         var file = Path.Combine(work, $"{index}.cab");

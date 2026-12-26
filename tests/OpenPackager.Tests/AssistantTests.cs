@@ -22,6 +22,35 @@ public sealed class AssistantTests
     }
 
     [Fact]
+    public void Installed_models_are_found()
+    {
+        using var sample = new Sample();
+        var (folder, installed, included) = (ModelStore.Folder, ModelStore.Installed, ModelStore.Included);
+        try
+        {
+            ModelStore.Folder = Path.Combine(sample.Folder, "own"); ModelStore.Installed = Path.Combine(sample.Folder, "installed"); ModelStore.Included = sample.Folder;
+            Directory.CreateDirectory(ModelStore.Folder);
+            var model = new LanguageModel("m", "M", "", "https://example.com", 5, "ABCDEF0123456789", 1, "MIT");
+            sample.Write("Runtime 1.1.2/noavx/llama.dll", "");
+            Assert.False(ModelStore.Has(model));
+            // All parts have to be there.
+            var first = sample.Write("installed/m-abcdef01-00001-of-00002.gguf", "1");
+            Assert.False(ModelStore.Has(model));
+            var second = sample.Write("installed/m-abcdef01-00002-of-00002.gguf", "2");
+            Assert.True(ModelStore.Has(model));
+            Assert.Equal(Path.GetFullPath(first), ModelStore.PathOf(model), true);
+            // A new version of the app with other contents does not take it.
+            Assert.False(ModelStore.Has(model with { Sha256 = "0123456789ABCDEF" }));
+            // Downloads of the first versions keep working.
+            File.Delete(second);
+            sample.Write("own/m.gguf", "12345");
+            Assert.True(ModelStore.Has(model));
+            Assert.Equal("m-abcdef01.gguf", Path.GetFileName(ModelStore.PathOf(model)));
+        }
+        finally { (ModelStore.Folder, ModelStore.Installed, ModelStore.Included) = (folder, installed, included); }
+    }
+
+    [Fact]
     public void Shortcuts_follow_the_product_name()
     {
         var plan = new AssistantPlan { Name = "Old", MainProgram = "a.exe", Shortcuts = [new("a.exe", "Old"), new("b.exe", "Tool")] };

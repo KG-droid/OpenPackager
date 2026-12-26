@@ -27,7 +27,9 @@
           <c:Field Label="Signed by" Hint="Setup only runs the download when it has this company's signature, or the SHA-256 hash below."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Find out" ToolTip.Tip="Download the file once and read its signature or hash" Command="{Binding ReadDownloadCommand}" /><TextBox Text="{Binding Editor.Selected.Signer}" /></DockPanel></c:Field>
           <c:Field Label="SHA-256 hash" Hint="For files without a signature. Only this exact file is accepted."><TextBox Classes="mono" Text="{Binding Editor.Selected.Sha256}" /></c:Field>
         </StackPanel>
-        <c:Field Label="File" IsVisible="{Binding !IsDownload}"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFileCommand}" /><TextBox Text="{Binding Editor.Selected.SourcePath}" /></DockPanel></c:Field>
+        <c:Field Label="File" IsVisible="{Binding !IsDownload}" Hint="{Binding FileHint}"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFileCommand}" /><TextBox Text="{Binding Editor.Selected.SourcePath}" /></DockPanel></c:Field>
+        <CheckBox Content="Let people choose whether to install it" IsChecked="{Binding Editor.Selected.Optional}" ToolTip.Tip="Setup shows a check box with its size. If it fails to install, the package is installed all the same." />
+        <CheckBox Margin="24,0,0,0" Content="Chosen at first" IsChecked="{Binding Editor.Selected.ChosenByDefault}" IsVisible="{Binding Editor.Selected.Optional}" />
         <c:Field Label="Arguments" Hint="Make it install without questions and without restarting."><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
         <c:Field Label="Exit codes that mean success" Hint="3010, which asks for a restart, always does."><TextBox Text="{Binding Editor.Selected.SuccessCodes}" /></c:Field>
       </StackPanel>

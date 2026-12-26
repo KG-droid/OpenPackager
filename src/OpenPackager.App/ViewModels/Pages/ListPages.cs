@@ -358,7 +358,7 @@ public sealed partial class PrerequisitesPage : PageViewModel
         Notify();
         void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Notify();
     }
-    private void Notify() { foreach (var n in (string[])[nameof(IsRegistry), nameof(IsDownload), nameof(LocationLabel)]) OnPropertyChanged(n); }
+    private void Notify() { foreach (var n in (string[])[nameof(IsRegistry), nameof(IsDownload), nameof(FileHint), nameof(LocationLabel)]) OnPropertyChanged(n); }
 
     public override string Key => "prerequisites";
     public override string Title => "Prerequisites";
@@ -375,6 +375,7 @@ public sealed partial class PrerequisitesPage : PageViewModel
     public bool IsRegistry => Editor.Selected?.Check == PrerequisiteCheck.Registry;
     public RegistryRoot[] Roots { get; } = [RegistryRoot.LocalMachine, RegistryRoot.CurrentUser];
     public bool IsDownload => Editor.Selected?.Source == PrerequisiteSource.Download;
+    public string? FileHint => Editor.Selected?.Source == PrerequisiteSource.Beside ? "For large files. The build copies it to the setup .exe, and people need to keep them in one folder." : null;
     public string LocationLabel => Editor.Selected?.Check switch { PrerequisiteCheck.VersionFolder => "Folder above it", PrerequisiteCheck.File => "File", _ => "Key" };
 
     public IReadOnlyList<PrerequisiteItem> Presets => PrerequisitePresets.For(Model.Product.Architecture);
