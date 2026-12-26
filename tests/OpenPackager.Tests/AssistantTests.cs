@@ -73,6 +73,20 @@ public sealed class AssistantTests
         Assert.DoesNotContain("You also mentioned", await session.SayAsync("An MSI, and it does not open .dsk files", cancellationToken: TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Shortcuts_only_go_when_the_user_speaks_of_them()
+    {
+        using var sample = new Sample();
+        sample.Write("words/words.exe", "");
+        const string Answer = """{"topic":"change","changes":{"name":"Words","removeShortcuts":[{"program":"words.exe","place":"startmenu"}],"done":true},"unclear":""}""";
+        var session = new AssistantSession(new StandIn(Answer, Answer), FolderFacts.Read(Path.Combine(sample.Folder, "words")));
+        session.Begin();
+        await session.SayAsync("It is called Words. MSI only, please.", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Single(session.Plan.Shortcuts);
+        await session.SayAsync("I do not need the Start menu entry.", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Empty(session.Plan.Shortcuts);
+    }
+
     private static string Folder(Sample sample)
     {
         var folder = Directory.CreateDirectory(Path.Combine(sample.Folder, "words")).FullName;

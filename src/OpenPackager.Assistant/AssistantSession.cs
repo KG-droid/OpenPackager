@@ -93,7 +93,10 @@ public sealed class AssistantSession
 
     private const string FormatQuestion = "Which package do you want: an MSI, an MSIX, or both?";
 
-    /// <summary>Drops values that a small model likes to make up: the format, versions, ports and extensions have to be in what the user wrote.</summary>
+    /// <summary>What people say when they want a shortcut gone.</summary>
+    private const string Removal = @"shortcut|\bicon|menu|desktop|start|sign.?in|log.?in|remove|delete|undo|without|take\b|leave out";
+
+    /// <summary>Drops values that a small model likes to make up: the format, versions, ports and extensions have to be in what the user wrote, and shortcuts only go when the user speaks of them.</summary>
     private PlanChanges OnlySaid(PlanChanges changes, string text)
     {
         bool Said(string value) => text.Contains(value, StringComparison.OrdinalIgnoreCase);
@@ -102,7 +105,8 @@ public sealed class AssistantSession
             Format = Said("msi") || Said("both") || lastQuestion == FormatQuestion ? changes.Format : null,
             Version = changes.Version is { } v && Said(v.EndsWith(".0", StringComparison.Ordinal) ? v[..^2] : v) ? v : null,
             AddFileTypes = [.. changes.AddFileTypes.Where(t => Said(t.Extension))],
-            AddFirewall = [.. changes.AddFirewall.Where(f => f.Ports.Split(',', '-').All(p => p.Length == 0 || Said(p)))]
+            AddFirewall = [.. changes.AddFirewall.Where(f => f.Ports.Split(',', '-').All(p => p.Length == 0 || Said(p)))],
+            RemoveShortcuts = [.. changes.RemoveShortcuts.Where(s => Said(s.Program) || Regex.IsMatch(text, Removal, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))]
         };
     }
 

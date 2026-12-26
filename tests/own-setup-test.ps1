@@ -43,6 +43,9 @@ $alone = New-Item "$env:TEMP\alone" -ItemType Directory -Force
 Copy-Item $exe $alone
 Picture (Join-Path $alone (Split-Path $exe -Leaf)) 'own-setup-alone'
 Get-Process msiexec -ErrorAction Ignore | Where-Object MainWindowHandle -ne 0 | Stop-Process -Force
+# Setup could not clean up after itself when it was stopped for the picture.
+Start-Sleep 2
+Remove-Item "$env:SystemRoot\Temp\opkg-*" -Recurse -Force -ErrorAction Ignore
 Run $exe '/extras=none'
 Check 'the app is there' { (Test-Path "$app\OpenPackager.exe") -and (Test-Path "$app\opkg.exe") -and (Test-Path $shortcut) }
 Check 'the model is not' { -not (Test-Path "$app\Assistant\*.gguf") }
@@ -69,5 +72,6 @@ Check 'opkg is off the path' { [Environment]::GetEnvironmentVariable('PATH', 'Ma
 Check 'the model stays for the next version' { (Get-ChildItem "$app\Assistant\granite-*.gguf").Count -eq 3 }
 $code = (Start-Process msiexec "/x `"$msi`" /qn" -PassThru -Wait).ExitCode
 Check "the model can be removed too ($code)" { -not (Test-Path $app) }
+Check 'setup cleans up' { -not (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*') }
 
 if ($failures) { throw "$failures check(s) failed." }
