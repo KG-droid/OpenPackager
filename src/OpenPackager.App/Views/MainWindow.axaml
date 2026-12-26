@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.MainWindow"
-        xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" x:DataType="vm:MainWindowViewModel"
+        xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle, FallbackValue=OpenPackager}" Icon="/Assets/icon.ico" Width="1280" Height="820" MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="48" WindowDrawnDecorations.TitleBarDecorations="MinimizeButton, MaximizeButton, CloseButton">
   <Window.KeyBindings>
@@ -28,7 +28,7 @@
             <SplitButton Command="{Binding Workspace.SaveCommand, FallbackValue={x:Null}}" Content="{Binding Workspace.SaveLabel, FallbackValue='Save'}" ToolTip.Tip="Ctrl+S" Margin="6,0,0,0" MinHeight="32" FontSize="13">
               <SplitButton.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="Save as..." Command="{Binding Workspace.SaveAsCommand, FallbackValue={x:Null}}" /><MenuItem Header="Save as template..." Command="{Binding Workspace.SaveAsTemplateCommand, FallbackValue={x:Null}}" IsVisible="{Binding Workspace.IsProject, FallbackValue=False}" /></MenuFlyout></SplitButton.Flyout>
             </SplitButton>
-            <Button Classes="accent" Margin="4,0,0,0" Command="{Binding Workspace.ShowBuildCommand, FallbackValue={x:Null}}" IsVisible="{Binding Workspace.IsProject, FallbackValue=False}" ToolTip.Tip="F5" Content="Build" />
+            <Button c:TourLayer.Id="build-page" Classes="accent" Margin="4,0,0,0" Command="{Binding Workspace.ShowBuildCommand, FallbackValue={x:Null}}" IsVisible="{Binding Workspace.IsProject, FallbackValue=False}" ToolTip.Tip="F5" Content="Build" />
           </StackPanel>
         </DockPanel>
       </Panel>
@@ -39,6 +39,23 @@
             Background="{DynamicResource Op.Text}" BoxShadow="0 6 24 0 #40000000">
       <TextBlock Text="{Binding Message}" Foreground="{DynamicResource Op.Surface}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     </Border>
+
+    <c:TourLayer x:Name="Tour" DataContext="{Binding Tour}" x:DataType="vm:TourViewModel" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HasTour, FallbackValue=False}">
+      <Border Classes="card" Width="350" Padding="20,18" BoxShadow="0 12 36 0 #50000000">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" AutomationProperties.LiveSetting="Polite" />
+          <DockPanel Margin="0,6,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+              <Button Classes="quiet" Content="End tour" Command="{Binding EndCommand}" IsVisible="{Binding !IsLast}" />
+              <Button Content="Do it for me" Command="{Binding DoItCommand}" IsVisible="{Binding IsAction}" />
+              <Button Classes="accent" Content="{Binding NextText}" Command="{Binding NextCommand}" IsVisible="{Binding !IsAction}" />
+            </StackPanel>
+            <TextBlock Classes="detail" Text="{Binding Progress}" VerticalAlignment="Center" />
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </c:TourLayer>
 
     <Border x:Name="Overlay" x:DataType="s:WindowShell" IsVisible="{Binding HasDialog}" Background="{DynamicResource Op.Scrim}">
       <Border Classes="card" Width="{Binding Width}" Margin="24" Padding="24" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 16 48 0 #50000000" DataContext="{Binding Current}" x:DataType="s:Dialog" KeyboardNavigation.TabNavigation="Cycle">

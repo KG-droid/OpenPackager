@@ -69,6 +69,116 @@ public sealed class UiTests : IDisposable
         if (HeadlessApp.Shots is { } shots) { Directory.CreateDirectory(shots); frame.Save(Path.Combine(shots, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
     }
 
+    [Fact]
+    public Task The_tour_makes_a_package() => Run(async () =>
+    {
+        var (window, main) = Open();
+        await Shoot(window, "tour-offer");
+        Assert.True(main.Home.OffersTour);
+        main.StartTourCommand.Execute(null);
+        Assert.False(main.Home.OffersTour);
+        var layer = window.GetVisualDescendants().OfType<TourLayer>().Single();
+        for (var last = 0; main.Tour is { } tour;)
+        {
+            Assert.True(tour.Number > last, $"The tour stays at \"{tour.Title}\".");
+            last = tour.Number;
+            await Shoot(window, $"tour-{tour.Number:00}");
+            layer.Follow();
+            await Shoot(window, $"tour-{tour.Number:00}");
+            Assert.True(layer.Hole is { Width: > 20, Height: > 10 }, $"Nothing to point to at \"{tour.Title}\".");
+            // The control stays usable, the rest does not.
+            Assert.False(layer.HitTest(layer.Hole.Center));
+            if (!tour.IsAction) { tour.NextCommand.Execute(null); continue; }
+            tour.DoItCommand.Execute(null);
+            // Building takes a moment.
+            for (var i = 0; i < 300 && main.Tour?.Number == last; i++) { await Task.Delay(50); layer.Follow(); }
+        }
+        var packages = Directory.GetFiles(Path.Combine(folder, "Practice", "Packages")).Select(Path.GetExtension);
+        Assert.Superset(new HashSet<string?> { ".msi", ".msix" }, packages.ToHashSet());
+        var model = main.Workspace!.Model;
+        Assert.Equal("Practice App", model.Product.Name);
+        Assert.Equal(2, model.Shortcuts.Count);
+
+        // Going back to the start page ends it.
+        main.Workspace.IsDirty = false;
+        await main.GoHomeCommand.ExecuteAsync(null);
+        main.StartTourCommand.Execute(null);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.Null(main.Tour);
+    });
+
+    [Fact]
+    public Task Problems_lead_to_the_box_that_fixes_them() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        project.Services[0].Name = "";
+        main.Show(new ProjectDocument(project));
+        var workspace = main.Workspace!;
+        async Task<string?> Focused(Func<Task> act)
+        {
+            await act();
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+            return (window.FocusManager!.GetFocusedElement() as Visual)?.FindAncestorOfType<Field>()?.Label;
+        }
+        Task Go(Diagnostic problem) { workspace.OpenProblem(problem); return Task.CompletedTask; }
+
+        // Trying to build goes to the first problem.
+        project.Product.Manufacturer = "";
+        workspace.NavigateTo("build");
+        Assert.Equal("Manufacturer", await Focused(() => workspace.Page<BuildPage>()!.BuildCommand.ExecuteAsync(null)));
+        Assert.Equal("general", workspace.CurrentPage!.Key);
+        Assert.Contains("manufacturer", window.Shell.Message);
+        await Shoot(window, "problem-field");
+
+        var problems = ProjectValidator.Validate(project, workspace.Paths);
+        Assert.Equal("Service name", await Focused(() => Go(problems.Single(p => p.Section == "services" && p.Severity == Severity.Error))));
+        // Boxes that the filter or a closed section hides are shown first.
+        workspace.Filter = PackageFormats.Msi;
+        Assert.Equal("Package identity", await Focused(() => Go(new(Severity.Error, "", "general", null, PackageFormats.Msix, "Package identity"))));
+        Assert.Equal("Compression", await Focused(() => Go(new(Severity.Error, "", "general", null, PackageFormats.Msi, "Compression"))));
+    });
+
+    [Fact]
+    public void Every_problem_names_a_box_that_exists()
+    {
+        var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Here())))!;
+        // Wine sees the computer's own files on another drive.
+        if (!Directory.Exists(root)) root = "Z:" + root;
+        var views = string.Concat(Directory.GetFiles(Path.Combine(root, "src", "OpenPackager.App", "Views", "Pages"), "*.axaml").Select(File.ReadAllText));
+        var fields = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(root, "src", "OpenPackager.Core", "Services", "ProjectValidator.cs")), "field: \"([^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().ToList();
+        Assert.True(fields.Count > 20);
+        Assert.All(fields.Where(f => f != "Ports"), f => Assert.Contains($"Label=\"{f}\"", views));
+        static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+    }
+
+    [Fact]
+    public Task The_guide_covers_every_page() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        Assert.All(workspace.Groups.SelectMany(g => g.Pages), page => Assert.NotNull(Guide.Find(page.Key)));
+        Assert.Equal(Guide.Topics.Count, Guide.Topics.Select(t => t.Key).Distinct().Count());
+        Assert.All((ToolViewModel[])[new AssistantViewModel(main), new CaptureViewModel(main), new CompareViewModel(main), new LogViewModel(main)], tool => Assert.NotNull(Guide.Find(tool.GuideKey)));
+
+        workspace.ToggleGuideCommand.Execute(null);
+        workspace.NavigateTo("services");
+        await Shoot(window, "guide-panel");
+        Assert.Equal("Services", workspace.GuideTopic!.Title);
+        Assert.True(main.Settings.ShowGuide);
+
+        workspace.OpenGuideCommand.Execute(null);
+        var guide = Assert.IsType<GuideViewModel>(((ToolHost)main.Current).Tool);
+        Assert.Equal("services", guide.Topic.Key);
+        guide.SearchText = "transform";
+        Assert.Equal("transform", guide.Topic.Key);
+        await Shoot(window, "guide");
+        guide.SearchText = "no such words";
+        Assert.True(guide.NothingFound);
+    });
+
     private PackageProject Sample()
     {
         var app = Directory.CreateDirectory(Path.Combine(folder, "publish")).FullName;

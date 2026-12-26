@@ -75,7 +75,7 @@
             <Panel DataContext="{TemplateBinding Editor}" x:DataType="c:IListEditor">
               <DockPanel IsVisible="{Binding !IsEmpty}">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
-                  <Button Classes="accent" Command="{Binding AddCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="{Binding AddLabel}" /></StackPanel></Button>
+                  <Button c:TourLayer.Id="add" Classes="accent" Command="{Binding AddCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="{Binding AddLabel}" /></StackPanel></Button>
                   <Panel Margin="8,0,0,0" DataContext="{Binding $parent[c:ListDetail].DataContext}"><ContentPresenter Content="{TemplateBinding Tools}" /></Panel>
                   <Button Classes="quiet icon" DockPanel.Dock="Right" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
                   <Button Classes="quiet icon" DockPanel.Dock="Right" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate" AutomationProperties.Name="Duplicate"><PathIcon Data="{StaticResource Icon.Copy}" /></Button>
@@ -93,7 +93,7 @@
                 <TextBlock Text="{Binding EmptyTitle}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,6,0,0" />
                 <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource Op.Muted}" TextWrapping="Wrap" TextAlignment="Center" LineHeight="20" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,8,0,0">
-                  <Button Classes="accent" Command="{Binding AddCommand}" Content="{Binding AddLabel}" />
+                  <Button c:TourLayer.Id="add" Classes="accent" Command="{Binding AddCommand}" Content="{Binding AddLabel}" />
                   <Panel DataContext="{Binding $parent[c:ListDetail].DataContext}"><ContentPresenter Content="{TemplateBinding EmptyTools}" /></Panel>
                 </StackPanel>
               </StackPanel>

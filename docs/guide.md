@@ -1,0 +1,325 @@
+# Start here
+
+## Your first package <!-- first -->
+
+The quickest way in is the tour on the start page. It makes a small practice project and walks you through it. To package your own program:
+
+1. On the start page, press **New project**.
+2. Choose what to start from, and the folder your program runs from. The app finds the main program and fills in the name, manufacturer and version.
+3. Choose MSI, MSIX or both, and press **Create project**.
+4. Look through the pages on the left. **Files** and **Shortcuts** are already filled in.
+5. Press **Build** at the top. The Build page lists anything that needs fixing first.
+
+You can change everything later. Nothing is installed on your computer until you open a package yourself.
+
+### MSI or MSIX?
+
+- An **MSI** can do almost anything: services, drivers, registry keys, custom actions. Most companies install software with it. It does not have to be signed, although Windows warns about it when it is not.
+- An **MSIX** installs and uninstalls more cleanly and can update itself. It has to be signed, and it cannot change things outside its own area as freely.
+- If you are not sure, build both from one project and try each.
+
+## Finding your way around <!-- window -->
+
+- The switch at the top left shows the pages for MSI, for MSIX or for both. It only changes what you see, not what you build.
+- A number next to a page says how much the package has of it. In a package you opened, pages with nothing in them are dimmed. A plus means the package also does it in a way that page cannot edit. The page then tells you where to look.
+- A red dot marks a page with something to fix.
+- The line at the bottom left says whether the package is ready. Press it to see every problem, and press a problem to go to it.
+- A star next to the name means there are changes you have not saved. They are also copied as you work, so a crash does not lose them.
+- Undo with Ctrl+Z, redo with Ctrl+Y, save with Ctrl+S, and press F5 to go to Build.
+
+## Changing a package you already have <!-- edit -->
+
+Press **Open** on the start page, or drop an MSI, MSIX or MST onto the window. Change what you need and save. Only what you changed is written.
+
+- Saving removes the package's signature, because it no longer matches. Sign it again on the **Signing** page.
+- Opening does not unpack the files. To get them, use **Extract all files** on the last page.
+- To rebuild a package from scratch, use **Import an MSI** on the start page. It unpacks the files into a folder you choose and makes a project from the rest. It lists what could not be carried over.
+
+If the MSI comes from another company, a transform is usually better than changing it. See the next topic.
+
+## Making a transform <!-- transform -->
+
+A transform (.mst) is a small file with your changes to somebody else's MSI. The MSI stays as it was, with its signature.
+
+1. On the start page, press **New transform** and choose the MSI.
+2. Change what you want. Properties, shortcuts and features are the usual ones.
+3. Save. You get an .mst file.
+4. Install both together: `msiexec /i package.msi TRANSFORMS=changes.mst`
+
+To change an existing transform, open the .mst. The app asks for the MSI it belongs to.
+
+## Releasing a new version <!-- update -->
+
+1. Open the project and raise the version on the **General** page. An MSI only compares the first three numbers, so 1.2.3.4 and 1.2.3.5 count as the same.
+2. Leave the upgrade code and the package identity as they are. They are how Windows knows it is the same product.
+3. Choose the MSI you released before under **Previous version**. Every build then warns about files that an upgrade would not replace.
+4. Press **Build**.
+
+If your files are in a mirrored directory, the build takes the folder as it is now and says what is new, changed or gone. To see what else changed, press **Compare** on the Build page.
+
+## Installing without questions <!-- silent -->
+
+These commands work for every MSI, and are what Intune and similar tools use.
+
+- Install: `msiexec /i package.msi /qn`
+- Install and keep a log: `msiexec /i package.msi /qn /l*v install.log`
+- Set a property: `msiexec /i package.msi /qn SERVER=example.com`
+- Remove: `msiexec /x package.msi /qn`
+
+A setup .exe takes `/quiet`, `/passive`, `/uninstall`, `/log install.log` and properties in the same way. `/extras=all` or `/extras=none` decides about the optional prerequisites.
+
+# Package
+
+## General <!-- general -->
+
+The basics: name, manufacturer, version and how the package installs.
+
+- **Install for** decides whether everyone on the computer gets the program, which needs an administrator, or only the person who installs it.
+- **Setup window** is either a plain progress window or the full wizard. **Design the setup wizard** takes you to its pages.
+- **When a file is already installed** normally follows version numbers: a newer file replaces an older one. If your files' versions do not always go up, choose **Always replace**.
+- **Upgrade code** and **Package identity** must stay the same for the life of the product. If they change, Windows installs a second copy instead of upgrading.
+- **Previous version** is optional. It makes every build check that an upgrade from that MSI would work.
+
+A package that is too large for one MSI, which is about 2 GB, gets .cab files next to it. The build tells you. Keep them together.
+
+## Logo <!-- logo -->
+
+Press **Choose a picture**. A square PNG with a transparent background, 512 pixels or larger, works best. You can also choose your program to use its icon.
+
+The app makes the MSI icon and every MSIX size from it and shows them all. To change one, select it and press **Replace this size**.
+
+## Features <!-- features -->
+
+Features are the parts people can tick in the setup wizard. One is enough for most packages, and then nobody sees them.
+
+1. Press **Add feature** and give it a title.
+2. Go to the files, services or shortcuts that belong to it and choose it under **Feature**.
+3. Turn on the wizard on the **Setup wizard** page. Its page with features appears when there are at least two.
+
+On the command line, `ADDLOCAL=ALL` installs all of them.
+
+# Contents
+
+## Files <!-- files -->
+
+The folders on the left are places on the computer you install on. The one with the package icon is your program's own folder.
+
+- Drop files and folders from Explorer onto the list, or press **Add files**.
+- **Mirror directory**, under **Add folder**, keeps the package the same as a folder on your computer. New files are included at the next build and deleted ones are left out. Use it for your publish folder.
+- **Add the files of a folder once** copies the list as it is now. Later changes in the folder are not picked up.
+- **Another place on the computer** adds folders such as Program Files, AppData or Windows.
+- Select a file to choose its feature, who may change it, and whether it stays when the program is removed.
+
+In a package you opened, **Extract** saves the selected files.
+
+## Registry <!-- registry -->
+
+Choose a root and a key on the left, then press **Add value**. If you already have the values on your computer, export them with Registry Editor and press **Import**, or drop the .reg file on the page.
+
+- A value can contain text such as `[INSTALLDIR]`. Setup replaces it with the real folder.
+- HKEY_CURRENT_USER only reaches the person who installs. For everyone, use HKEY_LOCAL_MACHINE.
+- **Keep when uninstalling** leaves the value behind on purpose.
+
+## Shortcuts <!-- shortcuts -->
+
+Press **Add shortcut**, choose where it goes under **Place** and what it starts under **Opens**. To open a web page or a file that is not in the package, type it under **Or opens this instead**.
+
+These are for the MSI. An MSIX gets its Start menu entry from the **Applications** page.
+
+## File types and links <!-- associations -->
+
+Makes your program open certain documents or web links.
+
+- For documents, press **Add file type** and type the extension without the dot. `%1` in the arguments stands for the file.
+- For links such as `myapp:something`, press **Add link type** and type the part before the colon.
+
+Windows lets people choose their own default program, so yours may be offered instead of opening straight away.
+
+# System
+
+## Services <!-- services -->
+
+For programs that run in the background. The program has to be made as a Windows service. An ordinary program does not start as one.
+
+- **Start after installing** and **Stop before removing** are what you want in nearly every case.
+- For a service that runs under its own account, put a property such as `[SERVICEPASSWORD]` in the password box and give its value when you install. A password typed here can be read by anyone who has the package.
+
+## Environment variables <!-- environment -->
+
+Press **Add variable**, or **Add install folder to PATH** so that people can start your program from a terminal. Terminals that are already open do not see a change until they are opened again.
+
+## Scheduled tasks <!-- tasks -->
+
+Programs that Windows starts at set times or when somebody signs in. Choose the program, then when it runs. As with services, give a password as a property and not as text.
+
+## Certificates <!-- certificates -->
+
+Adds certificates to the computer, for example so that it trusts your company's own programs. Be careful with Trusted Root: the computer then trusts everything that certificate signs.
+
+## Drivers <!-- drivers -->
+
+Choose the .inf file of the driver. Everything in its folder is packaged with it. Windows refuses drivers that are not signed, so test on a computer other than the one you develop on.
+
+## Firewall rules <!-- firewall -->
+
+Press **Add rule** and choose the program. Name the port if you know it, and only allow the networks you need. A rule for all ports on public networks is rarely right.
+
+## Users and groups <!-- users -->
+
+Creates accounts on the computer itself, not in your company's directory. Keep a property such as `[USERPASSWORD]` in the password box and pass the value when you install. Think twice before you choose to delete an account when uninstalling: its files stay, but nobody can sign in as it.
+
+## Permissions <!-- permissions -->
+
+Says who can open, change or run a file, folder, registry key or service.
+
+The usual reason is a program that writes to its own folder, which ordinary users may not do. Press **Add permission**, choose the folder, and let Users change it. Give access to one data folder, not to the whole install folder, because anyone who can change the program can replace it.
+
+Leave **Keep the permissions Windows normally gives** on, unless you want to list everyone yourself.
+
+# Setup behavior
+
+## Setup wizard <!-- setup-ui -->
+
+The windows people see when they open the MSI. Press **Turn on the wizard** to start.
+
+- Choose a page on the left to see it as people will. Change its texts next to the preview.
+- **Add a page** makes a page of your own. Add text boxes, check boxes, options or a list to it.
+- The answer to each question goes into a property. Use it anywhere as `[PROPERTYNAME]`, for example in a registry value, or in a condition.
+- Under **When to show it** you can show a page only if an earlier answer needs it.
+- **Look and buttons** has the colour, the pictures and the text on the buttons.
+
+When a package is installed without questions, nobody sees these pages. Give the answers as properties on the command line.
+
+## Languages <!-- languages -->
+
+One MSI can hold several languages, and Windows shows the one the user has. Press **Add a language**. The standard texts are already translated for ten languages. You translate your own: the product name, the questions and the messages.
+
+## Requirements <!-- requirements -->
+
+Checks the computer before anything is installed, and stops with your message if it does not fit.
+
+- **Common requirements** has the usual ones, such as a Windows version or an administrator.
+- Press the button next to a condition to build it step by step.
+- **Registry searches** look for something in the registry and keep what they find in a property, which a condition can then use.
+
+To install what is missing instead of stopping, use **Prerequisites**.
+
+## Prerequisites <!-- prerequisites -->
+
+What your program needs first, such as .NET or the Visual C++ runtime. An MSI cannot install another MSI, so the app makes a setup .exe that checks, installs what is missing, and then installs your MSI.
+
+1. Turn on **Also create a setup .exe that contains the MSI**.
+2. Under **Add .NET, Visual C++ and others**, choose what you need.
+3. For something of your own, press **Add your own**. Say how to tell that it is installed, and where the installer comes from.
+
+The installer can be downloaded, be inside the setup .exe, or lie next to it. Next to it suits very large files, and people who do not need them can leave them out.
+
+**Let people choose whether to install it** gives it a check box that shows its size.
+
+## Properties <!-- properties -->
+
+Properties are named values that setup uses. A name in capitals can be set on the command line, as in `SERVER=example.com`.
+
+- **Common properties** lists what Windows Installer itself knows, with an explanation of each.
+- Turn on **Pass to the part of setup that makes changes** when a custom action needs the value.
+- Turn on **Keep the value out of log files** for passwords.
+
+## Custom actions <!-- actions -->
+
+Extra steps for what the other pages cannot do. Look there first: Windows undoes what they do when setup fails, and it cannot do that for a custom action.
+
+- **What it does** can run a program or a PowerShell script, set a property or call a library.
+- **When** and **Position** say at which point it runs.
+- Steps that change the computer have to run during the part that makes changes. Turn on **Run as Local System** if they need full rights.
+- A script reads a property with `Get-MsiProperty NAME` and sets one with `Set-MsiProperty NAME value`. **Read a property** and **Set a property** write that for you.
+- **Only if** limits it, for example to the first installation. The button next to it helps you write the condition.
+
+If a script fails, make a log and open it with **Find out why an installation failed** on the start page.
+
+## Tables <!-- tables -->
+
+The database inside the MSI, for those who know it. You rarely need it. In a project, your changes here are made again on every build. In a package you opened, they are saved with it.
+
+# MSIX
+
+## Applications <!-- applications -->
+
+The programs people can start from the MSIX. Each gets an entry in the Start menu. **Add from shortcuts** makes them from the shortcuts of the MSI. With a **Command name**, people can also start the program from a terminal.
+
+## Capabilities <!-- capabilities -->
+
+What the MSIX declares that it needs. Programs made for the desktop already have full access, so most packages need nothing here.
+
+## Manifest <!-- manifest -->
+
+The file that describes the MSIX. In a project it shows what the build will write. In an MSIX you opened you can change it, for anything the other pages do not cover. Press **Apply changes** afterwards.
+
+# Finish
+
+## Signing <!-- signing -->
+
+A signature tells Windows who made the package. An MSIX does not install without one. An MSI does, with a warning.
+
+- **To try an MSIX yourself**, sign with a test certificate made on this computer, and press **Trust it on this computer**. It takes one approval by an administrator.
+- **To give it to others**, use a certificate from a certificate authority or from your company. Choose the file or one from the Windows store. The file's password is never saved.
+- Keep the timestamp server filled in. Without it, the signature stops working when the certificate expires.
+- For an MSIX, the publisher must be the same as the certificate's subject. **Use its subject as MSIX publisher** does that.
+
+If SignTool is missing, press **Download from nuget.org**. It comes from Microsoft and is free.
+
+## Build <!-- build -->
+
+Choose what to create and where, then press **Build**.
+
+- **Problems** lists what is wrong. Errors stop the build. Warnings do not, but read them once. Press one to go to it.
+- **Test in sandbox** installs the package in Windows Sandbox, a clean Windows that is thrown away afterwards. Try this before you give a package to anyone.
+- **Compare** shows what changed since another version.
+- In a package you opened, this page is called Check and save. It can also check the tables, extract the files and turn the package into a project.
+
+To build without the app, for example on a build server, use the command line: `opkg build project.opkg`
+
+## Distribute <!-- distribute -->
+
+What you need to get the finished package to people. Build it first.
+
+- **Microsoft Intune**: press **Create .intunewin** and upload the file. The page shows the commands and the detection rule to fill in there.
+- **Automatic updates**, for an MSIX: say where the files will be, and press **Create .appinstaller**. People open that file, and Windows then looks for new versions by itself.
+- **winget**: creates the manifest for `winget install`. The package has to be on the web first.
+
+# Tools
+
+## Packaging assistant <!-- assistant -->
+
+Tell it in your own words what your program needs. It looks at the files, asks what it needs to know, and fills in a project. It is a language model that runs on your computer, so nothing you type leaves it. It only helps with packages.
+
+- It is an extra of the setup of this app. If you left it out, the page offers to download it.
+- A short sentence works best, one or two wishes at a time. It says so when it skipped something.
+- It can be wrong. Look at the project before you build.
+
+## Capturing an installer <!-- capture -->
+
+Turns any setup program into a project. The app looks at the computer before and after it runs, and collects the difference.
+
+1. Choose where to run it. **Windows Sandbox** is best for most. Use **My Hyper-V virtual machine** for a setup that restarts Windows. **This computer** really installs it here.
+2. Choose the setup program and press **Start capturing**.
+3. Install the program, and start it once if it sets things up then. Press **The installation is finished**.
+4. Clear what does not belong to it, and press **Create project**.
+
+If the program already comes as an MSI, do not capture it. Import it or make a transform. Drivers and licences tied to one computer do not capture well.
+
+## Comparing packages <!-- compare -->
+
+Choose an older and a newer version, as an MSI, an MSIX or a project. You see what was added, removed and changed. **Save list** keeps it as a file.
+
+## Finding out why an installation failed <!-- log -->
+
+1. Make a log: `msiexec /i package.msi /l*v install.log`
+2. Press **Open a log**, or drop the file onto the window.
+
+The page shows the step that failed, what the error usually means and what to try. **Show it in the log** goes to the line.
+
+## Testing in Windows Sandbox <!-- sandbox -->
+
+The sandbox is a clean Windows in a window. The package is installed there, and you see whether it worked. The sandbox stays open so that you can try the program. When you close it, everything in it is gone.
+
+It needs Windows Pro, Enterprise or Education. The app offers to turn it on, and Windows has to restart once.

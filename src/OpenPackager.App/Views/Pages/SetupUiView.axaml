@@ -7,7 +7,7 @@
       <PathIcon Width="36" Height="36" Data="{StaticResource Icon.Monitor}" Foreground="{DynamicResource Op.Muted}" />
       <TextBlock Classes="section" Text="Setup only shows its progress" HorizontalAlignment="Center" />
       <TextBlock Classes="muted" TextAlignment="Center" Text="Turn on the wizard to let people choose features and a folder, and to ask them your own questions." />
-      <Button Classes="accent" Content="Turn on the wizard" HorizontalAlignment="Center" Command="{Binding TurnOnCommand}" />
+      <Button c:TourLayer.Id="wizard-on" Classes="accent" Content="Turn on the wizard" HorizontalAlignment="Center" Command="{Binding TurnOnCommand}" />
     </StackPanel>
 
     <Grid IsVisible="{Binding IsOn}" ColumnDefinitions="190,14,*,14,330">

@@ -29,6 +29,7 @@ public sealed record StepRow(LogStep Step)
 public sealed partial class LogViewModel(MainWindowViewModel main) : ToolViewModel(main)
 {
     public override string Title => "Installation log";
+    public override string GuideKey => "log";
     public override string Description => Path.Length > 0 ? Path : "Open a Windows Installer log to see what happened, and why it failed.";
 
     [ObservableProperty]
@@ -70,6 +71,7 @@ public sealed partial class SandboxViewModel(MainWindowViewModel main, SandboxTe
 {
     private readonly CancellationTokenSource stop = new();
     public override string Title => "Test in Windows Sandbox";
+    public override string GuideKey => "sandbox";
     public override string Description => test.PackageName;
     [ObservableProperty] public partial string Status { get; set; } = "Windows Sandbox is starting. The result appears here when the installation has finished.";
     [ObservableProperty] public partial bool IsWaiting { get; set; } = true;

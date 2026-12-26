@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.GuideView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:GuideViewModel">
+  <Grid ColumnDefinitions="270,24,*">
+    <DockPanel>
+      <TextBox DockPanel.Dock="Top" Margin="0,0,8,8" PlaceholderText="Search the guide" Text="{Binding SearchText}" />
+      <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="10,6" Text="Nothing found. Try another word." IsVisible="{Binding NothingFound}" />
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Groups}" Margin="0,0,8,0">
+          <ItemsControl.ItemTemplate><DataTemplate DataType="s:GuideGroup">
+            <StackPanel Margin="0,8,0,4">
+              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Op.Muted}" Margin="10,0,0,4" />
+              <ItemsControl ItemsSource="{Binding Topics}"><ItemsControl.ItemTemplate><DataTemplate DataType="s:GuideTopic">
+                <Button Classes="nav" Command="{Binding $parent[UserControl].((vm:GuideViewModel)DataContext).ShowCommand}" CommandParameter="{Binding}">
+                  <Classes.current><MultiBinding Converter="{x:Static s:Text.Same}"><Binding /><Binding Path="$parent[UserControl].((vm:GuideViewModel)DataContext).Topic" /></MultiBinding></Classes.current>
+                  <TextBlock Classes="navtext" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Button>
+              </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+            </StackPanel>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+    <Border Grid.Column="2" Classes="card" Padding="28,24" VerticalAlignment="Top">
+      <ScrollViewer x:Name="Page"><StackPanel MaxWidth="680" HorizontalAlignment="Left" Spacing="14" Margin="0,0,16,0"><TextBlock Text="{Binding Topic.Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" /><c:GuideText Text="{Binding Topic.Text}" /></StackPanel></ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

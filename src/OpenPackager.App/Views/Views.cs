@@ -1,9 +1,59 @@
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenPackager.App.Controls;
 
 namespace OpenPackager.App.Views
 {
     public partial class HomeView : UserControl { public HomeView() => InitializeComponent(); }
+
+    public partial class WorkspaceView : UserControl
+    {
+        private ViewModels.WorkspaceViewModel? model;
+        public WorkspaceView()
+        {
+            InitializeComponent();
+            DataContextChanged += (_, _) =>
+            {
+                if (model is not null) model.FieldRequested -= FocusField;
+                model = DataContext as ViewModels.WorkspaceViewModel;
+                if (model is null) return;
+                model.FieldRequested += FocusField;
+                PathBox.SetRelativize(this, model.Relative);
+                ConditionBox.SetWorkspace(this, model);
+            };
+        }
+
+        /// <summary>Puts the cursor into the box with this label, once the page is there.</summary>
+        private void FocusField(string label) => Dispatcher.UIThread.Post(() =>
+        {
+            var field = this.GetVisualDescendants().OfType<Field>().Where(f => f.IsEffectivelyVisible && f.Label is { } l && (l == label || l.StartsWith(label + " on ", StringComparison.Ordinal))).OrderBy(f => f.Label != label).FirstOrDefault();
+            if (field is null)
+            {
+                // It may be in a closed section.
+                field = this.GetLogicalDescendants().OfType<Expander>().SelectMany(e => e.GetLogicalDescendants()).OfType<Field>().FirstOrDefault(f => f.Label == label);
+                if (field?.FindLogicalAncestorOfType<Expander>() is not { } section) return;
+                section.IsExpanded = true;
+                UpdateLayout();
+            }
+            field.BringIntoView();
+            if (field.GetVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) is not { } box) return;
+            box.Focus(NavigationMethod.Tab);
+            if (box is TextBox text) text.SelectAll();
+        }, DispatcherPriority.Background);
+    }
+
+    public partial class GuideView : UserControl
+    {
+        public GuideView()
+        {
+            InitializeComponent();
+            // A new topic starts at its top.
+            Page.PropertyChanged += (_, e) => { if (e.Property == ScrollViewer.ExtentProperty) Page.Offset = default; };
+        }
+    }
 
     public partial class ToolView : UserControl { public ToolView() => InitializeComponent(); }
     public partial class SandboxView : UserControl { public SandboxView() => InitializeComponent(); }
@@ -57,16 +107,6 @@ namespace OpenPackager.App.Views
     public partial class CaptureView : UserControl { public CaptureView() => InitializeComponent(); }
 
     public partial class ConditionBuilderView : UserControl { public ConditionBuilderView() => InitializeComponent(); }
-
-    public partial class WorkspaceView : UserControl
-    {
-        public WorkspaceView() => InitializeComponent();
-        protected override void OnDataContextChanged(EventArgs e)
-        {
-            base.OnDataContextChanged(e);
-            if (DataContext is ViewModels.WorkspaceViewModel workspace) { PathBox.SetRelativize(this, workspace.Relative); ConditionBox.SetWorkspace(this, workspace); }
-        }
-    }
 }
 
 // Views that need nothing beyond their markup.

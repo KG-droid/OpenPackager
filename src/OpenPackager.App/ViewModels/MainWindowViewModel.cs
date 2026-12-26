@@ -45,6 +45,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (path is not null) await tool.LoadAsync(path); else await tool.OpenCommand.ExecuteAsync(null);
     }
     [RelayCommand] private Task ReadLog() => ShowLogAsync();
+    [RelayCommand] private void Guide() => ShowTool(new GuideViewModel(this));
+
+    /// <summary>The tour, while it runs.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTour))]
+    public partial TourViewModel? Tour { get; set; }
+    public bool HasTour => Tour is not null;
+    [RelayCommand]
+    private void StartTour()
+    {
+        Home.HideTourOffer();
+        try { TourViewModel.CopyPractice(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Shell.Notify($"The practice program could not be prepared. {ex.Message}"); return; }
+        CloseTool();
+        Home.IsCreating = false;
+        Tour = new(this);
+    }
+
     [RelayCommand] private void Assistant() => ShowTool(new AssistantViewModel(this));
     [RelayCommand] private void Capture() => ShowTool(new CaptureViewModel(this));
     [RelayCommand] private void Compare() => ShowTool(new CompareViewModel(this));
@@ -54,12 +72,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public void Show(PackageDocument document)
     {
         CloseTool();
-        var workspace = new WorkspaceViewModel(document, Shell);
+        var workspace = new WorkspaceViewModel(document, Shell) { ShowsGuide = Settings.ShowGuide };
+        workspace.GuideRequested += topic => ShowTool(new GuideViewModel(this) { Topic = topic });
         workspace.TestRequested += async (package, transform) => await SandboxViewModel.RunAsync(this, package, transform);
         workspace.CompareRequested += () => ShowTool(new CompareViewModel(this) { After = document.FilePath ?? "" });
         workspace.Saved += path => { Settings.AddRecent(path); Home.Refresh(); OnPropertyChanged(nameof(WindowTitle)); };
         workspace.OpenRequested += async path => await OpenAsync(path);
-        workspace.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(WorkspaceViewModel.DisplayTitle)) OnPropertyChanged(nameof(WindowTitle)); };
+        workspace.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WorkspaceViewModel.DisplayTitle)) OnPropertyChanged(nameof(WindowTitle));
+            else if (e.PropertyName == nameof(WorkspaceViewModel.ShowsGuide)) { Settings.ShowGuide = workspace.ShowsGuide; Settings.Save(); }
+        };
         Workspace?.Page<TablesPage>()?.Close();
         Workspace?.Dispose();
         Current = workspace;
@@ -164,6 +187,16 @@ public sealed partial class HomeViewModel : ObservableObject
         if (await main.Shell.AskAsync($"Discard the unsaved work on {work.Name}?", "This cannot be undone.", "Discard", "Cancel") != 0) return;
         Recovery.Delete(work.Folder);
         Refresh();
+    }
+
+    /// <summary>The start page offers the tour until it has been taken or turned down.</summary>
+    public bool OffersTour => !main.Settings.TourOffered;
+    [RelayCommand]
+    public void HideTourOffer()
+    {
+        main.Settings.TourOffered = true;
+        main.Settings.Save();
+        OnPropertyChanged(nameof(OffersTour));
     }
 
     [ObservableProperty] public partial bool IsCreating { get; set; }

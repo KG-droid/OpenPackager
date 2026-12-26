@@ -28,6 +28,7 @@ public sealed partial class AssistantViewModel : ToolViewModel
     }
 
     public override string Title => "Packaging assistant";
+    public override string GuideKey => "assistant";
     public override string Description => "Say what your program needs, and get a project to check. It runs on this computer. Your files and words stay here.";
 
     public IReadOnlyList<LanguageModel> Models { get; init; } = LanguageModels.All;

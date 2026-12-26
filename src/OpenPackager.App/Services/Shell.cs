@@ -51,6 +51,11 @@ public sealed class AppSettings
     /// <summary>The user's own model for the assistant. Empty for one of the known ones.</summary>
     public string AssistantModel { get; set; } = "";
 
+    /// <summary>Whether the guide is open next to the pages.</summary>
+    public bool ShowGuide { get; set; }
+    /// <summary>Whether the start page has offered the tour.</summary>
+    public bool TourOffered { get; set; }
+
     /// <summary>Tests redirect this so they never touch the user's profile.</summary>
     public static string FilePath { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "settings.json");
 

@@ -42,6 +42,7 @@ public sealed partial class CaptureViewModel : ToolViewModel
     }
 
     public override string Title => "Capture an installer";
+    public override string GuideKey => "capture";
     public override string Description => "Compares the computer before and after a setup program, and turns the difference into a project.";
 
     [ObservableProperty]

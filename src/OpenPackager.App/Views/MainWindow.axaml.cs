@@ -43,6 +43,7 @@ public partial class MainWindow : Window
             else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.S or Key.O || e.Key == Key.F5) e.Handled = true;
             return;
         }
+        if (e.Key == Key.Escape && ViewModel?.Tour is { } tour) { tour.End(); e.Handled = true; return; }
         // Text boxes have their own undo.
         if (e.Source is TextBox or AvaloniaEdit.Editing.TextArea || e.KeyModifiers != KeyModifiers.Control || ViewModel?.Workspace is not { } workspace) return;
         var command = e.Key switch { Key.Z => workspace.UndoCommand, Key.Y => workspace.RedoCommand, _ => null };

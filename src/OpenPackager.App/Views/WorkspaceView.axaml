@@ -2,10 +2,10 @@
              xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi" x:DataType="vm:WorkspaceViewModel">
   <Grid ColumnDefinitions="264,*">
     <DockPanel Margin="10,4,10,0">
-      <c:Field DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding CanFilter}">
+      <c:Field DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding CanFilter}" c:TourLayer.Id="filter">
         <ListBox Classes="segmented" ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding Filter}" AutomationProperties.Name="Show pages for" />
       </c:Field>
-      <Button DockPanel.Dock="Bottom" Classes="nav" Height="40" Margin="0,4,0,6" Command="{Binding ShowProblemsCommand}">
+      <Button DockPanel.Dock="Bottom" c:TourLayer.Id="status" Classes="nav" Height="40" Margin="0,4,0,6" Command="{Binding ShowProblemsCommand}">
         <StackPanel Orientation="Horizontal" Spacing="9">
           <Panel><PathIcon Data="{StaticResource Icon.Error}" Foreground="{DynamicResource Op.Error}" IsVisible="{Binding HasErrors}" /><PathIcon Data="{StaticResource Icon.Check}" Foreground="{DynamicResource Op.Success}" IsVisible="{Binding !HasErrors}" /></Panel>
           <TextBlock Text="{Binding StatusText}" FontSize="12" VerticalAlignment="Center" />
@@ -20,7 +20,7 @@
                 <ItemsControl ItemsSource="{Binding Pages}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:PageViewModel">
-                      <Button Classes="nav" Classes.current="{Binding IsCurrent}" Classes.empty="{Binding HasNothing}" ToolTip.Tip="{Binding CountTip}" Command="{Binding Workspace.NavigateCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+                      <Button c:TourLayer.Id="{Binding Key, StringFormat=page:{0}}" Classes="nav" Classes.current="{Binding IsCurrent}" Classes.empty="{Binding HasNothing}" ToolTip.Tip="{Binding CountTip}" Command="{Binding Workspace.NavigateCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
                         <DockPanel>
                           <PathIcon Data="{Binding Icon, Converter={x:Static s:Text.Icon}}" Margin="0,0,10,0" />
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="7" Margin="8,0,0,0">
@@ -43,8 +43,21 @@
 
     <Border Grid.Column="1" Background="{DynamicResource Op.Sunken}" CornerRadius="12,0,0,0" BorderBrush="{DynamicResource Op.Line}" BorderThickness="1,1,0,0">
       <DockPanel Margin="28,22,28,20">
+        <Border DockPanel.Dock="Right" Classes="card flush" Width="330" Margin="20,0,0,0" IsVisible="{Binding ShowsGuide}">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="18,10,8,4">
+              <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding ToggleGuideCommand}" ToolTip.Tip="Close the guide" AutomationProperties.Name="Close the guide"><PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" /></Button>
+              <TextBlock Classes="section" Text="Guide" VerticalAlignment="Center" />
+            </DockPanel>
+            <Button DockPanel.Dock="Bottom" Classes="link" Margin="18,8,18,14" Content="Open the whole guide" Command="{Binding OpenGuideCommand}" />
+            <ScrollViewer><c:GuideText Margin="18,6,18,10" Text="{Binding GuideTopic.Text, FallbackValue=''}" /></ScrollViewer>
+          </DockPanel>
+        </Border>
         <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,18">
-          <TextBlock Classes="title" Text="{Binding CurrentPage.Title}" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" c:TourLayer.Id="guide" Classes="quiet" VerticalAlignment="Center" Command="{Binding ToggleGuideCommand}" IsVisible="{Binding !ShowsGuide}" ToolTip.Tip="How this page works"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Help}" /><TextBlock Text="Guide" /></StackPanel></Button>
+            <TextBlock Classes="title" Text="{Binding CurrentPage.Title}" />
+          </DockPanel>
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Description}" />
         </StackPanel>
         <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,16" IsVisible="{Binding CurrentPage.HasRelated, FallbackValue=False}">
@@ -59,7 +72,7 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-        <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <ContentControl c:TourLayer.Id="content" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </DockPanel>
     </Border>
   </Grid>

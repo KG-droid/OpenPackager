@@ -4,8 +4,8 @@ namespace OpenPackager.Core.Services;
 
 public enum Severity { Info, Warning, Error }
 
-/// <summary>A message from validation or a build. Section is the page that can fix it.</summary>
-public sealed record Diagnostic(Severity Severity, string Message, string Section = "", string? ItemId = null, PackageFormats Formats = PackageFormats.Both)
+/// <summary>A message from validation or a build. Section is the page that can fix it, and Field the label of the box on it.</summary>
+public sealed record Diagnostic(Severity Severity, string Message, string Section = "", string? ItemId = null, PackageFormats Formats = PackageFormats.Both, string Field = "")
 {
     public override string ToString() => $"{Severity.ToString().ToLowerInvariant()}: {Message}";
 }

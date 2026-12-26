@@ -82,6 +82,8 @@ public static class Text
     /// <summary>Scripts get a taller box than single lines.</summary>
     public static IValueConverter EditorHeight { get; } = new FuncValueConverter<bool, double>(tall => tall ? 180 : 32);
     /// <summary>True when the value equals the parameter (compared as text).</summary>
+    /// <summary>Whether all bound values are the same.</summary>
+    public static IMultiValueConverter Same { get; } = new FuncMultiValueConverter<object?, bool>(values => values.Distinct().Count() == 1);
     public static IValueConverter Is { get; } = new EqualsConverter(false);
     public static IValueConverter IsNot { get; } = new EqualsConverter(true);
 

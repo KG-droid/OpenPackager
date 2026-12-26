@@ -13,6 +13,8 @@ public abstract partial class ToolViewModel(MainWindowViewModel main) : Observab
     protected IShell Shell => Main.Shell;
     public abstract string Title { get; }
     public abstract string Description { get; }
+    /// <summary>The topic of the guide that explains this.</summary>
+    public virtual string GuideKey => "";
     /// <summary>Called when the tool goes away.</summary>
     public virtual void Closed() { }
 }
@@ -23,6 +25,8 @@ public sealed partial class ToolHost(MainWindowViewModel main, ToolViewModel too
     public ToolViewModel Tool { get; } = tool;
     public ObservableObject Behind { get; } = behind;
     public string BackText => Behind is WorkspaceViewModel w ? $"Back to {w.DisplayName}" : "Back";
+    public GuideTopic? GuideTopic => Guide.Find(Tool.GuideKey);
+    public bool HasGuide => GuideTopic is not null;
     [RelayCommand] private void Back() => main.CloseTool();
 }
 
@@ -41,6 +45,7 @@ public sealed partial class CompareViewModel(MainWindowViewModel main) : ToolVie
     private IReadOnlyList<PackageChange> changes = [];
 
     public override string Title => "Compare packages";
+    public override string GuideKey => "compare";
     public override string Description => "See what changed between two versions of an MSI, an MSIX or a project.";
 
     [ObservableProperty] public partial string Before { get; set; } = "";

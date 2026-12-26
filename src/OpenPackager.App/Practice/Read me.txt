@@ -1,0 +1,3 @@
+Practice App
+
+A small program for trying out OpenPackager. It shows a message and does nothing else.

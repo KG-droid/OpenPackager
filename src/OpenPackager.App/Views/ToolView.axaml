@@ -1,9 +1,14 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.ToolView" xmlns:vm="using:OpenPackager.App.ViewModels" x:DataType="vm:ToolHost">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.ToolView" xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:ToolHost">
   <Border Background="{DynamicResource Op.Sunken}" BorderBrush="{DynamicResource Op.Line}" BorderThickness="0,1,0,0">
     <DockPanel Margin="32,20,32,20" MaxWidth="1180">
       <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,18">
         <Button Classes="quiet" Margin="-10,0,0,4" HorizontalAlignment="Left" Command="{Binding BackCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Width="12" Height="12" Data="{StaticResource Icon.Right}" RenderTransform="scaleX(-1)" /><TextBlock Text="{Binding BackText}" /></StackPanel></Button>
-        <TextBlock Classes="title" Text="{Binding Tool.Title}" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding HasGuide}" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Help}" /><TextBlock Text="Guide" /></StackPanel>
+            <Button.Flyout><Flyout Placement="BottomEdgeAlignedRight"><ScrollViewer MaxHeight="520" Width="400"><c:GuideText Margin="6,6,18,6" Text="{Binding GuideTopic.Text, FallbackValue=''}" /></ScrollViewer></Flyout></Button.Flyout>
+          </Button>
+          <TextBlock Classes="title" Text="{Binding Tool.Title}" />
+        </DockPanel>
         <TextBlock Classes="muted" Text="{Binding Tool.Description}" />
       </StackPanel>
       <ContentControl Content="{Binding Tool}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />

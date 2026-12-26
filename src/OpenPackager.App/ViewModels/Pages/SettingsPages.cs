@@ -190,6 +190,13 @@ public sealed partial class BuildPage : PageViewModel
             Shell.Notify("Enter the certificate password, then build again. It is never saved.");
             return;
         }
+        var (checking, where) = (ProjectSerializer.Clone(Model), Workspace.Paths);
+        if ((await Task.Run(() => ProjectValidator.Validate(checking, where))).Where(d => d.Severity == Severity.Error).ToList() is { Count: > 0 } wrong)
+        {
+            Workspace.OpenProblem(wrong[0]);
+            Shell.Notify($"Fix this before you build: {wrong[0].Message}{(wrong.Count > 1 ? $" There {(wrong.Count == 2 ? "is 1 more problem" : $"are {wrong.Count - 1} more problems")} on the Build page." : "")}");
+            return;
+        }
         Results.Clear();
         PickedUp = [];
         OnPropertyChanged(nameof(HasResults));

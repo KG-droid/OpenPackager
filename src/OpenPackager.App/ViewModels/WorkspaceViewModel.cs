@@ -121,7 +121,17 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private List<PageViewModel> pages = [];
     [ObservableProperty] public partial IReadOnlyList<PageGroup> Groups { get; set; } = [];
-    [ObservableProperty] public partial PageViewModel? CurrentPage { get; set; }
+    /// <summary>Whether the guide is open next to the page.</summary>
+    [ObservableProperty] public partial bool ShowsGuide { get; set; }
+    [RelayCommand] private void ToggleGuide() => ShowsGuide = !ShowsGuide;
+    public GuideTopic? GuideTopic => Guide.Find(CurrentPage?.Key);
+    /// <summary>Asks for the whole guide, starting at a topic.</summary>
+    public event Action<GuideTopic>? GuideRequested;
+    [RelayCommand] private void OpenGuide() => GuideRequested?.Invoke(GuideTopic ?? Guide.Topics[0]);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GuideTopic))]
+    public partial PageViewModel? CurrentPage { get; set; }
     [ObservableProperty] public partial PackageFormats Filter { get; set; }
     public PackageFormats[] FilterChoices { get; } = [PackageFormats.Both, PackageFormats.Msi, PackageFormats.Msix];
     public bool ShowMsi => Filter.HasFlag(PackageFormats.Msi);
@@ -318,7 +328,18 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     [RelayCommand] private void ShowProblems() => NavigateTo("build");
     [RelayCommand] private void ShowBuild() => NavigateTo("build");
-    [RelayCommand] private void OpenProblem(Diagnostic problem) { if (problem.Section.Length > 0) NavigateTo(problem.Section, problem.ItemId); }
+    /// <summary>Goes to the box that can fix the problem.</summary>
+    [RelayCommand]
+    public void OpenProblem(Diagnostic problem)
+    {
+        if (problem.Section.Length == 0) return;
+        // The box may be among those that the filter hides.
+        if (CanFilter && problem.Formats != PackageFormats.Both && !Filter.HasFlag(problem.Formats)) Filter = PackageFormats.Both;
+        NavigateTo(problem.Section, problem.ItemId);
+        if (problem.Field.Length > 0) FieldRequested?.Invoke(problem.Field);
+    }
+    /// <summary>Asks the view to put the cursor into the box with this label.</summary>
+    public event Action<string>? FieldRequested;
 
     // ---- Saving --------------------------------------------------------------------------------------------------------------
 

@@ -44,7 +44,7 @@ public sealed class ViewLocator : IDataTemplate
 {
     private static readonly Dictionary<Type, Func<Control>> Views = new()
     {
-        [typeof(HomeViewModel)] = () => new HomeView(), [typeof(WorkspaceViewModel)] = () => new WorkspaceView(), [typeof(ToolHost)] = () => new ToolView(), [typeof(AssistantViewModel)] = () => new AssistantView(), [typeof(CaptureViewModel)] = () => new CaptureView(), [typeof(CompareViewModel)] = () => new CompareView(), [typeof(LogViewModel)] = () => new LogView(), [typeof(SandboxViewModel)] = () => new SandboxView(),
+        [typeof(HomeViewModel)] = () => new HomeView(), [typeof(WorkspaceViewModel)] = () => new WorkspaceView(), [typeof(ToolHost)] = () => new ToolView(), [typeof(GuideViewModel)] = () => new GuideView(), [typeof(AssistantViewModel)] = () => new AssistantView(), [typeof(CaptureViewModel)] = () => new CaptureView(), [typeof(CompareViewModel)] = () => new CompareView(), [typeof(LogViewModel)] = () => new LogView(), [typeof(SandboxViewModel)] = () => new SandboxView(),
         [typeof(ConditionBuilder)] = () => new ConditionBuilderView(),
         [typeof(GeneralPage)] = () => new GeneralView(), [typeof(LogoPage)] = () => new LogoView(), [typeof(FeaturesPage)] = () => new FeaturesView(), [typeof(FilesPage)] = () => new FilesView(), [typeof(RegistryPage)] = () => new RegistryView(),
         [typeof(ShortcutsPage)] = () => new ShortcutsView(), [typeof(AssociationsPage)] = () => new AssociationsView(), [typeof(ServicesPage)] = () => new ServicesView(), [typeof(EnvironmentPage)] = () => new EnvironmentView(),

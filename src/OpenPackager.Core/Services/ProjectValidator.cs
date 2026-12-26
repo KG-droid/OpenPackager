@@ -9,18 +9,18 @@ public static class ProjectValidator
     {
         var target = formats ?? project.Formats;
         var list = new List<Diagnostic>();
-        void Error(string message, string section, string? id = null, PackageFormats f = PackageFormats.Both) { if ((target & f) != 0) list.Add(new(Severity.Error, message, section, id, f & target)); }
-        void Warn(string message, string section, string? id = null, PackageFormats f = PackageFormats.Both) { if ((target & f) != 0) list.Add(new(Severity.Warning, message, section, id, f & target)); }
+        void Error(string message, string section, string? id = null, PackageFormats f = PackageFormats.Both, string field = "") { if ((target & f) != 0) list.Add(new(Severity.Error, message, section, id, f & target, field)); }
+        void Warn(string message, string section, string? id = null, PackageFormats f = PackageFormats.Both, string field = "") { if ((target & f) != 0) list.Add(new(Severity.Warning, message, section, id, f & target, field)); }
         const PackageFormats msi = PackageFormats.Msi, msix = PackageFormats.Msix;
 
         if (target == PackageFormats.None) list.Add(new(Severity.Error, "Choose at least one package format.", "general"));
 
         // Product
-        if (string.IsNullOrWhiteSpace(project.Product.Name)) Error("The product needs a name.", "general");
-        if (string.IsNullOrWhiteSpace(project.Product.Manufacturer)) Error("The product needs a manufacturer.", "general");
-        if (!Names.IsMsiVersion(paths.Expand(project.Product.Version, project), out var problem)) Error(problem!, "general", null, msi);
-        if (!Guid.TryParse(project.Msi.UpgradeCode, out _)) Error("The upgrade code must be a GUID.", "general", null, msi);
-        if (project.Msi.ProductCode.Length > 0 && !Guid.TryParse(project.Msi.ProductCode, out _)) Error("The product code must be a GUID or empty.", "general", null, msi);
+        if (string.IsNullOrWhiteSpace(project.Product.Name)) Error("The product needs a name.", "general", field: "Name");
+        if (string.IsNullOrWhiteSpace(project.Product.Manufacturer)) Error("The product needs a manufacturer.", "general", field: "Manufacturer");
+        if (!Names.IsMsiVersion(paths.Expand(project.Product.Version, project), out var problem)) Error(problem!, "general", null, msi, field: "Version");
+        if (!Guid.TryParse(project.Msi.UpgradeCode, out _)) Error("The upgrade code must be a GUID.", "general", null, msi, field: "Upgrade code");
+        if (project.Msi.ProductCode.Length > 0 && !Guid.TryParse(project.Msi.ProductCode, out _)) Error("The product code must be a GUID or empty.", "general", null, msi, field: "Product code");
         CheckSource(project.Product.IconPath, "Product icon", "logo", null, PackageFormats.Both);
         CheckLanguages();
         if (project.Msi.Ui == InstallerUi.Wizard) CheckWizard();
@@ -83,129 +83,129 @@ public static class ProjectValidator
 
         foreach (var item in project.Shortcuts.Where(s => !s.IsImported))
         {
-            if (item.Name.Length == 0) Error("A shortcut has no name.", "shortcuts", item.Id, msi);
-            if (item.TargetFileId.Length == 0 && item.CustomTarget.Length == 0) Error($"Shortcut '{item.Name}' has no target.", "shortcuts", item.Id, msi);
-            if (item.TargetFileId.Length > 0 && !files.Contains(item.TargetFileId)) Error($"Shortcut '{item.Name}' points to a file that is not in the package.", "shortcuts", item.Id, msi);
-            if (!directories.Contains(item.DirectoryId)) Error($"Shortcut '{item.Name}' has no location.", "shortcuts", item.Id, msi);
-            CheckSource(item.IconPath, $"Icon for '{item.Name}'", "shortcuts", item.Id, msi);
+            if (item.Name.Length == 0) Error("A shortcut has no name.", "shortcuts", item.Id, msi, field: "Name");
+            if (item.TargetFileId.Length == 0 && item.CustomTarget.Length == 0) Error($"Shortcut '{item.Name}' has no target.", "shortcuts", item.Id, msi, field: "Opens");
+            if (item.TargetFileId.Length > 0 && !files.Contains(item.TargetFileId)) Error($"Shortcut '{item.Name}' points to a file that is not in the package.", "shortcuts", item.Id, msi, field: "Opens");
+            if (!directories.Contains(item.DirectoryId)) Error($"Shortcut '{item.Name}' has no location.", "shortcuts", item.Id, msi, field: "Place");
+            CheckSource(item.IconPath, $"Icon for '{item.Name}'", "shortcuts", item.Id, msi, field: "Icon");
         }
 
         foreach (var item in project.Services.Where(s => !s.IsImported))
         {
-            if (item.Name.Length == 0 || item.Name.IndexOfAny(['/', '\\']) >= 0) Error("A service needs a name without slashes.", "services", item.Id);
-            if (!files.Contains(item.FileId)) Error($"Service '{item.Name}' needs an executable from this package.", "services", item.Id);
-            if (item.Account == ServiceAccount.Custom && item.UserName.Length == 0) Error($"Service '{item.Name}' needs a user name.", "services", item.Id);
+            if (item.Name.Length == 0 || item.Name.IndexOfAny(['/', '\\']) >= 0) Error("A service needs a name without slashes.", "services", item.Id, field: "Service name");
+            if (!files.Contains(item.FileId)) Error($"Service '{item.Name}' needs an executable from this package.", "services", item.Id, field: "Program");
+            if (item.Account == ServiceAccount.Custom && item.UserName.Length == 0) Error($"Service '{item.Name}' needs a user name.", "services", item.Id, field: "Account");
             if (item.Account == ServiceAccount.Custom) Warn($"MSIX services cannot use a custom account, so '{item.Name}' would run as LocalSystem.", "services", item.Id, msix);
-            if (LooksLikePlainPassword(item.Password)) Warn($"The password for service '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [SERVICEPASSWORD].", "services", item.Id, msi);
+            if (LooksLikePlainPassword(item.Password)) Warn($"The password for service '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [SERVICEPASSWORD].", "services", item.Id, msi, field: "Password");
             if (perUser) Error("Per-user installs cannot create services.", "services", item.Id, msi);
         }
 
         foreach (var item in project.Environment)
         {
-            if (item.Name.Length == 0) Error("An environment variable has no name.", "environment", item.Id, msi);
+            if (item.Name.Length == 0) Error("An environment variable has no name.", "environment", item.Id, msi, field: "Name");
             if (item.Name.Equals("PATH", StringComparison.OrdinalIgnoreCase) && item.Action == EnvironmentAction.Set && !item.IsImported)
-                Error("Setting PATH would erase the existing value. Use Append or Prepend.", "environment", item.Id, msi);
+                Error("Setting PATH would erase the existing value. Use Append or Prepend.", "environment", item.Id, msi, field: "Do this");
             if (perUser && item.IsSystem) Warn($"A per-user install cannot set the system variable '{item.Name}'.", "environment", item.Id, msi);
         }
 
         foreach (var item in project.ScheduledTasks)
         {
-            if (item.Name.Length == 0 || item.Name.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0) Error("A scheduled task needs a valid name.", "tasks", item.Id, msi);
-            if (item.CustomCommand.Length == 0 && !files.Contains(item.FileId)) Error($"Task '{item.Name}' has nothing to run.", "tasks", item.Id, msi);
-            if (!TimeOnly.TryParseExact(item.StartTime, "HH:mm", out _) && item.Trigger is not (TaskTrigger.AtLogon or TaskTrigger.AtStartup)) Error($"Task '{item.Name}' needs a start time such as 09:00.", "tasks", item.Id, msi);
-            if (item.Account == TaskAccount.Custom && item.UserName.Length == 0) Error($"Task '{item.Name}' needs a user name.", "tasks", item.Id, msi);
-            if (LooksLikePlainPassword(item.Password)) Warn($"The password for task '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [TASKPASSWORD].", "tasks", item.Id, msi);
+            if (item.Name.Length == 0 || item.Name.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0) Error("A scheduled task needs a valid name.", "tasks", item.Id, msi, field: "Name");
+            if (item.CustomCommand.Length == 0 && !files.Contains(item.FileId)) Error($"Task '{item.Name}' has nothing to run.", "tasks", item.Id, msi, field: "Program");
+            if (!TimeOnly.TryParseExact(item.StartTime, "HH:mm", out _) && item.Trigger is not (TaskTrigger.AtLogon or TaskTrigger.AtStartup)) Error($"Task '{item.Name}' needs a start time such as 09:00.", "tasks", item.Id, msi, field: "Start time");
+            if (item.Account == TaskAccount.Custom && item.UserName.Length == 0) Error($"Task '{item.Name}' needs a user name.", "tasks", item.Id, msi, field: "Account");
+            if (LooksLikePlainPassword(item.Password)) Warn($"The password for task '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [TASKPASSWORD].", "tasks", item.Id, msi, field: "Password");
         }
 
         foreach (var item in project.Certificates)
         {
-            CheckSource(item.SourcePath, "Certificate", "certificates", item.Id, msi, required: true);
+            CheckSource(item.SourcePath, "Certificate", "certificates", item.Id, msi, required: true, field: "Certificate file");
             var isPfx = Path.GetExtension(item.SourcePath).ToLowerInvariant() is ".pfx" or ".p12";
             if (isPfx) Warn($"'{Path.GetFileName(item.SourcePath)}' includes a private key that anyone with the MSI can extract.", "certificates", item.Id, msi);
             if (item.Store == CertificateStore.TrustedRoot) Warn($"'{Path.GetFileName(item.SourcePath)}' will be trusted for everything on the computer.", "certificates", item.Id, msi);
         }
         foreach (var item in project.Drivers)
         {
-            CheckSource(item.InfPath, "Driver", "drivers", item.Id, msi, required: true);
-            if (item.InfPath.Length > 0 && !item.InfPath.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)) Error("Choose the driver's .inf file.", "drivers", item.Id, msi);
+            CheckSource(item.InfPath, "Driver", "drivers", item.Id, msi, required: true, field: "Driver .inf file");
+            if (item.InfPath.Length > 0 && !item.InfPath.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)) Error("Choose the driver's .inf file.", "drivers", item.Id, msi, field: "Driver .inf file");
             var path = paths.Resolve(item.InfPath);
             if (File.Exists(path) && Directory.GetFiles(Path.GetDirectoryName(path)!, "*.cat").Length == 0) Warn($"'{Path.GetFileName(path)}' has no .cat file. Windows refuses unsigned drivers.", "drivers", item.Id, msi);
         }
         foreach (var item in project.FirewallRules)
         {
             var name = item.Name.Length > 0 ? item.Name : "without a name";
-            if (item.Name.Length == 0 && !item.IsImported || item.Name.Contains('"') || item.Name.Equals("all", StringComparison.OrdinalIgnoreCase)) Error("A firewall rule needs a name without quotation marks, and not the word 'all'.", "firewall", item.Id, msi);
-            if (item.FileId.Length > 0 && !files.Contains(item.FileId)) Error($"Firewall rule '{name}' needs a program from this package.", "firewall", item.Id);
-            if (FirewallPorts.Normalize(item.Ports) is not { } ports) Error($"The ports of firewall rule '{name}' are not valid. Use numbers and ranges such as 80,443,5000-5010.", "firewall", item.Id);
-            else if (ports.Length > 0 && item.Protocol == FirewallProtocol.Any) Error($"Firewall rule '{name}' has ports, so it needs TCP or UDP.", "firewall", item.Id);
-            else if (ports.Length == 0 && item is { FileId: "", Action: FirewallAction.Allow, Direction: FirewallDirection.Inbound }) Warn($"Firewall rule '{name}' lets every program receive connections. Choose a program or ports.", "firewall", item.Id);
-            if (!item.OnDomain && !item.OnPrivate && !item.OnPublic) Error($"Firewall rule '{name}' needs at least one kind of network.", "firewall", item.Id);
-            if (item.RemoteAddresses.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or ':' or '/' or '-' or ',' or ' '))) Error($"The addresses of firewall rule '{name}' are not valid. Use addresses, ranges or LocalSubnet.", "firewall", item.Id, msi);
+            if (item.Name.Length == 0 && !item.IsImported || item.Name.Contains('"') || item.Name.Equals("all", StringComparison.OrdinalIgnoreCase)) Error("A firewall rule needs a name without quotation marks, and not the word 'all'.", "firewall", item.Id, msi, field: "Name");
+            if (item.FileId.Length > 0 && !files.Contains(item.FileId)) Error($"Firewall rule '{name}' needs a program from this package.", "firewall", item.Id, field: "Program");
+            if (FirewallPorts.Normalize(item.Ports) is not { } ports) Error($"The ports of firewall rule '{name}' are not valid. Use numbers and ranges such as 80,443,5000-5010.", "firewall", item.Id, field: "Ports");
+            else if (ports.Length > 0 && item.Protocol == FirewallProtocol.Any) Error($"Firewall rule '{name}' has ports, so it needs TCP or UDP.", "firewall", item.Id, field: "Protocol");
+            else if (ports.Length == 0 && item is { FileId: "", Action: FirewallAction.Allow, Direction: FirewallDirection.Inbound }) Warn($"Firewall rule '{name}' lets every program receive connections. Choose a program or ports.", "firewall", item.Id, field: "Program");
+            if (!item.OnDomain && !item.OnPrivate && !item.OnPublic) Error($"Firewall rule '{name}' needs at least one kind of network.", "firewall", item.Id, field: "Networks");
+            if (item.RemoteAddresses.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or ':' or '/' or '-' or ',' or ' '))) Error($"The addresses of firewall rule '{name}' are not valid. Use addresses, ranges or LocalSubnet.", "firewall", item.Id, msi, field: "Other computers");
             if (item.MsixProblem is { } reason) Warn($"Firewall rule '{name}' is left out of the MSIX because {reason}.", "firewall", item.Id, msix);
         }
         foreach (var item in project.Prerequisites)
         {
             var name = item.Name.Length > 0 ? item.Name : "without a name";
-            if (item.Name.Length == 0) Error("A prerequisite has no name.", "prerequisites", item.Id, msi);
+            if (item.Name.Length == 0) Error("A prerequisite has no name.", "prerequisites", item.Id, msi, field: "Name");
             if (item.Location.Length == 0) Error($"Prerequisite '{name}' needs a place to look, so that setup knows whether it is installed.", "prerequisites", item.Id, msi);
-            if (item.Check == PrerequisiteCheck.VersionFolder && item.MinVersion.Length == 0) Error($"Prerequisite '{name}' needs a version to look for.", "prerequisites", item.Id, msi);
-            if (item.MinVersion.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(item.MinVersion, @"^\d+(\.\d+){0,3}$")) Error($"The version of prerequisite '{name}' must be numbers such as 14.40.33810.", "prerequisites", item.Id, msi);
-            if (item.SuccessCodes.Split(',').Any(c => !int.TryParse(c, out _))) Error($"The success codes of prerequisite '{name}' must be numbers separated by commas.", "prerequisites", item.Id, msi);
+            if (item.Check == PrerequisiteCheck.VersionFolder && item.MinVersion.Length == 0) Error($"Prerequisite '{name}' needs a version to look for.", "prerequisites", item.Id, msi, field: "Lowest version");
+            if (item.MinVersion.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(item.MinVersion, @"^\d+(\.\d+){0,3}$")) Error($"The version of prerequisite '{name}' must be numbers such as 14.40.33810.", "prerequisites", item.Id, msi, field: "Lowest version");
+            if (item.SuccessCodes.Split(',').Any(c => !int.TryParse(c, out _))) Error($"The success codes of prerequisite '{name}' must be numbers separated by commas.", "prerequisites", item.Id, msi, field: "Exit codes that mean success");
             if (new[] { item.Name, item.Location, item.ValueName, item.Url, item.Arguments, item.Signer }.Any(t => t.Any(char.IsControl))) Error($"Prerequisite '{name}' contains a line break or another character that cannot be used.", "prerequisites", item.Id, msi);
             if (item.Source != PrerequisiteSource.Download)
             {
-                CheckSource(item.SourcePath, $"Prerequisite '{name}'", "prerequisites", item.Id, msi, required: true);
-                if (item.SourcePath.Length > 0 && Path.GetExtension(item.SourcePath).ToLowerInvariant() is not (".exe" or ".msi")) Error($"Prerequisite '{name}' must be an .exe or .msi.", "prerequisites", item.Id, msi);
+                CheckSource(item.SourcePath, $"Prerequisite '{name}'", "prerequisites", item.Id, msi, required: true, field: "File");
+                if (item.SourcePath.Length > 0 && Path.GetExtension(item.SourcePath).ToLowerInvariant() is not (".exe" or ".msi")) Error($"Prerequisite '{name}' must be an .exe or .msi.", "prerequisites", item.Id, msi, field: "File");
             }
-            else if (!Uri.TryCreate(item.Url, UriKind.Absolute, out var url) || url.Scheme != "https") Error($"Prerequisite '{name}' needs an address that starts with https://.", "prerequisites", item.Id, msi);
-            else if (item.Sha256.Length == 0 ? item.Signer.Length == 0 : item.Sha256.Length != 64 || !item.Sha256.All(char.IsAsciiHexDigit)) Error($"Setup runs the download of '{name}' as administrator, so it needs the name of its signer or its SHA-256 hash.", "prerequisites", item.Id, msi);
+            else if (!Uri.TryCreate(item.Url, UriKind.Absolute, out var url) || url.Scheme != "https") Error($"Prerequisite '{name}' needs an address that starts with https://.", "prerequisites", item.Id, msi, field: "Address");
+            else if (item.Sha256.Length == 0 ? item.Signer.Length == 0 : item.Sha256.Length != 64 || !item.Sha256.All(char.IsAsciiHexDigit)) Error($"Setup runs the download of '{name}' as administrator, so it needs the name of its signer or its SHA-256 hash.", "prerequisites", item.Id, msi, field: "Signed by");
         }
         if (project.Prerequisites.Count > 0) Warn("Only the setup .exe installs the prerequisites. The MSI and the MSIX do not.", "prerequisites");
         foreach (var item in project.Users)
         {
-            if (item.Name.Length is 0 or > 20) Error("A user name needs 1 to 20 characters.", "users", item.Id, msi);
-            if (item.Password.Length == 0) Warn($"User '{item.Name}' has no password, which most security policies reject.", "users", item.Id, msi);
-            if (LooksLikePlainPassword(item.Password)) Warn($"The password for user '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [USERPASSWORD].", "users", item.Id, msi);
+            if (item.Name.Length is 0 or > 20) Error("A user name needs 1 to 20 characters.", "users", item.Id, msi, field: "User name");
+            if (item.Password.Length == 0) Warn($"User '{item.Name}' has no password, which most security policies reject.", "users", item.Id, msi, field: "Password");
+            if (LooksLikePlainPassword(item.Password)) Warn($"The password for user '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [USERPASSWORD].", "users", item.Id, msi, field: "Password");
         }
-        foreach (var item in project.Groups) if (item.Name.Length == 0) Error("A group has no name.", "users", item.Id, msi);
+        foreach (var item in project.Groups) if (item.Name.Length == 0) Error("A group has no name.", "users", item.Id, msi, field: "Group name");
         if (perUser && project.Certificates.Count + project.Drivers.Count + project.Users.Count + project.Groups.Count + project.ScheduledTasks.Count + project.FirewallRules.Count > 0)
-            Error("Certificates, drivers, accounts, firewall rules and scheduled tasks need a per-machine install.", "general", null, msi);
+            Error("Certificates, drivers, accounts, firewall rules and scheduled tasks need a per-machine install.", "general", null, msi, field: "Install for");
 
         foreach (var item in project.Properties)
         {
-            if (!Names.IsMsiIdentifier(item.Name)) Error($"'{item.Name}' is not a valid property name.", "properties", item.Id, msi);
-            if (item.Secure && item.Name != item.Name.ToUpperInvariant()) Error($"'{item.Name}' must be all capitals to be passed to the elevated install.", "properties", item.Id, msi);
+            if (!Names.IsMsiIdentifier(item.Name)) Error($"'{item.Name}' is not a valid property name.", "properties", item.Id, msi, field: "Name");
+            if (item.Secure && item.Name != item.Name.ToUpperInvariant()) Error($"'{item.Name}' must be all capitals to be passed to the elevated install.", "properties", item.Id, msi, field: "Name");
         }
         Duplicates(project.Properties.Select(p => p.Name), "property", "properties", msi);
         foreach (var item in project.LaunchConditions) if (item.Condition.Length == 0 || item.Message.Length == 0) Error("A requirement needs both a condition and a message.", "requirements", item.Id, msi);
         foreach (var item in project.Searches)
-            if (item.Property != item.Property.ToUpperInvariant() || !Names.IsMsiIdentifier(item.Property)) Error($"Search property '{item.Property}' must be a name in capitals.", "requirements", item.Id, msi);
+            if (item.Property != item.Property.ToUpperInvariant() || !Names.IsMsiIdentifier(item.Property)) Error($"Search property '{item.Property}' must be a name in capitals.", "requirements", item.Id, msi, field: "Store the value in property");
 
         foreach (var item in project.CustomActions.Where(a => !a.IsImported))
         {
-            if (!Names.IsMsiIdentifier(item.Name)) Error($"Custom action '{item.Name}' needs a name made of letters, digits, _ or .", "actions", item.Id, msi);
-            if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe) CheckSource(item.Source, $"Custom action '{item.Name}'", "actions", item.Id, msi, required: true);
+            if (!Names.IsMsiIdentifier(item.Name)) Error($"Custom action '{item.Name}' needs a name made of letters, digits, _ or .", "actions", item.Id, msi, field: "Name");
+            if (item.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe) CheckSource(item.Source, $"Custom action '{item.Name}'", "actions", item.Id, msi, required: true, field: "Program file");
             if (item.Kind == CustomActionKind.RunInstalledFile && !files.Contains(item.Source)) Error($"Custom action '{item.Name}' needs a file from this package.", "actions", item.Id, msi);
             if (item.Kind is CustomActionKind.SetProperty or CustomActionKind.SetDirectory && item.Source.Length == 0) Error($"Custom action '{item.Name}' has nothing to set.", "actions", item.Id, msi);
             if (item.Kind is CustomActionKind.RunCommand or CustomActionKind.PowerShell && item.Target.Length == 0) Error($"Custom action '{item.Name}' has nothing to run.", "actions", item.Id, msi);
             if (item.Kind == CustomActionKind.PowerShell && ScriptProperties.UsesCommands(item.Target))
             {
-                if (item.Timing != CustomActionTiming.Immediate) Error($"Custom action '{item.Name}' uses Get-MsiProperty or Set-MsiProperty. Those only work when it runs While preparing.", "actions", item.Id, msi);
+                if (item.Timing != CustomActionTiming.Immediate) Error($"Custom action '{item.Name}' uses Get-MsiProperty or Set-MsiProperty. Those only work when it runs While preparing.", "actions", item.Id, msi, field: "Runs during");
                 else if (item.DoNotWait) Warn($"Setup waits for custom action '{item.Name}' anyway, because it reads or sets properties.", "actions", item.Id, msi);
             }
-            if (item.Sequence is CustomActionSequence.UserInterface or CustomActionSequence.Both && item.Timing != CustomActionTiming.Immediate && !IsSetter(item)) Error($"Custom action '{item.Name}' runs with the wizard, so its timing must be Immediate.", "actions", item.Id, msi);
+            if (item.Sequence is CustomActionSequence.UserInterface or CustomActionSequence.Both && item.Timing != CustomActionTiming.Immediate && !IsSetter(item)) Error($"Custom action '{item.Name}' runs with the wizard, so its timing must be Immediate.", "actions", item.Id, msi, field: "Runs during");
         }
         Duplicates(project.CustomActions.Select(a => a.Name), "custom action", "actions", msi);
 
         foreach (var item in project.FileAssociations)
         {
-            if (item.Extension.Trim('.').Length == 0) Error("A file association has no extension.", "associations", item.Id);
-            if (!files.Contains(item.FileId)) Error($"The .{item.Extension.Trim('.')} association needs an app from this package.", "associations", item.Id);
+            if (item.Extension.Trim('.').Length == 0) Error("A file association has no extension.", "associations", item.Id, field: "Extension");
+            if (!files.Contains(item.FileId)) Error($"The .{item.Extension.Trim('.')} association needs an app from this package.", "associations", item.Id, field: "Opens with");
         }
         foreach (var item in project.Protocols)
         {
-            if (item.Scheme.Length < 2 || item.Scheme.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c is not ('+' or '-' or '.'))) Error($"'{item.Scheme}' is not a valid link scheme. Use lower-case letters and digits.", "associations", item.Id);
-            if (!files.Contains(item.FileId)) Error($"The {item.Scheme}: link needs an app from this package.", "associations", item.Id);
+            if (item.Scheme.Length < 2 || item.Scheme.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c is not ('+' or '-' or '.'))) Error($"'{item.Scheme}' is not a valid link scheme. Use lower-case letters and digits.", "associations", item.Id, field: "Link starts with");
+            if (!files.Contains(item.FileId)) Error($"The {item.Scheme}: link needs an app from this package.", "associations", item.Id, field: "Opens with");
         }
 
         // Permissions
@@ -237,17 +237,17 @@ public static class ProjectValidator
             if (!item.IsImported && MsiCondition.Check(condition) is { } wrong) Error($"The condition of {name} is not valid. {wrong}", section, item.Id, msi);
 
         // MSIX
-        if (project.Msix.IdentityName.Length is < 3 or > 50 || project.Msix.IdentityName.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-'))) Error("The MSIX identity needs 3 to 50 letters, digits, dots or dashes.", "general", null, msix);
-        if (!project.Msix.Publisher.Contains('=')) Error("The MSIX publisher must be a certificate subject such as CN=Contoso.", "general", null, msix);
+        if (project.Msix.IdentityName.Length is < 3 or > 50 || project.Msix.IdentityName.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-'))) Error("The MSIX identity needs 3 to 50 letters, digits, dots or dashes.", "general", null, msix, field: "Package identity");
+        if (!project.Msix.Publisher.Contains('=')) Error("The MSIX publisher must be a certificate subject such as CN=Contoso.", "general", null, msix, field: "Publisher");
         if (project.Applications.Count == 0) Error("An MSIX needs at least one application.", "applications", null, msix);
         foreach (var app in project.Applications)
         {
-            if (!files.Contains(app.FileId) && app.ExecutablePath.Length == 0) Error($"Application '{app.DisplayName}' needs an executable from this package.", "applications", app.Id, msix);
-            if (app.ExecutionAlias.Length > 0 && !app.ExecutionAlias.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) Error($"The alias '{app.ExecutionAlias}' must end in .exe.", "applications", app.Id, msix);
+            if (!files.Contains(app.FileId) && app.ExecutablePath.Length == 0) Error($"Application '{app.DisplayName}' needs an executable from this package.", "applications", app.Id, msix, field: "Program");
+            if (app.ExecutionAlias.Length > 0 && !app.ExecutionAlias.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) Error($"The alias '{app.ExecutionAlias}' must end in .exe.", "applications", app.Id, msix, field: "Command name");
         }
         CheckSource(project.Msix.LogoPath, "Logo", "logo", null, PackageFormats.Both);
         foreach (var image in project.LogoImages) CheckSource(image.SourcePath, "Logo image", "logo", image.Id, msix);
-        CheckSource(project.Msi.PreviousPackage, "Previous version", "general", null, msi);
+        CheckSource(project.Msi.PreviousPackage, "Previous version", "general", null, msi, field: "Previous version");
         Skipped(project.Environment.Count, "environment variable", "environment");
         Skipped(project.ScheduledTasks.Count, "scheduled task", "tasks");
         Skipped(project.Certificates.Count, "certificate", "certificates");
@@ -257,10 +257,10 @@ public static class ProjectValidator
         Skipped(project.CustomActions.Count, "custom action", "actions");
 
         // Signing
-        if (project.Signing.Source == SigningSource.PfxFile) CheckSource(project.Signing.PfxPath, "Signing certificate", "signing", null, PackageFormats.Both, required: true);
-        if (project.Signing.Source == SigningSource.CertificateStore && project.Signing.Thumbprint.Length == 0) Error("Choose a signing certificate.", "signing");
+        if (project.Signing.Source == SigningSource.PfxFile) CheckSource(project.Signing.PfxPath, "Signing certificate", "signing", null, PackageFormats.Both, required: true, field: "Certificate file");
+        if (project.Signing.Source == SigningSource.CertificateStore && project.Signing.Thumbprint.Length == 0) Error("Choose a signing certificate.", "signing", field: "Certificate");
         if (project.Signing.Source == SigningSource.SelfSigned) Warn("The packages are signed for testing only. Choose a real certificate before you give them to others.", "signing");
-        if (project.Signing.Source == SigningSource.None) Warn("Windows will not install an unsigned MSIX outside developer mode.", "signing", null, msix);
+        if (project.Signing.Source == SigningSource.None) Warn("Windows will not install an unsigned MSIX outside developer mode.", "signing", null, msix, field: "Sign packages with");
         return list;
 
         void Skipped(int count, string noun, string section)
@@ -285,13 +285,13 @@ public static class ProjectValidator
         {
             const string section = "setup-ui";
             var design = project.SetupDesign;
-            CheckSource(project.Msi.LicensePath, "Licence file", section, "License", msi);
+            CheckSource(project.Msi.LicensePath, "Licence file", section, "License", msi, field: "Licence file");
             foreach (var (path, what) in new[] { (design.SideImagePath, "Side picture"), (design.LogoPath, "Logo") })
             {
                 CheckSource(path, what, section, null, msi);
                 if (path.Length > 0 && Path.GetExtension(path).ToLowerInvariant() is not (".bmp" or ".jpg" or ".jpeg")) Error($"{what}: Windows Installer only shows BMP and JPEG pictures.", section, null, msi);
             }
-            if (!SetupLayout.TryParseColor(design.AccentColor, out _)) Error($"'{design.AccentColor}' is not a colour such as {SetupDesign.DefaultAccent}.", section, null, msi);
+            if (!SetupLayout.TryParseColor(design.AccentColor, out _)) Error($"'{design.AccentColor}' is not a colour such as {SetupDesign.DefaultAccent}.", section, null, msi, field: "Colour");
             if (design.RunFileId.Length > 0 && !project.Files.Any(f => f.Id == design.RunFileId) && !project.FolderSources.Any(s => Directory.Exists(paths.Resolve(s.SourceFolder)) && ProjectResolver.EnumerateFiles(s, paths.Resolve(s.SourceFolder)).Any(p => ProjectResolver.FolderFileId(s, p) == design.RunFileId)))
                 Error("The program to start after setup is not in the package.", section, "Finish", msi);
             foreach (var page in project.SetupPages.Where(p => p.Kind == SetupPageKind.Questions && p.IsShown))
@@ -307,24 +307,24 @@ public static class ProjectValidator
             {
                 var q = group.First();
                 var label = q.Label.Length > 0 ? q.Label : q.Property;
-                if (!Names.IsMsiIdentifier(q.Property) || q.Property != q.Property.ToUpperInvariant() || q.Property.Length > 72) Error($"'{label}' needs a property name in capitals, such as SERVER_NAME.", section, q.Id, msi);
-                else if (group.Count() > 1) Error($"Two questions store their answer in {q.Property}.", section, group.Last().Id, msi);
+                if (!Names.IsMsiIdentifier(q.Property) || q.Property != q.Property.ToUpperInvariant() || q.Property.Length > 72) Error($"'{label}' needs a property name in capitals, such as SERVER_NAME.", section, q.Id, msi, field: "Property");
+                else if (group.Count() > 1) Error($"Two questions store their answer in {q.Property}.", section, group.Last().Id, msi, field: "Property");
                 foreach (var item in group)
                 {
                     var choices = item.ParseChoices();
-                    if (item.HasChoices && choices.Count < 2) Error($"'{label}' needs at least two choices.", section, item.Id, msi);
-                    if (item.HasChoices && (choices.Any(c => c.Value.Length is 0 or > 64) || choices.DistinctBy(c => c.Value).Count() != choices.Count)) Error($"The choices of '{label}' need different values of up to 64 characters.", section, item.Id, msi);
-                    if (item.HasChoices && choices.Count > 1 && choices.All(c => c.Value != item.InitialValue)) Error($"The starting value of '{label}' is not one of its choices.", section, item.Id, msi);
-                    if (item.Kind == SetupQuestionKind.CheckBox && item.CheckedValue.Length is 0 or > 64) Error($"'{label}' needs a value to store when it is ticked.", section, item.Id, msi);
-                    if (item.Kind == SetupQuestionKind.Password && item.DefaultValue.Length > 0) Warn($"The starting password for '{label}' is readable by anyone who opens the MSI.", section, item.Id, msi);
+                    if (item.HasChoices && choices.Count < 2) Error($"'{label}' needs at least two choices.", section, item.Id, msi, field: "Choices");
+                    if (item.HasChoices && (choices.Any(c => c.Value.Length is 0 or > 64) || choices.DistinctBy(c => c.Value).Count() != choices.Count)) Error($"The choices of '{label}' need different values of up to 64 characters.", section, item.Id, msi, field: "Choices");
+                    if (item.HasChoices && choices.Count > 1 && choices.All(c => c.Value != item.InitialValue)) Error($"The starting value of '{label}' is not one of its choices.", section, item.Id, msi, field: "Starting value");
+                    if (item.Kind == SetupQuestionKind.CheckBox && item.CheckedValue.Length is 0 or > 64) Error($"'{label}' needs a value to store when it is ticked.", section, item.Id, msi, field: "Value when ticked");
+                    if (item.Kind == SetupQuestionKind.Password && item.DefaultValue.Length > 0) Warn($"The starting password for '{label}' is readable by anyone who opens the MSI.", section, item.Id, msi, field: "Starting value");
                 }
             }
         }
 
-        void CheckSource(string path, string what, string section, string? id, PackageFormats f, bool required = false)
+        void CheckSource(string path, string what, string section, string? id, PackageFormats f, bool required = false, string field = "")
         {
-            if (path.Length == 0) { if (required) Error($"{what} has no source file.", section, id, f); }
-            else if (!File.Exists(paths.Resolve(path))) Error($"{what} not found: {paths.Resolve(path)}", section, id, f);
+            if (path.Length == 0) { if (required) Error($"{what} has no source file.", section, id, f, field); }
+            else if (!File.Exists(paths.Resolve(path))) Error($"{what} not found: {paths.Resolve(path)}", section, id, f, field);
         }
     }
 
