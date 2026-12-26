@@ -58,7 +58,8 @@ $p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPe
 $p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
 $p.CustomActions = @(@{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "[string]`$text = @('from script')[0]`nSet-Content -LiteralPath `"[INSTALLDIR]marker.txt`" -Value `$text"; Anchor = 'InstallFiles' })
-$readme = ($p.Files | Where-Object Name -eq 'readme.txt').Id
+$readme = 'Readme'
+$p.Files = @(@{ Id = $readme; SourcePath = 'app\readme.txt'; DirectoryId = 'INSTALLDIR'; Name = 'readme.txt' })
 $p.Permissions = @(
     @{ Id = 'p1'; Target = 'Folder'; TargetId = 'INSTALLDIR' }, @{ Id = 'p2'; Target = 'File'; TargetId = $readme; KeepInherited = $false }
     @{ Id = 'p3'; Target = 'RegistryKey'; TargetId = 'r1' }, @{ Id = 'p4'; Target = 'Service'; TargetId = 'svc' })
