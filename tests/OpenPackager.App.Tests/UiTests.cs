@@ -182,6 +182,46 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Scripts_are_edited_with_highlighting() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("actions");
+        var page = Assert.IsType<ActionsPage>(workspace.CurrentPage);
+        var action = workspace.Model.CustomActions.First(a => a.Kind == CustomActionKind.PowerShell);
+        action.Target = """
+            <# Sets up the data folder #>
+            param([string]$Name = 'Contoso')
+            $path = '[INSTALLDIR]data\'
+            if (-not (Test-Path "C:\Temp\")) {
+                New-Item -ItemType Directory $path   # created once
+            }
+            foreach ($i in 1..3) { Write-Output "Step $i of 3`"" }
+            return
+            """;
+        page.Editor.Selected = action;
+        await Shoot(window, "80-script-light");
+        var editor = Assert.Single(window.GetVisualDescendants().OfType<CodeBox>(), e => e.IsEffectivelyVisible);
+        Assert.Equal(action.Target, editor.Text);
+        // A path ending in a backslash must not turn the rest of the script into a string.
+        var highlighter = new AvaloniaEdit.Highlighting.DocumentHighlighter(editor.Document, editor.SyntaxHighlighting);
+        Assert.Contains(highlighter.HighlightLine(4).Sections, x => x.Color.Name == "Punctuation" && editor.Document.GetText(x.Offset, x.Length).Contains('{'));
+        Assert.Contains(highlighter.HighlightLine(4).Sections, x => x.Color.Name == "Operators" && editor.Document.GetText(x.Offset, x.Length) == "-not");
+        Assert.True(editor.Bounds.Height > 300);
+        Assert.Contains(highlighter.HighlightLine(5).Sections, x => x.Color.Name == "Command");
+
+        editor.Document.Insert(0, "# note\n");
+        Assert.StartsWith("# note", action.Target);
+        Assert.True(workspace.IsDirty);
+        var before = editor.SyntaxHighlighting;
+        Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+        await Shoot(window, "81-script-dark");
+        Assert.NotSame(before, editor.SyntaxHighlighting);
+        Application.Current.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+    });
+
+    [Fact]
     public Task Permissions_are_edited_from_the_files_page() => Run(async () =>
     {
         var (window, main) = Open();

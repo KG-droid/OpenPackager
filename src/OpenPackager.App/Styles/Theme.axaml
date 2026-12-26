@@ -1,4 +1,4 @@
-<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:OpenPackager.App.Controls">
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ae="using:AvaloniaEdit" xmlns:c="using:OpenPackager.App.Controls">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -140,6 +140,12 @@
   <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <Style Selector="TextBlock.item"><Setter Property="FontWeight" Value="Medium" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
   <Style Selector="TextBlock.detail"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="ae|TextEditor.code">
+    <Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /><Setter Property="FontSize" Value="13" /><Setter Property="Height" Value="340" /><Setter Property="Padding" Value="6" />
+    <Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /><Setter Property="LineNumbersForeground" Value="{DynamicResource Op.Muted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Op.ControlLine}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalScrollBarVisibility" Value="Auto" /><Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+  </Style>
   <Style Selector="TextBox.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
 
   <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" /></Style>

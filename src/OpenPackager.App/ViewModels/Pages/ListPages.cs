@@ -342,7 +342,7 @@ public sealed partial class ActionsPage : PageViewModel
         void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(CustomActionItem.Kind)) Notify(); }
     }
 
-    private void Notify() { foreach (var n in (string[])[nameof(TargetLabel), nameof(TargetHint), nameof(ShowTarget), nameof(HasTiming), nameof(RunsProgram), nameof(IsMultiline)]) OnPropertyChanged(n); }
+    private void Notify() { foreach (var n in (string[])[nameof(TargetLabel), nameof(TargetHint), nameof(ShowTarget), nameof(IsScript), nameof(DetailWidth), nameof(HasTiming), nameof(RunsProgram), nameof(IsMultiline)]) OnPropertyChanged(n); }
 
     public override string Key => "actions";
     public override string Title => "Custom actions";
@@ -367,8 +367,11 @@ public sealed partial class ActionsPage : PageViewModel
         CustomActionKind.RunCommand => "Use full paths and quotes, for example \"[INSTALLDIR]tool.exe\" /register", CustomActionKind.PowerShell => "Runs in Windows PowerShell. Text such as [INSTALLDIR] is replaced with the property's value.",
         CustomActionKind.ShowError => "Setup stops and shows this text.", CustomActionKind.SetProperty => "Can refer to other properties, for example [ProgramFilesFolder]Contoso", _ => ""
     };
-    public bool ShowTarget => Kind is not null;
-    public bool IsMultiline => Kind is CustomActionKind.PowerShell or CustomActionKind.Other;
+    public bool ShowTarget => Kind is not null and not CustomActionKind.PowerShell;
+    public bool IsScript => Kind is CustomActionKind.PowerShell;
+    /// <summary>Scripts need room for long lines.</summary>
+    public double DetailWidth => IsScript ? 620 : 380;
+    public bool IsMultiline => Kind is CustomActionKind.Other;
     public bool RunsProgram => Kind is CustomActionKind.RunCommand or CustomActionKind.RunEmbeddedExe or CustomActionKind.RunInstalledFile or CustomActionKind.CallEmbeddedDll or CustomActionKind.PowerShell or CustomActionKind.Other;
     public bool HasTiming => RunsProgram;
 

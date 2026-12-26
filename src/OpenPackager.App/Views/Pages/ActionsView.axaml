@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ActionsView"
              xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
              x:DataType="vm:ActionsPage">
-  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Actions}">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Actions}" DetailWidth="{Binding DetailWidth}">
     <c:ListDetail.List>
       <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
         <ListBox.ItemTemplate><DataTemplate DataType="m:CustomActionItem"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="detail" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding Anchor, Converter={x:Static s:Text.OneLine}}" /><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Kind, Converter={x:Static s:Text.Enum}}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
@@ -17,6 +17,7 @@
         <c:Field Label="Property" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=SetProperty}"><TextBox Text="{Binding Editor.Selected.Source}" PlaceholderText="MYPROPERTY" /></c:Field>
         <c:Field Label="Folder" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=SetDirectory}"><c:ChoiceBox ItemsSource="{Binding Workspace.FolderChoices}" Value="{Binding Editor.Selected.Source}" PlaceholderText="" /></c:Field>
         <c:Field Label="Source" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=Other}"><TextBox Text="{Binding Editor.Selected.Source}" /></c:Field>
+        <c:Field Label="Script" Hint="{Binding TargetHint}" IsVisible="{Binding IsScript}"><c:CodeBox Code="{Binding Editor.Selected.Target}" AutomationProperties.Name="Script" /></c:Field>
         <c:Field Label="{Binding TargetLabel}" Hint="{Binding TargetHint}" IsVisible="{Binding ShowTarget}"><TextBox Classes="mono" Text="{Binding Editor.Selected.Target}" AcceptsReturn="{Binding IsMultiline}" TextWrapping="Wrap" MinHeight="{Binding IsMultiline, Converter={x:Static s:Text.EditorHeight}}" /></c:Field>
         <c:Field Label="When" IsVisible="{Binding HasTiming}"><ComboBox ItemsSource="{x:Static s:Text.Timings}" SelectedItem="{Binding Editor.Selected.Timing}" /></c:Field>
         <Grid ColumnDefinitions="100,10,*"><c:Field Label="Position"><ComboBox ItemsSource="{x:Static s:Text.Positions}" SelectedItem="{Binding Editor.Selected.Position}" /></c:Field><c:Field Grid.Column="2" Label="Of this step"><c:ChoiceBox ItemsSource="{Binding AnchorChoices}" Value="{Binding Editor.Selected.Anchor}" PlaceholderText="" /></c:Field></Grid>

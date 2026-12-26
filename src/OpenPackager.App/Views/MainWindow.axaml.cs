@@ -44,7 +44,7 @@ public partial class MainWindow : Window
             return;
         }
         // Text boxes have their own undo.
-        if (e.Source is TextBox || e.KeyModifiers != KeyModifiers.Control || ViewModel?.Workspace is not { } workspace) return;
+        if (e.Source is TextBox or AvaloniaEdit.Editing.TextArea || e.KeyModifiers != KeyModifiers.Control || ViewModel?.Workspace is not { } workspace) return;
         var command = e.Key switch { Key.Z => workspace.UndoCommand, Key.Y => workspace.RedoCommand, _ => null };
         if (command?.CanExecute(null) != true) return;
         command.Execute(null);

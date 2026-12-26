@@ -53,4 +53,4 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 
 ## Licence
 
-MIT. Built with [Avalonia](https://avaloniaui.net) and the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet), both MIT.
+MIT. Built with [Avalonia](https://avaloniaui.net), [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) and the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet), all MIT.
