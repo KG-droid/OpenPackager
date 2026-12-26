@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.RegistryView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:RegistryPage">
+  <Grid ColumnDefinitions="290,12,*,Auto">
+    <Border Classes="card" Padding="0" ClipToBounds="True">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="14,8,6,4" LastChildFill="False">
+          <TextBlock Text="Keys" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveKeyCommand}" ToolTip.Tip="Remove key" AutomationProperties.Name="Remove key"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+          <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RenameKeyCommand}" ToolTip.Tip="Rename key" AutomationProperties.Name="Rename key"><PathIcon Data="{StaticResource Icon.Edit}" /></Button>
+          <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding NewKeyCommand}" ToolTip.Tip="New key" AutomationProperties.Name="New key"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button>
+        </DockPanel>
+        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedKey}" Margin="4,0,4,8">
+          <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:KeyNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
+          <TreeView.ItemTemplate><TreeDataTemplate DataType="vm:KeyNode" ItemsSource="{Binding Children}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></TreeDataTemplate></TreeView.ItemTemplate>
+        </TreeView>
+      </DockPanel>
+    </Border>
+    <DockPanel Grid.Column="2">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+        <Button Classes="accent"><Button.Flyout><MenuFlyout>
+          <MenuItem Header="Text" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.String}" /><MenuItem Header="Number (DWORD)" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.DWord}" />
+          <MenuItem Header="Expandable text" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.ExpandString}" /><MenuItem Header="Multiple lines" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.MultiString}" /><MenuItem Header="Binary" Command="{Binding NewValueCommand}" CommandParameter="{x:Static m:RegistryValueType.Binary}" />
+        </MenuFlyout></Button.Flyout><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add value" /></StackPanel></Button>
+        <Button Margin="8,0,0,0" Content="Import" ToolTip.Tip="Import a .reg file" Command="{Binding ImportCommand}" />
+        <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveValuesCommand}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove values"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+        <TextBox DockPanel.Dock="Right" Width="160" Margin="0,0,4,0" PlaceholderText="Search" Text="{Binding SearchText}" />
+      </DockPanel>
+      <Border Classes="card" Padding="0" ClipToBounds="True">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding KeyPath}" Margin="14,10" />
+          <Panel>
+            <DataGrid x:Name="Grid" ItemsSource="{Binding Values}" SelectedItem="{Binding Selected}" SelectionMode="Extended" IsVisible="{Binding !IsEmpty}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Name" Width="*" Binding="{Binding Name, Converter={x:Static s:Text.KeyName}}" SortMemberPath="Name" x:DataType="m:RegistryItem" />
+                <DataGridTextColumn Header="Type" Width="130" Binding="{Binding Type, Converter={x:Static s:Text.Enum}}" x:DataType="m:RegistryItem" />
+                <DataGridTextColumn Header="Value" Width="1.4*" Binding="{Binding Value, Converter={x:Static s:Text.OneLine}}" x:DataType="m:RegistryItem" />
+              </DataGrid.Columns>
+            </DataGrid>
+            <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" MaxWidth="340" Margin="20">
+              <PathIcon Width="30" Height="30" Data="{StaticResource Icon.Registry}" Foreground="{DynamicResource Op.Muted}" />
+              <TextBlock Text="No values in this key" FontWeight="SemiBold" TextAlignment="Center" Margin="0,6,0,0" />
+              <TextBlock Classes="muted" TextAlignment="Center" Text="Add a value, or drop a .reg file here." />
+            </StackPanel>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    <Border Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="320" IsVisible="{Binding HasSelection}">
+      <ScrollViewer><Panel Margin="18">
+        <TextBlock Classes="muted" IsVisible="{Binding IsKeyAction}" Text="This entry creates the key without a value. Add a value to replace it." />
+        <StackPanel Spacing="16" IsVisible="{Binding !IsKeyAction}">
+          <c:Field Label="Name"><TextBox Text="{Binding Selected.Name}" PlaceholderText="(Default)" /></c:Field><c:Field Label="Type"><ComboBox ItemsSource="{x:Static s:Text.ValueTypes}" SelectedItem="{Binding Selected.Type}" /></c:Field><c:Field Label="Value" Hint="{Binding ValueHint}"><TextBox Text="{Binding Selected.Value}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" VerticalContentAlignment="Top" /></c:Field><c:Field Label="Key"><TextBox Text="{Binding Selected.Key}" /></c:Field><CheckBox Content="Keep when uninstalling" IsChecked="{Binding Selected.KeepOnUninstall}" IsVisible="{Binding Workspace.ShowMsi}" /><c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Selected.FeatureId}" PlaceholderText="" /></c:Field>
+        </StackPanel>
+      </Panel></ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

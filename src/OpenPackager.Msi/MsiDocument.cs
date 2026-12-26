@@ -1,0 +1,391 @@
+using System.Runtime.Versioning;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Msi.Building;
+using OpenPackager.Msi.Interop;
+
+namespace OpenPackager.Msi;
+
+/// <summary>
+/// An existing MSI open for editing, optionally with transforms applied. Edits happen in a private working copy; the
+/// original file is only touched by <see cref="Save"/>.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class MsiDocument : PackageDocument
+{
+    private readonly string work = Directory.CreateTempSubdirectory("openpackager-").FullName;
+    private MsiDatabase database = null!;
+    private RowSet synced = null!;
+    private ExistingPackage? existing;
+    private List<FilePayload> payloads = [];
+
+    private MsiDocument(string basePath, DocumentKind kind) { BasePath = basePath; Kind = kind; }
+
+    public override DocumentKind Kind { get; }
+    public override PackageFormats SupportedFormats => PackageFormats.Msi;
+
+    /// <summary>The unmodified MSI that the document started from.</summary>
+    public string BasePath { get; private set; }
+    public IReadOnlyList<string> AppliedTransforms { get; private set; } = [];
+
+    /// <summary>The working copy, for direct table access. Call <see cref="Synchronize"/> before reading it and <see cref="Reload"/> after changing it.</summary>
+    public MsiDatabase Database => database;
+
+    public static MsiDocument Open(string path, params string[] transforms)
+    {
+        var document = new MsiDocument(Path.GetFullPath(path), DocumentKind.Msi) { FilePath = Path.GetFullPath(path) };
+        document.Initialize(transforms);
+        return document;
+    }
+
+    /// <summary>Starts a new transform for an MSI, or continues an existing one.</summary>
+    /// <param name="savePath">Where to save when that differs from <paramref name="transformPath"/>.</param>
+    public static MsiDocument OpenTransform(string msiPath, string? transformPath = null, string? savePath = null)
+    {
+        var document = new MsiDocument(Path.GetFullPath(msiPath), DocumentKind.Transform) { FilePath = (savePath ?? transformPath) is { } file ? Path.GetFullPath(file) : null };
+        document.Initialize(transformPath is null ? [] : [transformPath]);
+        return document;
+    }
+
+    private void Initialize(IReadOnlyList<string> transforms)
+    {
+        try
+        {
+            var copy = Path.Combine(work, Guid.NewGuid().ToString("N") + ".msi");
+            File.Copy(BasePath, copy);
+            File.SetAttributes(copy, FileAttributes.Normal);
+            database = MsiDatabase.Open(copy, MsiOpenMode.Transact);
+            foreach (var transform in transforms) database.ApplyTransform(transform);
+            AppliedTransforms = [.. transforms];
+            Reload();
+        }
+        catch { Dispose(); throw; }
+    }
+
+    /// <summary>Reads the model from the working copy again, discarding unsynchronized model edits.</summary>
+    public void Reload()
+    {
+        var model = MsiReader.Read(database);
+        // Files added in this session are already rows in the working copy, but their content still comes from disk.
+        foreach (var file in model.Files) if (payloads.FirstOrDefault(p => p.FileId == file.Id) is { } pending) file.SourcePath = pending.SourcePath;
+        var (sequence, disk, cabinet) = existing is null
+            ? (Math.Max(database.ReadTable("File").Select(r => r.Int("Sequence")).DefaultIfEmpty().Max(), database.ReadTable("Media").Select(r => r.Int("LastSequence")).DefaultIfEmpty().Max()),
+               database.ReadTable("Media").Select(r => r.Int("DiskId")).DefaultIfEmpty().Max() + 1, $"op{Guid.NewGuid():N}"[..12] + ".cab")
+            : (existing.LastFileSequence, existing!.NextDiskId, existing.CabinetName);
+        existing = new ExistingPackage(
+            new Dictionary<string, IReadOnlyList<SequenceRow>>
+            {
+                ["InstallExecuteSequence"] = MsiReader.ReadSequence(database, "InstallExecuteSequence"),
+                ["InstallUISequence"] = MsiReader.ReadSequence(database, "InstallUISequence"),
+                ["CustomActions"] = [.. database.ReadTable("CustomAction").Select(r => new SequenceRow(r.Text("Action"), null, 0))]
+            },
+            sequence, disk, cabinet);
+        synced = MsiGenerator.Generate(model, existing).Rows;
+        Model = model;
+    }
+
+    /// <summary>True when the model has edits that are not yet in the working copy, or the working copy differs from the original.</summary>
+    public bool HasPendingFiles => payloads.Count > 0;
+
+    /// <summary>Writes model edits to the tables of the working copy, touching only the cells that changed.</summary>
+    public IReadOnlyList<Diagnostic> Synchronize()
+    {
+        var paths = new PathResolver(BaseFolder);
+        var generator = MsiGenerator.Generate(ProjectResolver.Resolve(Model, paths), existing!);
+        payloads = generator.Payloads;
+        var changes = RowSet.Compare(synced, generator.Rows).ToList();
+        foreach (var change in changes) Apply(change);
+        RemoveDependents(changes, generator.Rows);
+        RemoveOrphans(changes);
+        WritePendingMedia();
+        synced = generator.Rows;
+        database.Commit();
+        return generator.Diagnostics;
+    }
+
+    private void Apply(RowSet.Change change)
+    {
+        var table = change.Table;
+        var schema = MsiSchema.Tables[table];
+        if (!database.HasTable(table)) { if (change.After is null) return; CreateTable(table); }
+        var actual = database.GetColumns(table);
+        object?[] Keys(object?[] row) => [.. actual.Where(c => c.IsKey).Select(c => row[IndexOf(c.Name)])];
+        int IndexOf(string column) { for (var i = 0; i < schema.Count; i++) if (schema[i].Name == column) return i; return -1; }
+
+        if (change.After is null) { database.Delete(table, actual, Keys(change.Before!)); return; }
+        if (change.Before is not null)
+        {
+            foreach (var column in actual.Where(c => !c.IsKey))
+                if (IndexOf(column.Name) is >= 0 and var i && !Equals(change.Before[i], change.After[i])) database.Update(table, actual, Keys(change.Before), column.Name, change.After[i]);
+            return;
+        }
+        // A row the model did not know about may already be there, such as a well-known folder. Replace it.
+        var keys = Keys(change.After);
+        if (database.ReadTable(table).Any(r => MsiRow.KeyOf(r.Keys) == MsiRow.KeyOf(keys))) database.Delete(table, actual, keys);
+        database.Insert(table, actual, [[.. actual.Select(c => IndexOf(c.Name) is >= 0 and var i ? change.After[i] : null)]]);
+    }
+
+    /// <summary>Removes rows in other tables that only make sense together with a deleted or replaced row, such as a file's hash.</summary>
+    private void RemoveDependents(List<RowSet.Change> changes, RowSet current)
+    {
+        var deleted = changes.Where(c => c.After is null && c.Table is "File" or "Shortcut" or "Feature" or "ServiceInstall" && c.After is null).Select(c => (c.Table, Key: (string)c.Before![0]!)).ToHashSet();
+        foreach (var file in payloads.Where(p => !current.Contains("MsiFileHash", p.FileId))) deleted.Add(("MsiFileHash", file.FileId));
+        if (deleted.Count == 0) return;
+        foreach (var table in database.GetTables().Where(t => MsiSchema.Tables.ContainsKey(t) && t != "_Validation"))
+        {
+            var columns = database.GetColumns(table);
+            foreach (var row in database.ReadTable(table))
+                if (columns.Any(c => c.IsKey && row.TextOrNull(c.Name) is { } value && ((table == "MsiFileHash" && deleted.Contains((table, value))) || (MsiSchema.GetReferencedTable(table, c.Name) is { } target && deleted.Contains((target, value))))))
+                    database.Delete(table, columns, row.Keys);
+        }
+    }
+
+    /// <summary>Adds one of the standard tables to the working copy.</summary>
+    public void CreateTable(string table)
+    {
+        database.CreateTable(table, MsiSchema.Tables[table]);
+        if (!database.HasTable("_Validation")) return;
+        var columns = database.GetColumns("_Validation");
+        var present = database.ReadTable("_Validation").Where(r => r.Text("Table") == table).Select(r => r.Text("Column")).ToHashSet();
+        database.Insert("_Validation", columns, MsiSchema.ValidationRows(table).Where(r => !present.Contains((string)r[1]!)).Select(r => r[..columns.Count]));
+    }
+
+    /// <summary>Removes or repairs components whose last file or registry value was deleted.</summary>
+    private void RemoveOrphans(List<RowSet.Change> changes)
+    {
+        var touched = changes.Where(c => c.After is null).Select(c => (Row: c.Before!, Index: MsiSchema.Tables[c.Table].ToList().FindIndex(x => x.Name == "Component_"), c.Table)).Where(c => c.Index >= 0 && c.Table is not "FeatureComponents").Select(c => c.Row[c.Index] as string).OfType<string>().Distinct().ToList();
+        if (touched.Count == 0) return;
+        var owners = database.GetTables().Where(t => t is not ("Component" or "FeatureComponents" or "_Validation"))
+            .Select(t => (Table: t, Columns: database.GetColumns(t))).Where(t => t.Columns.Any(c => c.Name == "Component_"))
+            .SelectMany(t => database.ReadTable(t.Table).Select(r => (t.Table, Component: r.Text("Component_"), Key: r.Values[0]?.ToString()))).ToLookup(r => r.Component);
+        foreach (var row in database.ReadTable("Component").Where(r => touched.Contains(r.Text("Component"))))
+        {
+            var id = row.Text("Component");
+            if (!owners[id].Any())
+            {
+                database.Delete("Component", row.Columns, [id]);
+                database.Execute("DELETE FROM `FeatureComponents` WHERE `Component_` = ?", id);
+            }
+            else if (row.TextOrNull("KeyPath") is { } keyPath)
+            {
+                var isRegistry = (row.Int("Attributes") & 4) != 0;
+                if ((row.Int("Attributes") & 0x20) != 0 || owners[id].Any(o => o.Table == (isRegistry ? "Registry" : "File") && o.Key == keyPath)) continue;
+                var replacement = owners[id].FirstOrDefault(o => o.Table == "File").Key ?? owners[id].FirstOrDefault(o => o.Table == "Registry").Key;
+                var useRegistry = replacement is not null && !owners[id].Any(o => o.Table == "File");
+                database.Update("Component", row.Columns, [id], "KeyPath", replacement);
+                database.Update("Component", row.Columns, [id], "Attributes", row.Int("Attributes") & ~4 | (useRegistry ? 4 : 0));
+            }
+        }
+    }
+
+    private void WritePendingMedia()
+    {
+        if (!database.HasTable("Media")) CreateTable("Media");
+        var columns = database.GetColumns("Media");
+        foreach (var row in database.ReadTable("Media").Where(r => r.Int("DiskId") >= existing!.NextDiskId).ToList()) database.Delete("Media", columns, row.Keys);
+        var plans = MsiBuilder.PlanCabinets(payloads, CabCompression.High, existing!.LastFileSequence);
+        foreach (var (index, plan) in plans.Index())
+            database.Insert("Media", columns, [[.. columns.Select(object? (c) => c.Name switch { "DiskId" => existing!.NextDiskId + index, "LastSequence" => plan.LastSequence, "Cabinet" => (Kind == DocumentKind.Msi ? "#" : "") + CabinetName(index), _ => null })]]);
+    }
+
+    private string CabinetName(int index) => index == 0 ? existing!.CabinetName : $"{index}{existing!.CabinetName}";
+
+    // ---- Saving --------------------------------------------------------------------------------------------------------
+
+    public override void Save(string path, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default) => Save(path, CabCompression.High, progress, cancellationToken);
+
+    /// <summary>Saves an MSI, or a transform when the document was opened as one.</summary>
+    public void Save(string path, CabCompression compression, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        path = Path.GetFullPath(path);
+        progress?.Report(new("Updating tables", 0.05));
+        Synchronize();
+        var plans = MsiBuilder.PlanCabinets(payloads, compression, existing!.LastFileSequence);
+        var folder = Directory.CreateDirectory(Path.Combine(work, "cab")).FullName;
+        MsiBuilder.CreateCabinets(plans, folder, compression, progress, cancellationToken);
+        if (Kind == DocumentKind.Transform)
+        {
+            if (string.Equals(path, BasePath, StringComparison.OrdinalIgnoreCase)) throw new BuildException("Choose a different file name for the transform.");
+            database.Commit();
+            using var reference = MsiDatabase.Open(BasePath);
+            var temp = path + ".saving";
+            if (!database.GenerateTransform(reference, temp)) { File.Delete(temp); throw new BuildException("There is nothing to save yet: the transform would be empty."); }
+            File.Move(temp, path, true);
+            // A transform cannot hold cabinets, so new files travel in one placed next to the MSI.
+            foreach (var (index, _) in plans.Index()) File.Copy(Path.Combine(folder, $"{index}.cab"), Path.Combine(Path.GetDirectoryName(path)!, CabinetName(index)), true);
+            FilePath = path;
+            progress?.Report(new(plans.Count > 0 ? $"Saved {path}. Keep {CabinetName(0)} in the same folder as the MSI." : $"Saved {path}", 1));
+            return;
+        }
+
+        foreach (var (index, _) in plans.Index()) database.AddStream(CabinetName(index), Path.Combine(folder, $"{index}.cab"));
+        // Every distinct MSI file needs its own package code.
+        database.SetSummary(new Dictionary<SummaryProperty, object?> { [SummaryProperty.PackageCode] = PackageProject.NewGuid(), [SummaryProperty.LastSaved] = DateTime.UtcNow });
+        database.Commit();
+        var copy = database.FilePath;
+        database.Dispose();
+        try
+        {
+            CopyExternalFiles(path);
+            var temp = path + ".saving";
+            File.Copy(copy, temp, true);
+            File.Move(temp, path, true);
+        }
+        finally { database = MsiDatabase.Open(copy, MsiOpenMode.Transact); }
+        database.Dispose();
+        BasePath = FilePath = path;
+        payloads = [];
+        existing = null;
+        Initialize([]);
+        progress?.Report(new($"Saved {path}", 1));
+    }
+
+    /// <summary>When saving to another folder, brings along cabinets that are stored next to the MSI.</summary>
+    private void CopyExternalFiles(string path)
+    {
+        var (from, to) = (Path.GetDirectoryName(BasePath)!, Path.GetDirectoryName(path)!);
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return;
+        using var source = MsiDatabase.Open(BasePath);
+        foreach (var cabinet in source.ReadTable("Media").Select(r => r.Text("Cabinet")).Where(c => c.Length > 0 && c[0] != '#'))
+            if (File.Exists(Path.Combine(from, cabinet))) File.Copy(Path.Combine(from, cabinet), Path.Combine(to, cabinet), true);
+    }
+
+    // ---- Extracting -----------------------------------------------------------------------------------------------------
+
+    /// <summary>Extracts files from the package. <paramref name="target"/> returns the path for a file, or null to skip it.</summary>
+    public void ExtractFiles(Func<FileItem, string?> target, CancellationToken cancellationToken = default)
+    {
+        var wanted = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in Model.Files)
+        {
+            if (target(file) is not { } path) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (file.SourcePath.Length > 0) File.Copy(Path.Combine(BaseFolder, file.SourcePath), path, true);
+            else wanted[file.Id] = path;
+        }
+        if (wanted.Count == 0) return;
+        var from = Path.GetDirectoryName(BasePath)!;
+        // A file belongs to the first cabinet whose LastSequence covers it. Older copies in other cabinets are ignored.
+        var sequences = Model.Files.ToDictionary(f => f.Id, f => f.Sequence);
+        var previous = 0;
+        foreach (var media in database.ReadTable("Media").Where(r => r.Int("DiskId") < existing!.NextDiskId).OrderBy(r => r.Int("LastSequence")))
+        {
+            var (first, last) = (previous, media.Int("LastSequence"));
+            previous = last;
+            var name = media.Text("Cabinet");
+            if (name.Length == 0) continue;
+            var cabinet = name[0] == '#' ? Path.Combine(work, "extract.cab") : Path.Combine(from, name);
+            if (name[0] == '#' && !database.ExtractNamedStream(name[1..], cabinet)) continue;
+            if (!File.Exists(cabinet)) throw new FileNotFoundException($"The cabinet '{name}' is missing. It must be next to the MSI.", cabinet);
+            Cabinet.Extract(cabinet, id => sequences.TryGetValue(id, out var number) && number > first && number <= last && wanted.Remove(id, out var path) ? path : null, cancellationToken);
+        }
+        // Whatever is left is stored uncompressed next to the MSI, in the package's folder structure.
+        foreach (var (id, path) in wanted)
+        {
+            var file = Model.Files.First(f => f.Id == id);
+            var source = Path.Combine([from, .. SourceFolders(file.DirectoryId), file.Name]);
+            if (!File.Exists(source)) throw new FileNotFoundException($"'{file.Name}' is not in the package's cabinets or next to the MSI.", source);
+            File.Copy(source, path, true);
+        }
+    }
+
+    private IEnumerable<string> SourceFolders(string directoryId)
+    {
+        var rows = database.ReadTable("Directory").ToDictionary(r => r.Text("Directory"));
+        var parts = new List<string>();
+        for (var id = directoryId; rows.TryGetValue(id, out var row) && row.TextOrNull("Directory_Parent") is { } parent && parent != id; id = parent)
+        {
+            var name = row.Text("DefaultDir");
+            name = MsiReader.LongName(name[(name.IndexOf(':') + 1)..]);
+            if (name != ".") parts.Insert(0, name);
+        }
+        return parts;
+    }
+
+    /// <summary>
+    /// Converts the package to a project: files are extracted to a folder and everything the editor understands becomes
+    /// editable from scratch. The original's own dialogs and unusual tables are not carried over.
+    /// </summary>
+    public PackageProject ConvertToProject(string folder, CancellationToken cancellationToken = default)
+    {
+        var project = ProjectSerializer.Clone(Model);
+        var files = Path.Combine(folder, "files");
+        ExtractFiles(f => Path.Combine(files, Path.Combine([.. Model.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])), cancellationToken);
+        foreach (var file in project.Files)
+        {
+            file.SourcePath = Path.Combine("files", Path.Combine([.. Model.GetDirectoryChain(file.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(file.Name)]));
+            file.ExtraAttributes = 0;
+        }
+
+        // Find the main application folder and give it the standard key.
+        if (project.Directories.All(d => d.Id != PackageProject.InstallDirId))
+        {
+            var candidate = database.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'WIXUI_INSTALLDIR'")
+                ?? project.Directories.FirstOrDefault(d => d.Id is "APPDIR" or "INSTALLFOLDER" or "INSTALLLOCATION" or "APPLICATIONFOLDER" or "TARGETDIR" && d.ParentId is not null)?.Id
+                ?? project.Files.GroupBy(f => f.DirectoryId).OrderBy(g => project.GetDirectoryChain(g.Key).Count).ThenByDescending(g => g.Count()).FirstOrDefault(g => WellKnownFolders.Find(g.Key) is null)?.Key;
+            if (candidate is not null) RenameDirectory(project, candidate, PackageProject.InstallDirId);
+            else project.ResetInstallFolder();
+        }
+        if (project.Directories.FirstOrDefault(d => d.Id == DirectoryExtensions.Root) is { } root) project.Directories.Remove(root);
+
+        // Shortcut key paths are generated again by the build.
+        var shortcutComponents = project.Shortcuts.Select(s => s.ComponentId).ToHashSet();
+        foreach (var value in project.Registry.Where(r => r.Root == RegistryRoot.CurrentUser && shortcutComponents.Contains(r.ComponentId)).ToList()) project.Registry.Remove(value);
+
+        foreach (var item in project.AllCollections().SelectMany(c => c.Cast<PackageItem>())) { item.IsImported = false; item.ComponentId = null; }
+        foreach (var feature in project.Features) { feature.Level = null; feature.ConfigurableDirectory = null; feature.Display = null; feature.ExtraAttributes = 0; }
+        foreach (var shortcut in project.Shortcuts) { shortcut.ImportedTarget = null; shortcut.ImportedIcon = null; }
+        foreach (var service in project.Services) { service.ControlId = null; service.ExtraControlEvents = 0; }
+        foreach (var condition in project.LaunchConditions.Where(c => c.Condition.Contains("WIX_DOWNGRADE") || c.Condition.Contains("NEWERPRODUCTFOUND")).ToList()) project.LaunchConditions.Remove(condition);
+
+        string[] generated = ["ALLUSERS", "ProductLanguage", "ARPPRODUCTICON", "DefaultUIFont", "ErrorDialog", "WIXUI_INSTALLDIR"];
+        foreach (var property in project.Properties.Where(p => generated.Contains(p.Name) || p.Name.StartsWith("WixUI", StringComparison.OrdinalIgnoreCase)).ToList()) project.Properties.Remove(property);
+        project.Msi.ExtraSecureProperties = project.Msi.ExtraHiddenProperties = "";
+
+        var known = new HashSet<string>(project.CustomActions.Select(a => a.Name)) { "SetArpInstallLocation" };
+        foreach (var action in project.CustomActions.ToList())
+        {
+            // Script and other legacy types have no project equivalent, and unscheduled ones only served the old dialogs.
+            if (action.Kind == CustomActionKind.Other || action.Sequence == CustomActionSequence.NotScheduled || action.Name == "SetArpInstallLocation") { project.CustomActions.Remove(action); continue; }
+            if (action.ImportedBinary is { } binary)
+            {
+                var name = Names.FileSystemSafe(binary) + (action.Kind == CustomActionKind.CallEmbeddedDll ? ".dll" : ".exe");
+                Directory.CreateDirectory(Path.Combine(folder, "binaries"));
+                database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", Path.Combine(folder, "binaries", name), binary);
+                action.Source = Path.Combine("binaries", name);
+                action.ImportedBinary = null;
+            }
+            action.RawType = null;
+            // A project has its own standard sequence, so walk back to an anchor that exists there.
+            var sequence = MsiReader.ReadSequence(database, action.Sequence == CustomActionSequence.UserInterface ? "InstallUISequence" : "InstallExecuteSequence");
+            for (var i = sequence.FindIndex(s => s.Action == action.Name) - 1; i >= 0; i--)
+                if (MsiStandard.IsExecuteAction(sequence[i].Action)) { (action.Position, action.Anchor) = (ActionPosition.After, sequence[i].Action); break; }
+            if (!MsiStandard.IsExecuteAction(action.Anchor)) action.Anchor = "CostFinalize";
+        }
+
+        project.Formats = PackageFormats.Both;
+        project.Msix.IdentityName = Names.MsixIdentity(project.Product.Manufacturer, project.Product.Name);
+        project.Msix.Publisher = "CN=" + project.Product.Manufacturer.Replace(",", "").Replace("\"", "");
+        foreach (var shortcut in project.Shortcuts.Where(s => s.TargetFileId.Length > 0).DistinctBy(s => s.TargetFileId))
+            project.Applications.Add(new() { Id = Names.UniqueId("App", project.Applications.Select(a => a.Id)), DisplayName = shortcut.Name, FileId = shortcut.TargetFileId, Arguments = shortcut.Arguments });
+        return project;
+    }
+
+    private static void RenameDirectory(PackageProject project, string from, string to)
+    {
+        foreach (var d in project.Directories) { if (d.Id == from) d.Id = to; if (d.ParentId == from) d.ParentId = to; }
+        foreach (var f in project.Files.Where(f => f.DirectoryId == from)) f.DirectoryId = to;
+        foreach (var s in project.Shortcuts) { if (s.DirectoryId == from) s.DirectoryId = to; if (s.WorkingDirectoryId == from) s.WorkingDirectoryId = to; }
+        foreach (var r in project.Registry) r.Value = r.Value.Replace($"[{from}]", $"[{to}]");
+        foreach (var e in project.Environment) e.Value = e.Value.Replace($"[{from}]", $"[{to}]");
+        foreach (var a in project.CustomActions) { if (a.Source == from) a.Source = to; a.Target = a.Target.Replace($"[{from}]", $"[{to}]"); }
+    }
+
+    public override void Dispose()
+    {
+        database?.Dispose();
+        try { Directory.Delete(work, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        base.Dispose();
+    }
+}

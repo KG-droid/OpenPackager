@@ -1,0 +1,161 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Core.Signing;
+using OpenPackager.Msi.Building;
+using OpenPackager.Msi.Interop;
+
+namespace OpenPackager.Msi;
+
+/// <summary>Builds an MSI from a project.</summary>
+[SupportedOSPlatform("windows")]
+public sealed class MsiBuilder : IPackageBuilder
+{
+    private const long CabinetSourceLimit = 512L << 20;
+
+    public PackageFormats Format => PackageFormats.Msi;
+
+    public async Task<BuildResult> BuildAsync(PackageProject project, PathResolver paths, BuildOptions options, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var watch = Stopwatch.StartNew();
+        var diagnostics = ProjectValidator.Validate(project, paths, PackageFormats.Msi).ToList();
+        if (options.Validate && diagnostics.Any(d => d.Severity == Severity.Error)) throw new BuildException("The project has problems that must be fixed first.", diagnostics);
+        var output = options.OutputPath ?? OutputPaths.For(project, paths, PackageFormats.Msi);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+        // Build next to the destination and move at the end, so a failed build never replaces a good package.
+        var temp = output + ".building";
+        try
+        {
+            await Task.Run(() => diagnostics.AddRange(Build(project, paths, temp, progress, cancellationToken)), cancellationToken);
+            File.Move(temp, output, true);
+            if (options.Sign) await PackageSigner.SignAsync(output, project.Signing, project.Product.Name, paths, progress, cancellationToken);
+        }
+        finally { File.Delete(temp); }
+        progress?.Report(new($"Created {output}", 1));
+        return new BuildResult(output, PackageFormats.Msi, watch.Elapsed, diagnostics);
+    }
+
+    /// <summary>Creates a database with all tables but no compressed files, for previewing the generated tables.</summary>
+    public static void BuildPreview(PackageProject project, PathResolver paths, string path) => Build(project, paths, path, null, default, false);
+
+    private static List<Diagnostic> Build(PackageProject source, PathResolver paths, string path, IProgress<BuildProgress>? progress, CancellationToken cancellation, bool compress = true)
+    {
+        progress?.Report(new("Collecting files", 0.02));
+        var project = ProjectResolver.Resolve(source, paths);
+        if (project.Msi.ProductCode.Length == 0) project.Msi.ProductCode = PackageProject.NewGuid();
+        project.Msi.ProductCode = Guid.Parse(project.Msi.ProductCode).ToString("B").ToUpperInvariant();
+        project.Msi.UpgradeCode = Guid.Parse(project.Msi.UpgradeCode).ToString("B").ToUpperInvariant();
+        progress?.Report(new("Preparing installer tables", 0.05));
+        var generator = MsiGenerator.Generate(project);
+        var rows = generator.Rows;
+
+        File.Delete(path);
+        var work = Directory.CreateTempSubdirectory("openpackager-").FullName;
+        try
+        {
+            using (var database = MsiDatabase.Open(path, MsiOpenMode.Create))
+            {
+                SetCodepage(database, work);
+                var cabinets = PlanCabinets(generator.Payloads, project.Msi.Compression);
+                foreach (var (index, cabinet) in cabinets.Index())
+                    rows.Set("Media", index + 1, cabinet.LastSequence, null, (project.Msi.EmbedCabinets ? "#" : "") + CabinetName(path, index, project.Msi.EmbedCabinets));
+                if (cabinets.Count == 0) rows.Set("Media", 1, 0);
+
+                foreach (var table in rows.Tables.Where(t => t != "_Validation").ToList())
+                    foreach (var row in MsiSchema.ValidationRows(table)) rows.Set("_Validation", row);
+                foreach (var row in MsiSchema.ValidationRows("_Validation")) rows.Set("_Validation", row);
+                foreach (var table in rows.Tables.Order(StringComparer.Ordinal))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    database.CreateTable(table, MsiSchema.Tables[table]);
+                    database.Insert(table, MsiSchema.Tables[table], rows.Rows(table));
+                }
+                TableEdits.Apply(database, project.TableEdits);
+                WriteSummary(database, project);
+
+                if (compress)
+                {
+                    CreateCabinets(cabinets, work, project.Msi.Compression, progress, cancellation);
+                    foreach (var (index, _) in cabinets.Index())
+                    {
+                        var file = Path.Combine(work, $"{index}.cab");
+                        if (project.Msi.EmbedCabinets) database.AddStream(CabinetName(path, index, true), file);
+                        else File.Move(file, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, CabinetName(path, index, false)), true);
+                    }
+                }
+                progress?.Report(new("Writing the MSI", 0.95));
+                database.Commit();
+            }
+            return generator.Diagnostics;
+        }
+        finally { Directory.Delete(work, true); }
+    }
+
+    private static string CabinetName(string path, int index, bool embedded) =>
+        embedded ? $"files{index + 1}.cab" : $"{Path.GetFileNameWithoutExtension(path.Replace(".msi.building", ".msi"))}-{index + 1}.cab";
+
+    internal sealed record CabinetPlan(List<FilePayload> Files, int LastSequence);
+
+    /// <summary>Splits large packages into several cabinets, which can then be compressed in parallel.</summary>
+    internal static List<CabinetPlan> PlanCabinets(List<FilePayload> payloads, CabCompression compression, int firstSequence = 0)
+    {
+        var plans = new List<CabinetPlan>();
+        var files = new List<FilePayload>();
+        long size = 0;
+        for (var i = 0; i < payloads.Count; i++)
+        {
+            var length = new FileInfo(payloads[i].SourcePath).Length;
+            if (files.Count > 0 && (size + length > CabinetSourceLimit || files.Count >= 60000)) Close(i);
+            files.Add(payloads[i]);
+            size += length;
+        }
+        if (files.Count > 0) Close(payloads.Count);
+        return plans;
+        void Close(int count) { plans.Add(new(files, firstSequence + count)); files = []; size = 0; }
+    }
+
+    internal static void CreateCabinets(IReadOnlyList<CabinetPlan> plans, string folder, CabCompression compression, IProgress<BuildProgress>? progress, CancellationToken cancellation)
+    {
+        var total = plans.Sum(p => p.Files.Count);
+        var done = 0;
+        var type = compression switch { CabCompression.None => Cabinet.CompressNone, CabCompression.MsZip => Cabinet.CompressMsZip, _ => Cabinet.CompressLzx };
+        Parallel.ForEach(plans.Index(), new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = Environment.ProcessorCount }, plan =>
+            Cabinet.Create(Path.Combine(folder, $"{plan.Index}.cab"), [.. plan.Item.Files.Select(f => new Cabinet.Entry(f.SourcePath, f.FileId))], type, name =>
+            {
+                var count = Interlocked.Increment(ref done);
+                if (count == 1 || count == total || count % 20 == 0) progress?.Report(new($"Compressing files ({count} of {total})", 0.1 + 0.8 * count / total));
+            }, cancellation));
+    }
+
+    /// <summary>Stores text as UTF-8 so names in any language survive.</summary>
+    private static void SetCodepage(MsiDatabase database, string folder)
+    {
+        var path = Path.Combine(folder, "codepage.idt");
+        File.WriteAllText(path, "\r\n\r\n65001\t_ForceCodepage\r\n");
+        database.ImportTable(path);
+    }
+
+    private static void WriteSummary(MsiDatabase database, PackageProject project)
+    {
+        var platform = project.Product.Architecture switch { PackageArchitecture.X86 => "Intel", PackageArchitecture.Arm64 => "Arm64", _ => "x64" };
+        database.SetSummary(new Dictionary<SummaryProperty, object?>
+        {
+            [SummaryProperty.Codepage] = 1252, // The summary stream itself only reliably supports ANSI code pages.
+            [SummaryProperty.Title] = "Installation Database",
+            [SummaryProperty.Subject] = project.Product.Name,
+            [SummaryProperty.Author] = project.Product.Manufacturer,
+            [SummaryProperty.Keywords] = "Installer",
+            [SummaryProperty.Comments] = $"This installer database contains the logic and data required to install {project.Product.Name}.",
+            [SummaryProperty.Template] = $"{platform};{project.Msi.Language}",
+            [SummaryProperty.PackageCode] = PackageProject.NewGuid(),
+            [SummaryProperty.Created] = DateTime.UtcNow,
+            [SummaryProperty.LastSaved] = DateTime.UtcNow,
+            [SummaryProperty.Schema] = 500,
+            // 2: compressed files with long names. 8: no elevation needed.
+            [SummaryProperty.WordCount] = 2 | (project.Msi.Scope == InstallScope.PerUser ? 8 : 0),
+            [SummaryProperty.CreatingApplication] = "OpenPackager",
+            [SummaryProperty.Security] = 2
+        });
+    }
+}

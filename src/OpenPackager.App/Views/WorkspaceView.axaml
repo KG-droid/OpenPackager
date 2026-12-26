@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.WorkspaceView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:WorkspaceViewModel">
+  <Grid ColumnDefinitions="264,*">
+    <DockPanel Margin="10,4,10,0">
+      <c:Field DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding CanFilter}">
+        <ListBox Classes="segmented" ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding Filter}" AutomationProperties.Name="Show pages for" />
+      </c:Field>
+      <Button DockPanel.Dock="Bottom" Classes="nav" Height="40" Margin="0,4,0,6" Command="{Binding ShowProblemsCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="9">
+          <Panel><PathIcon Data="{StaticResource Icon.Error}" Foreground="{DynamicResource Op.Error}" IsVisible="{Binding HasErrors}" /><PathIcon Data="{StaticResource Icon.Check}" Foreground="{DynamicResource Op.Success}" IsVisible="{Binding !HasErrors}" /></Panel>
+          <TextBlock Text="{Binding StatusText}" FontSize="12" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:PageGroup">
+              <StackPanel Margin="0,8,0,4">
+                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Op.Muted}" Margin="10,0,0,4" />
+                <ItemsControl ItemsSource="{Binding Pages}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:PageViewModel">
+                      <Button Classes="nav" Classes.current="{Binding IsCurrent}" Command="{Binding Workspace.NavigateCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+                        <DockPanel>
+                          <PathIcon Data="{Binding Icon, Converter={x:Static s:Text.Icon}}" Margin="0,0,10,0" />
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="7" Margin="8,0,0,0">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource Op.Error}" IsVisible="{Binding HasError}" ToolTip.Tip="Something here needs fixing" />
+                            <TextBlock Classes="detail" Text="{Binding Count}" IsVisible="{Binding HasCount}" VerticalAlignment="Center" />
+                            <c:FormatBadge Formats="{Binding Formats}" />
+                          </StackPanel>
+                          <TextBlock Classes="navtext" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+
+    <Border Grid.Column="1" Background="{DynamicResource Op.Sunken}" CornerRadius="12,0,0,0" BorderBrush="{DynamicResource Op.Line}" BorderThickness="1,1,0,0">
+      <DockPanel Margin="28,22,28,20">
+        <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,18">
+          <TextBlock Classes="title" Text="{Binding CurrentPage.Title}" />
+          <TextBlock Classes="muted" Text="{Binding CurrentPage.Description}" />
+        </StackPanel>
+        <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

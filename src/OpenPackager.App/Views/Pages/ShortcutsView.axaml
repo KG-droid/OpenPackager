@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ShortcutsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ShortcutsPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Shortcuts}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:ShortcutItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="Place"><DockPanel><Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="New folder here" AutomationProperties.Name="New folder here" Command="{Binding NewSubfolderCommand}"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button><c:ChoiceBox ItemsSource="{Binding Folders}" Value="{Binding FolderId}" PlaceholderText="" /></DockPanel></c:Field>
+        <c:Field Label="Opens"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Editor.Selected.TargetFileId}" PlaceholderText="Choose a file" /></c:Field>
+        <c:Field Label="Or opens this instead" Hint="A path or web address, used when no file is chosen." IsVisible="{Binding Editor.Selected.TargetFileId, Converter={x:Static s:Text.Is}, ConverterParameter=''}"><TextBox Text="{Binding Editor.Selected.CustomTarget}" PlaceholderText="[SystemFolder]notepad.exe" /></c:Field>
+        <c:Field Label="Arguments"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Tooltip"><TextBox Text="{Binding Editor.Selected.Description}" /></c:Field>
+        <c:Field Label="Start in"><c:ChoiceBox ItemsSource="{Binding Workspace.FolderChoices}" Value="{Binding Editor.Selected.WorkingDirectoryId}" PlaceholderText="" /></c:Field>
+        <c:Field Label="Icon"><c:PathBox Value="{Binding Editor.Selected.IconPath}" Kind="{x:Static s:FileKind.Icon}" Placeholder="Same as the program" /></c:Field>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

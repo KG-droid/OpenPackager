@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.DriversView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:DriversPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Drivers}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:DriverItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding InfPath, Converter={x:Static s:Text.FileName}}" /><TextBlock Classes="detail" Text="{Binding InfPath}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Driver .inf file"><c:PathBox Value="{Binding Editor.Selected.InfPath}" Kind="{x:Static s:FileKind.Inf}" /></c:Field>
+        <StackPanel><CheckBox Content="Install on devices that are already connected" IsChecked="{Binding Editor.Selected.InstallOnDevices}" /><CheckBox Content="Remove when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" /></StackPanel>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+        <c:Field Label="Packaged with it" Hint="Everything in the folder of the .inf file."><ItemsControl ItemsSource="{Binding FolderFiles}" Classes="muted" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

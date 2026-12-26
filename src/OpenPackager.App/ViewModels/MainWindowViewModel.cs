@@ -1,0 +1,200 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Services;
+using OpenPackager.App.ViewModels.Pages;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Msi;
+using OpenPackager.Msix;
+
+namespace OpenPackager.App.ViewModels;
+
+public sealed partial class MainWindowViewModel : ObservableObject
+{
+    public MainWindowViewModel(IShell shell, AppSettings settings)
+    {
+        Shell = shell;
+        Settings = settings;
+        Home = new HomeViewModel(this);
+        Current = Home;
+    }
+
+    public IShell Shell { get; }
+    public AppSettings Settings { get; }
+    public HomeViewModel Home { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Workspace), nameof(HasWorkspace), nameof(WindowTitle))]
+    public partial ObservableObject Current { get; set; }
+    public WorkspaceViewModel? Workspace => Current as WorkspaceViewModel;
+    public bool HasWorkspace => Workspace is not null;
+    public string WindowTitle => Workspace is { } w ? $"{w.DisplayTitle} - OpenPackager" : "OpenPackager";
+
+    public void Show(PackageDocument document)
+    {
+        var workspace = new WorkspaceViewModel(document, Shell);
+        workspace.Saved += path => { Settings.AddRecent(path); Home.Refresh(); OnPropertyChanged(nameof(WindowTitle)); };
+        workspace.OpenRequested += async path => await OpenAsync(path);
+        workspace.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(WorkspaceViewModel.DisplayTitle)) OnPropertyChanged(nameof(WindowTitle)); };
+        Workspace?.Page<TablesPage>()?.Close();
+        Workspace?.Dispose();
+        Current = workspace;
+    }
+
+    /// <summary>Reopens work that was not saved when the program last ended.</summary>
+    public async Task RestoreAsync(RecoveredWork work)
+    {
+        PackageDocument? document = null;
+        if (!await Shell.RunAsync($"Restoring {work.Name}", (_, _) => Task.Run(() => document = Recovery.Restore(work)))) return;
+        Show(document!);
+        Workspace!.AdoptRecovered(work.State);
+        // The new session has its own copy before the old one goes away.
+        await Workspace.RecoveryWritten;
+        Recovery.Delete(work.Folder);
+        Home.Refresh();
+        Shell.Notify("Your unsaved work is back. Save it to keep it.");
+    }
+
+    /// <summary>Offers to save. Returns false when the user wants to stay.</summary>
+    public async Task<bool> CanLeaveAsync()
+    {
+        if (Workspace is not { IsDirty: true } workspace) return true;
+        return await Shell.AskAsync($"Save changes to {workspace.DisplayName}?", "Your changes are lost if you do not save them.", "Save", "Don't save", "Cancel") switch { 0 => await workspace.SaveCoreAsync(false), 1 => true, _ => false };
+    }
+
+    [RelayCommand]
+    private async Task GoHome()
+    {
+        if (!await CanLeaveAsync()) return;
+        Workspace?.Page<TablesPage>()?.Close();
+        Workspace?.Dispose();
+        Home.Refresh();
+        Current = Home;
+    }
+
+    [RelayCommand]
+    private async Task Open()
+    {
+        if ((await Shell.PickFilesAsync("Open", false, new FileKind("Projects and packages", "*.opkg", "*.msi", "*.msix", "*.appx", "*.mst"), FileKind.Project, FileKind.Msi, FileKind.Msix)).FirstOrDefault() is { } path) await OpenAsync(path);
+    }
+
+    public async Task OpenAsync(string path)
+    {
+        if (!File.Exists(path))
+        {
+            if (await Shell.AskAsync("File not found", path, "Remove from recent files", "Cancel") == 0) { Settings.Recent.RemoveAll(r => r.Path == path); Settings.Save(); Home.Refresh(); }
+            return;
+        }
+        if (!await CanLeaveAsync()) return;
+        string? baseMsi = null;
+        var kind = Path.GetExtension(path).ToLowerInvariant();
+        if (kind == ".mst" && (baseMsi = (await Shell.PickFilesAsync($"Choose the MSI that {Path.GetFileName(path)} belongs to", false, FileKind.Msi)).FirstOrDefault()) is null) return;
+        PackageDocument? document = null;
+        if (!await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (_, _) => Task.Run(() => document = kind switch
+        {
+            ".opkg" => ProjectDocument.Open(path), ".msi" => MsiDocument.Open(path), ".mst" => MsiDocument.OpenTransform(baseMsi!, path), ".msix" or ".appx" => MsixDocument.Open(path),
+            _ => throw new BuildException("OpenPackager opens .opkg, .msi, .mst, .msix and .appx files.")
+        }))) return;
+        Settings.AddRecent(path);
+        Home.Refresh();
+        Show(document!);
+        if (document is MsixDocument { RegistryProblem: { } problem }) await Shell.AskAsync("The registry could not be read", problem, "OK");
+    }
+
+    [RelayCommand]
+    private async Task NewTransform()
+    {
+        if ((await Shell.PickFilesAsync("Choose the MSI to customize", false, FileKind.Msi)).FirstOrDefault() is not { } path || !await CanLeaveAsync()) return;
+        MsiDocument? document = null;
+        if (await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (_, _) => Task.Run(() => document = MsiDocument.OpenTransform(path)))) Show(document!);
+    }
+}
+
+public sealed partial class HomeViewModel : ObservableObject
+{
+    private readonly MainWindowViewModel main;
+
+    public HomeViewModel(MainWindowViewModel main)
+    {
+        this.main = main;
+        Manufacturer = main.Settings.Manufacturer;
+        Refresh();
+    }
+
+    public MainWindowViewModel Main => main;
+    [ObservableProperty] public partial IReadOnlyList<RecentFile> Recent { get; set; } = [];
+    public void Refresh() => (Recent, Recovered) = ([.. main.Settings.Recent], Recovery.Find());
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRecovered))]
+    public partial IReadOnlyList<RecoveredWork> Recovered { get; set; } = [];
+    public bool HasRecovered => Recovered.Count > 0;
+    [RelayCommand] private Task Restore(RecoveredWork work) => main.RestoreAsync(work);
+    [RelayCommand]
+    private async Task Discard(RecoveredWork work)
+    {
+        if (await main.Shell.AskAsync($"Discard the unsaved work on {work.Name}?", "This cannot be undone.", "Discard", "Cancel") != 0) return;
+        Recovery.Delete(work.Folder);
+        Refresh();
+    }
+
+    [ObservableProperty] public partial bool IsCreating { get; set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
+    public partial string Name { get; set; } = "";
+    [ObservableProperty] public partial string Manufacturer { get; set; }
+    [ObservableProperty] public partial string Version { get; set; } = "1.0.0";
+    [ObservableProperty] public partial string Folder { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<string> Programs { get; set; } = [];
+    [ObservableProperty] public partial string? Program { get; set; }
+    [ObservableProperty] public partial PackageFormats Formats { get; set; } = PackageFormats.Both;
+    public PackageFormats[] FormatChoices { get; } = [PackageFormats.Both, PackageFormats.Msi, PackageFormats.Msix];
+    public bool HasPrograms => Programs.Count > 0;
+
+    partial void OnFolderChanged(string value)
+    {
+        try { Programs = Directory.Exists(value) ? [.. ProjectResolver.EnumerateFiles(new() { Include = "**/*.exe" }, value).OrderBy(p => p.Count(c => c == '/')).Take(200)] : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Programs = []; }
+        // Helper programs are rarely the one people start.
+        Program = Programs.FirstOrDefault(p => !Path.GetFileName(p).Contains("unins", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(p).Contains("createdump", StringComparison.OrdinalIgnoreCase)) ?? Programs.FirstOrDefault();
+        OnPropertyChanged(nameof(HasPrograms));
+        if (Program is null) return;
+        var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(value, Program));
+        if (Name.Length == 0) Name = string.IsNullOrWhiteSpace(info.ProductName) ? Path.GetFileNameWithoutExtension(Program) : info.ProductName.Trim();
+        if (Manufacturer.Length == 0 && !string.IsNullOrWhiteSpace(info.CompanyName)) Manufacturer = info.CompanyName.Trim();
+        if (info is { FileMajorPart: > 0 or 0 } && (info.FileMajorPart, info.FileMinorPart, info.FileBuildPart) is not (0, 0, 0) and var (a, b, c) && a < 256 && b < 256) Version = $"{a}.{b}.{c}";
+    }
+
+    [RelayCommand] private void StartNew() => (IsCreating, Name, Version, Folder) = (true, "", "1.0.0", "");
+    [RelayCommand] private void CancelNew() => IsCreating = false;
+    [RelayCommand] private async Task ChooseFolder() { if (await main.Shell.PickFolderAsync("Folder with your program") is { } folder) Folder = folder; }
+    [RelayCommand] private Task OpenRecent(RecentFile file) => main.OpenAsync(file.Path);
+
+    private bool CanCreate() => Name.Trim().Length > 0;
+    [RelayCommand(CanExecute = nameof(CanCreate))]
+    private void Create()
+    {
+        var maker = Manufacturer.Trim().Length > 0 ? Manufacturer.Trim() : "My Company";
+        main.Settings.Manufacturer = Manufacturer.Trim();
+        main.Settings.Save();
+        var project = PackageProject.CreateNew(Name.Trim(), maker, Formats);
+        project.Product.Version = Version.Trim();
+        project.Msix.PublisherDisplayName = maker;
+        if (Directory.Exists(Folder))
+        {
+            var source = new FolderSource { Id = "AppFiles", SourceFolder = Folder, DirectoryId = PackageProject.InstallDirId };
+            project.FolderSources.Add(source);
+            if (Program is { } program)
+            {
+                var id = ProjectResolver.FolderFileId(source, program);
+                project.Shortcuts.Add(new() { Id = "StartMenu", Name = project.Product.Name, DirectoryId = project.GetOrAddDirectory("ProgramMenuFolder").Id, TargetFileId = id });
+                project.Applications.Add(new() { Id = "App", DisplayName = project.Product.Name, FileId = id });
+            }
+        }
+        IsCreating = false;
+        main.Show(new ProjectDocument(project));
+        main.Workspace!.Filter = Formats;
+        main.Workspace.MarkDirty();
+    }
+}

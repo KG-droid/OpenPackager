@@ -1,0 +1,596 @@
+using System.Runtime.Versioning;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+
+namespace OpenPackager.Msi.Building;
+
+public sealed record FilePayload(string FileId, string SourcePath);
+
+public sealed record SequenceRow(string Action, string? Condition, int Number);
+
+/// <summary>Context for generating rows into an MSI that already exists.</summary>
+public sealed record ExistingPackage(IReadOnlyDictionary<string, IReadOnlyList<SequenceRow>> Sequences, int LastFileSequence, int NextDiskId, string CabinetName);
+
+/// <summary>
+/// Turns a resolved project into MSI table rows. For an existing MSI the same code runs on the model before and after
+/// editing, and only the difference is written, so anything the model does not describe is left alone.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class MsiGenerator
+{
+    private const string PowerShellPath = "\"[WindowsFolder]System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass";
+
+    private readonly PackageProject project;
+    private readonly ExistingPackage? existing;
+    private readonly ShortNames shortNames = new();
+    private readonly SequenceBuilder execute = new(), ui = new();
+    private readonly HashSet<string> secure = new(StringComparer.Ordinal), hidden = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FileItem> files;
+    private readonly string scope;
+    private string? installAnchor;
+
+    public RowSet Rows { get; } = new();
+    public List<FilePayload> Payloads { get; } = [];
+    public List<Diagnostic> Diagnostics { get; } = [];
+
+    private MsiGenerator(PackageProject project, ExistingPackage? existing)
+    {
+        this.project = project;
+        this.existing = existing;
+        files = project.Files.ToDictionary(f => f.Id);
+        scope = project.Msi.UpgradeCode.Length > 0 ? project.Msi.UpgradeCode : project.Msi.ProductCode;
+    }
+
+    public static MsiGenerator Generate(PackageProject project, ExistingPackage? existing = null)
+    {
+        var generator = new MsiGenerator(project, existing);
+        generator.Run();
+        return generator;
+    }
+
+    private int BitnessFlag => project.Product.Architecture == PackageArchitecture.X86 ? 0 : 0x100;
+    private string DefaultFeature => project.Features.FirstOrDefault()?.Id ?? throw new BuildException("The package has no features.");
+
+    private void Run()
+    {
+        PrepareSequences();
+        WriteDirectories();
+        WriteFeatures();
+        WriteFiles();
+        WriteRegistry();
+        WriteShortcuts();
+        WriteEnvironment();
+        // Accounts come first so that services and tasks can use them.
+        WriteAccounts();
+        WriteCertificates();
+        WriteDrivers();
+        WriteServices();
+        WriteTasks();
+        WriteAssociations();
+        WriteEmptyFolders();
+        WriteConditions();
+        WriteCustomActions();
+        if (existing is null)
+        {
+            WriteUpgrades();
+            if (project.Msi.Ui == InstallerUi.Wizard) WizardUi.Write(Rows, project, ui);
+        }
+        WriteProperties();
+        WriteSequence("InstallExecuteSequence", execute);
+        WriteSequence("InstallUISequence", ui);
+    }
+
+    // ---- Sequences -------------------------------------------------------------------------------------------------
+
+    private static readonly (string Action, int Number, string? Condition)[] StandardExecute =
+    [
+        ("FindRelatedProducts", 25, null), ("AppSearch", 50, null), ("LaunchConditions", 100, null), ("ValidateProductID", 700, null),
+        ("CostInitialize", 800, null), ("FileCost", 900, null), ("CostFinalize", 1000, null), ("MigrateFeatureStates", 1200, null),
+        ("InstallValidate", 1400, null), ("RemoveExistingProducts", 1450, null), ("InstallInitialize", 1500, null), ("ProcessComponents", 1600, null),
+        ("UnpublishFeatures", 1800, null), ("StopServices", 1900, "VersionNT"), ("DeleteServices", 2000, "VersionNT"), ("RemoveRegistryValues", 2600, null),
+        ("RemoveShortcuts", 3200, null), ("RemoveEnvironmentStrings", 3300, null), ("RemoveFiles", 3500, null), ("RemoveFolders", 3600, null),
+        ("CreateFolders", 3700, null), ("InstallFiles", 4000, null), ("CreateShortcuts", 4500, null), ("WriteRegistryValues", 5000, null),
+        ("WriteEnvironmentStrings", 5200, null), ("InstallServices", 5800, "VersionNT"), ("MsiConfigureServices", 5850, "VersionMsi >= \"5.00\""),
+        ("StartServices", 5900, "VersionNT"), ("RegisterUser", 6000, null), ("RegisterProduct", 6100, null), ("PublishFeatures", 6300, null),
+        ("PublishProduct", 6400, null), ("InstallFinalize", 6600, null)
+    ];
+
+    private static readonly (string Action, int Number, string? Condition)[] StandardUi =
+    [
+        ("FindRelatedProducts", 25, null), ("AppSearch", 50, null), ("LaunchConditions", 100, null), ("ValidateProductID", 700, null),
+        ("CostInitialize", 800, null), ("FileCost", 900, null), ("CostFinalize", 1000, null), ("MigrateFeatureStates", 1200, null), ("ExecuteAction", 1300, null)
+    ];
+
+    private void PrepareSequences()
+    {
+        if (existing is not null)
+        {
+            var imported = project.CustomActions.Where(a => a.IsImported).ToDictionary(a => a.Name);
+            Fill(execute, "InstallExecuteSequence", a => a.ExecuteNumber);
+            Fill(ui, "InstallUISequence", a => a.UiNumber);
+            void Fill(SequenceBuilder builder, string table, Func<CustomActionItem, int?> number)
+            {
+                foreach (var row in existing.Sequences.GetValueOrDefault(table) ?? [])
+                    // Custom actions are placed by WriteCustomActions, except the ones the model no longer has.
+                    if (!existing.Sequences["CustomActions"].Any(c => c.Action == row.Action)) builder.AddFixed(row.Action, row.Condition, row.Number);
+                foreach (var action in imported.Values.Where(a => a.Placement == a.ImportedPlacement))
+                    if (number(action) is { } value) builder.AddFixed(action.Name, action.Condition, value);
+            }
+            return;
+        }
+        foreach (var (action, number, condition) in StandardExecute) execute.AddFixed(action, condition, number);
+        foreach (var (action, number, condition) in StandardUi) ui.AddFixed(action, condition, number);
+        foreach (var (table, actions) in new (string, (string, int)[])[]
+        {
+            ("AdminExecuteSequence", [("CostInitialize", 800), ("FileCost", 900), ("CostFinalize", 1000), ("InstallValidate", 1400), ("InstallInitialize", 1500), ("InstallAdminPackage", 3900), ("InstallFiles", 4000), ("InstallFinalize", 6600)]),
+            ("AdminUISequence", [("CostInitialize", 800), ("FileCost", 900), ("CostFinalize", 1000), ("ExecuteAction", 1300)]),
+            ("AdvtExecuteSequence", [("CostInitialize", 800), ("CostFinalize", 1000), ("InstallValidate", 1400), ("InstallInitialize", 1500), ("CreateShortcuts", 4500), ("PublishFeatures", 6300), ("PublishProduct", 6400), ("InstallFinalize", 6600)])
+        })
+            foreach (var (action, number) in actions) Rows.Set(table, action, null, number);
+    }
+
+    private void WriteSequence(string table, SequenceBuilder builder)
+    {
+        foreach (var (action, condition, number) in builder.Build()) Rows.Set(table, action, condition, number);
+    }
+
+    private void EnsureStandardAction(string action)
+    {
+        // Vendor packages often leave out actions they do not need. Add them when an edit starts to need them.
+        if (existing is null || execute.Actions.Contains(action)) return;
+        var (_, number, condition) = StandardExecute.First(a => a.Action == action);
+        execute.AddFixed(action, condition, number);
+    }
+
+    // ---- Folders and features ----------------------------------------------------------------------------------------
+
+    private void WriteDirectories()
+    {
+        if (project.Directories.All(d => d.Id != DirectoryExtensions.Root)) Rows.Set("Directory", DirectoryExtensions.Root, null, "SourceDir");
+        foreach (var d in project.Directories)
+        {
+            var name = d.ParentId is null || d.Name is "." or "SourceDir" || d.Id == d.ParentId ? d.Name : shortNames.Format("D|" + d.ParentId, d.Name);
+            Rows.Set("Directory", d.Id, d.ParentId, name.Length == 0 ? "." : name);
+        }
+    }
+
+    private void WriteFeatures()
+    {
+        var display = 1;
+        foreach (var f in project.Features)
+        {
+            var level = f.Level is { } original && f.ImportedDefault == f.InstallByDefault ? original : f.InstallByDefault || f.Required ? 1 : 1000;
+            var directory = f.ConfigurableDirectory ?? (existing is null && project.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? PackageProject.InstallDirId : null);
+            Rows.Set("Feature", f.Id, string.IsNullOrEmpty(f.ParentId) ? null : f.ParentId, f.Title, f.Description, f.Display ?? (existing is null ? display : null), level, directory, f.ExtraAttributes | (f.Required ? 0x10 : 0));
+            display += 2;
+        }
+    }
+
+    /// <summary>Adds a component for an item, or returns the one the item already belongs to.</summary>
+    private string Component(PackageItem item, string prefix, string directory, string? keyPath, int attributes, string identity)
+    {
+        if (item.ComponentId is { } owner) return owner;
+        var id = Names.MsiIdentifier(prefix + item.Id);
+        Rows.Set("Component", id, Names.StableGuid(scope, identity), directory, attributes | BitnessFlag, null, keyPath);
+        Rows.Set("FeatureComponents", item.FeatureId.Length > 0 ? item.FeatureId : DefaultFeature, id);
+        return id;
+    }
+
+    // ---- Files ---------------------------------------------------------------------------------------------------------
+
+    private void WriteFiles()
+    {
+        var sequence = existing?.LastFileSequence ?? 0;
+        foreach (var f in project.Files.OrderBy(f => f.DirectoryId, StringComparer.Ordinal).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var directory = f.DirectoryId;
+            var component = Component(f, "c_", directory, f.Id, (f.KeepOnUninstall ? 0x10 : 0) | (f.NeverOverwrite ? 0x80 : 0), project.GetDisplayPath(directory) + "\\" + f.Name);
+            var attributes = f.ExtraAttributes | (f.ReadOnly ? 1 : 0) | (f.Hidden ? 2 : 0) | (f.Vital ? 0x200 : 0);
+            var name = shortNames.Format("F|" + directory, f.Name);
+            if (f.SourcePath.Length == 0)
+            {
+                Rows.Set("File", f.Id, component, name, (int)f.Size, f.Version, f.Language, attributes, f.Sequence);
+                continue;
+            }
+            var facts = FileFacts.Read(f.SourcePath);
+            if (facts.Size > int.MaxValue) throw new BuildException($"'{f.Name}' is larger than 2 GB, which MSI does not support.");
+            // The new data is compressed regardless of how the original file was stored.
+            Rows.Set("File", f.Id, component, name, (int)facts.Size, facts.Version, facts.Language, (attributes & ~0x2000) | 0, ++sequence);
+            if (facts.Hash is { } hash) Rows.Set("MsiFileHash", f.Id, 0, hash[0], hash[1], hash[2], hash[3]);
+            Payloads.Add(new(f.Id, f.SourcePath));
+        }
+        if (Payloads.Count > 0) EnsureStandardAction("InstallFiles");
+    }
+
+    private void WriteEmptyFolders()
+    {
+        foreach (var d in project.Directories.Where(d => d.CreateIfEmpty && !d.IsImported))
+        {
+            var component = Component(d, "cd_", d.Id, null, 0, project.GetDisplayPath(d.Id) + "\\");
+            Rows.Set("CreateFolder", d.Id, component);
+            EnsureStandardAction("CreateFolders"); EnsureStandardAction("RemoveFolders");
+        }
+    }
+
+    // ---- Registry, shortcuts, environment -------------------------------------------------------------------------------
+
+    private static int RootNumber(RegistryRoot root) => root switch { RegistryRoot.ClassesRoot => 0, RegistryRoot.CurrentUser => 1, RegistryRoot.LocalMachine => 2, RegistryRoot.Users => 3, _ => -1 };
+
+    private void WriteRegistry()
+    {
+        foreach (var r in project.Registry)
+        {
+            var component = Component(r, "c_", RegistryDirectory(), r.Id, 4 | (r.KeepOnUninstall ? 0x10 : 0), $"reg:{r.Root}\\{r.Key}\\{r.Name}");
+            Rows.Set("Registry", r.Id, RootNumber(r.Root), r.Key, r.KeyAction ?? r.Name, r.KeyAction is null ? MsiEncoding.EncodeRegistry(r) : null, component);
+        }
+        if (project.Registry.Any(r => !r.IsImported)) { EnsureStandardAction("WriteRegistryValues"); EnsureStandardAction("RemoveRegistryValues"); }
+    }
+
+    private string RegistryDirectory() => project.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? PackageProject.InstallDirId : DirectoryExtensions.Root;
+
+    /// <summary>Per-user locations need a per-user registry value as key path so repairs work for every user.</summary>
+    private string UserProfileComponent(PackageItem item, string directory, string identity)
+    {
+        if (item.ComponentId is { } owner) return owner;
+        var key = Names.MsiIdentifier("reg_" + item.Id);
+        var component = Component(item, "c_", directory, key, 4, identity);
+        Rows.Set("Registry", key, 1, $"Software\\{MsiText.Escape(project.Product.Manufacturer)}\\{MsiText.Escape(project.Product.Name)}", item.Id, "#1", component);
+        return component;
+    }
+
+    private void WriteShortcuts()
+    {
+        foreach (var s in project.Shortcuts)
+        {
+            var component = UserProfileComponent(s, s.DirectoryId, "lnk:" + project.GetDisplayPath(s.DirectoryId) + "\\" + s.Name);
+            var icon = s.ImportedIcon;
+            if (s.IconPath.Length > 0) icon = AddIcon(s.Id, s.IconPath);
+            Rows.Set("Shortcut", s.Id, s.DirectoryId, shortNames.Format("L|" + s.DirectoryId, s.Name), component,
+                s.ImportedTarget ?? (s.TargetFileId.Length > 0 ? $"[#{s.TargetFileId}]" : s.CustomTarget), s.Arguments, s.Description, s.Hotkey, icon, s.IconIndex ?? (s.IconPath.Length > 0 ? 0 : null), s.ShowCommand, s.WorkingDirectoryId);
+            if (s.IsImported) continue;
+            foreach (var d in project.GetDirectoryChain(s.DirectoryId).Where(d => WellKnownFolders.Find(d.Id) is null && !d.IsImported && d.Id != DirectoryExtensions.Root))
+                Rows.Set("RemoveFile", Names.MsiIdentifier("rm_" + d.Id + "_" + s.Id), component, null, d.Id, 2);
+            foreach (var action in (string[])["CreateShortcuts", "RemoveShortcuts", "WriteRegistryValues", "RemoveRegistryValues", "RemoveFiles"]) EnsureStandardAction(action);
+        }
+    }
+
+    private string AddIcon(string id, string path)
+    {
+        var name = Names.MsiIdentifier(id) + Path.GetExtension(path).ToLowerInvariant();
+        Rows.Set("Icon", name, new StreamFile(path));
+        return name;
+    }
+
+    private void WriteEnvironment()
+    {
+        foreach (var e in project.Environment)
+        {
+            var component = e.IsSystem || e.ComponentId is not null
+                ? Component(e, "c_", RegistryDirectory(), null, e.KeepOnUninstall ? 0x10 : 0, $"env:{e.IsSystem}:{e.Name}:{e.Value}")
+                : UserProfileComponent(e, RegistryDirectory(), $"env:{e.Name}:{e.Value}");
+            var (name, value) = MsiEncoding.EncodeEnvironment(e);
+            Rows.Set("Environment", e.Id, name, value, component);
+        }
+        if (project.Environment.Any(e => !e.IsImported)) { EnsureStandardAction("WriteEnvironmentStrings"); EnsureStandardAction("RemoveEnvironmentStrings"); }
+    }
+
+    // ---- Services -------------------------------------------------------------------------------------------------------
+
+    private void WriteServices()
+    {
+        foreach (var s in project.Services)
+        {
+            var component = s.ComponentId ?? FileComponent(s.FileId, $"Service '{s.Name}'");
+            var dependencies = string.Concat(ProjectResolver.Split(s.Dependencies).Select(d => d + "[~]"));
+            Rows.Set("ServiceInstall", s.Id, s.Name, s.DisplayName, s.ServiceType,
+                s.Start switch { ServiceStart.Manual => 3, ServiceStart.Disabled => 4, _ => 2 }, s.ErrorControl, s.LoadOrderGroup, dependencies.Length > 0 ? dependencies + "[~]" : null,
+                s.Account switch { ServiceAccount.LocalService => "NT AUTHORITY\\LocalService", ServiceAccount.NetworkService => "NT AUTHORITY\\NetworkService", ServiceAccount.Custom => s.UserName, _ => null },
+                s.Password, s.Arguments, component, s.Description);
+            var events = s.ExtraControlEvents | (s.StartOnInstall ? 1 : 0) | (s.StopOnUninstall ? s.IsImported ? 0x20 : 0x22 : 0) | (s.RemoveOnUninstall ? 0x80 : 0);
+            if (events != 0) Rows.Set("ServiceControl", s.ControlId ?? s.Id, s.Name, events, null, 1, component);
+            if (s.Start == ServiceStart.AutomaticDelayed) Rows.Set("MsiServiceConfig", s.Id, s.Name, 5, 3, "1", component);
+            if (s.RestartOnFailure)
+            {
+                AddCommand(s.Id + "_recovery", $"\"[WindowsFolder]System32\\sc.exe\" failure \"{s.Name}\" reset= 86400 actions= restart/60000/restart/60000/restart/60000", $"${component}=3", "InstallServices", ignoreExitCode: true);
+                EnsureStandardAction("InstallServices");
+            }
+            if (s.IsImported) continue;
+            foreach (var action in (string[])["StopServices", "DeleteServices", "InstallServices", "StartServices", "MsiConfigureServices"]) EnsureStandardAction(action);
+        }
+    }
+
+    private string FileComponent(string fileId, string what)
+    {
+        if (!files.TryGetValue(fileId, out var file)) throw new BuildException($"{what} refers to a file that is not in the package.");
+        return file.ComponentId ?? Names.MsiIdentifier("c_" + file.Id);
+    }
+
+    // ---- Things Windows Installer has no tables for: run the matching Windows tool as a deferred action. ----------------
+
+    private void AddCommand(string id, string command, string condition, string anchor, bool before = false, bool ignoreExitCode = false, bool hide = false, int extraType = 0)
+    {
+        id = Names.MsiIdentifier(id);
+        Rows.Set("CustomAction", id, 34 | 0x400 | 0x800 | (ignoreExitCode ? 0x40 : 0) | (hide ? 0x2000 : 0) | extraType, DirectoryExtensions.Root, command);
+        if (!execute.Add(id, condition, anchor, before)) Diagnostics.Add(new(Severity.Warning, $"'{id}' could not be scheduled because the package has no {anchor} action.", "actions", null, PackageFormats.Msi));
+    }
+
+    /// <summary>Install-time commands run in the order they are added, after files are in place.</summary>
+    private void AddInstallCommand(string id, string command, string condition, bool ignoreExitCode = false, bool hide = false, int extraType = 0)
+    {
+        EnsureStandardAction("InstallFiles");
+        AddCommand(id, command, condition, installAnchor ?? "InstallFiles", false, ignoreExitCode, hide, extraType);
+        installAnchor = Names.MsiIdentifier(id);
+    }
+
+    private void AddRemoveCommand(string id, string command, string condition)
+    {
+        EnsureStandardAction("RemoveFiles");
+        AddCommand(id, command, condition, "RemoveFiles", before: true, ignoreExitCode: true);
+    }
+
+    /// <summary>Builds a PowerShell command. {0} style arguments are quoted, and may contain MSI properties.</summary>
+    private static string PowerShell(string script, params string[] arguments)
+    {
+        var text = MsiText.Escape(script);
+        for (var i = 0; i < arguments.Length; i++) text = text.Replace($"<{i}>", "'" + arguments[i].Replace("'", "''").Replace("\"", "") + "'");
+        return $"{PowerShellPath} -Command \"{text}\"";
+    }
+
+    private void WriteAccounts()
+    {
+        const string install = "NOT Installed", remove = "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
+        foreach (var g in project.Groups)
+            AddInstallCommand("group_" + g.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalGroup -Name <0> -ErrorAction SilentlyContinue)) { New-LocalGroup -Name <0> -Description <1> }", g.Name, g.Description), install);
+        foreach (var u in project.Users)
+        {
+            var password = u.Password.Length > 0 ? "-Password (ConvertTo-SecureString <1> -AsPlainText -Force)" + (u.PasswordNeverExpires ? " -PasswordNeverExpires" : "") : "-NoPassword";
+            AddInstallCommand("user_" + u.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalUser -Name <0> -ErrorAction SilentlyContinue)) { New-LocalUser -Name <0> -FullName <2> -Description <3> " + password + " }", u.Name, u.Password, u.FullName, u.Description), install, hide: u.Password.Length > 0);
+            var number = 0;
+            foreach (var group in ProjectResolver.Split(u.Groups)) AddMember($"user_{u.Id}_{++number}", group, u.Name);
+            if (u.RemoveOnUninstall) AddRemoveCommand("user_" + u.Id + "_rm", PowerShell("Remove-LocalUser -Name <0>", u.Name), remove);
+        }
+        foreach (var g in project.Groups)
+        {
+            var number = 0;
+            foreach (var member in ProjectResolver.Split(g.Members)) AddMember($"group_{g.Id}_{++number}", g.Name, member);
+            if (g.RemoveOnUninstall) AddRemoveCommand("group_" + g.Id + "_rm", PowerShell("Remove-LocalGroup -Name <0>", g.Name), remove);
+        }
+        void AddMember(string id, string group, string member) =>
+            AddInstallCommand(id, PowerShell("Add-LocalGroupMember -Group <0> -Member <1>", group, member), install, ignoreExitCode: true);
+    }
+
+    /// <summary>Adds a supporting file to a hidden-from-the-user folder next to the product.</summary>
+    private (string FileId, string Component) AddSupportFile(PackageItem item, string id, string folder, string source)
+    {
+        var baseFolder = RegistryDirectory();
+        var directory = baseFolder;
+        foreach (var name in folder.Split('\\'))
+        {
+            var child = project.Directories.FirstOrDefault(d => d.ParentId == directory && d.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id ?? Names.MsiIdentifier("dir_" + Names.Hash(directory + "|" + name));
+            if (!Rows.Contains("Directory", child)) Rows.Set("Directory", child, directory, shortNames.Format("D|" + directory, name));
+            directory = child;
+        }
+        var fileName = Path.GetFileName(source);
+        var component = Names.MsiIdentifier("c_" + id);
+        var facts = FileFacts.Read(source);
+        Rows.Set("Component", component, Names.StableGuid(scope, "support:" + folder + "\\" + fileName), directory, BitnessFlag, null, id);
+        Rows.Set("FeatureComponents", item.FeatureId.Length > 0 ? item.FeatureId : DefaultFeature, component);
+        Rows.Set("File", id, component, shortNames.Format("F|" + directory, fileName), (int)facts.Size, facts.Version, facts.Language, 0x200, (existing?.LastFileSequence ?? 0) + Payloads.Count + 1);
+        if (facts.Hash is { } hash) Rows.Set("MsiFileHash", id, 0, hash[0], hash[1], hash[2], hash[3]);
+        Payloads.Add(new(id, source));
+        return (id, component);
+    }
+
+    private void WriteCertificates()
+    {
+        foreach (var c in project.Certificates)
+        {
+            var (file, component) = AddSupportFile(c, Names.MsiIdentifier("cert_" + c.Id), "Certificates", c.SourcePath);
+            var store = c.Store switch
+            {
+                CertificateStore.TrustedRoot => "Root", CertificateStore.IntermediateAuthorities => "CA", CertificateStore.TrustedPublishers => "TrustedPublisher",
+                CertificateStore.TrustedPeople => "TrustedPeople", _ => "My"
+            };
+            const string tool = "\"[WindowsFolder]System32\\certutil.exe\"";
+            var isPfx = Path.GetExtension(c.SourcePath).ToLowerInvariant() is ".pfx" or ".p12";
+            using X509Certificate2 certificate = ProjectResolver.LoadCertificate(c.SourcePath, c.Password);
+            var delete = $"{tool} -delstore {store} {certificate.Thumbprint}";
+            AddInstallCommand(file + "_undo", delete, $"${component}=3 AND NOT Installed", ignoreExitCode: true, extraType: 0x100);
+            AddInstallCommand(file + "_add", isPfx ? $"{tool} -f -p \"{MsiText.Escape(c.Password)}\" -importpfx {store} \"[#{file}]\"" : $"{tool} -addstore -f {store} \"[#{file}]\"", $"${component}=3", hide: isPfx);
+            if (c.RemoveOnUninstall) AddRemoveCommand(file + "_rm", delete, $"${component}=2");
+        }
+    }
+
+    private void WriteDrivers()
+    {
+        foreach (var d in project.Drivers)
+        {
+            var folder = Path.GetDirectoryName(d.InfPath)!;
+            var name = Path.GetFileNameWithoutExtension(d.InfPath);
+            (string FileId, string Component)? inf = null;
+            foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                var relative = Path.GetRelativePath(folder, path).Replace('/', '\\');
+                var target = "Drivers\\" + name + (Path.GetDirectoryName(relative.Replace('\\', Path.DirectorySeparatorChar)) is { Length: > 0 } sub ? "\\" + sub.Replace('/', '\\') : "");
+                var added = AddSupportFile(d, Names.MsiIdentifier($"drv_{Names.Hash(d.Id + relative)[..8]}_{Path.GetFileName(path)}"), target, path);
+                if (string.Equals(path, d.InfPath, StringComparison.OrdinalIgnoreCase)) inf = added;
+            }
+            var (file, component) = inf ?? throw new BuildException($"Driver file not found: {d.InfPath}");
+            var id = Names.MsiIdentifier("driver_" + d.Id);
+            // pnputil returns 3010 when a restart is needed and 259 when no device is present; neither is a failure.
+            AddInstallCommand(id, PowerShell("& ($env:SystemRoot + '\\System32\\pnputil.exe') /add-driver <0>" + (d.InstallOnDevices ? " /install" : "") + "; if ($LASTEXITCODE -in 0,259,3010) { exit 0 } else { exit $LASTEXITCODE }", $"[#{file}]"), $"${component}=3");
+            if (d.RemoveOnUninstall)
+                AddRemoveCommand(id + "_rm", PowerShell("Get-WindowsDriver -Online | Where-Object { (Split-Path $_.OriginalFileName -Leaf) -eq <0> -and $_.ProviderName -ne 'Microsoft' } | ForEach-Object { pnputil.exe /delete-driver $_.Driver /uninstall }", Path.GetFileName(d.InfPath)), $"${component}=2");
+        }
+    }
+
+    private void WriteTasks()
+    {
+        foreach (var t in project.ScheduledTasks)
+        {
+            var component = t.FileId.Length > 0 && t.CustomCommand.Length == 0 ? FileComponent(t.FileId, $"Task '{t.Name}'") : null;
+            var program = component is not null ? $"[#{t.FileId}]" : t.CustomCommand;
+            var run = $"\\\"{program}\\\"" + (t.Arguments.Length > 0 ? " " + t.Arguments.Replace("\"", "\\\"") : "");
+            const string tool = "\"[WindowsFolder]System32\\schtasks.exe\"";
+            var command = new StringBuilder($"{tool} /Create /F /TN \"{t.Name}\" /TR \"{run}\" ");
+            command.Append(t.Trigger switch
+            {
+                TaskTrigger.Daily => $"/SC DAILY /MO {t.Interval}", TaskTrigger.Weekly => $"/SC WEEKLY /MO {t.Interval} /D {t.Days.Replace(" ", "")}",
+                TaskTrigger.Monthly => $"/SC MONTHLY /MO {t.Interval} /D {(int.TryParse(t.Days, out var day) ? day : 1)}", TaskTrigger.Hourly => $"/SC HOURLY /MO {t.Interval}",
+                TaskTrigger.Minutes => $"/SC MINUTE /MO {t.Interval}", TaskTrigger.AtLogon => "/SC ONLOGON", TaskTrigger.AtStartup => "/SC ONSTART", _ => "/SC ONCE"
+            });
+            if (t.Trigger is not (TaskTrigger.AtLogon or TaskTrigger.AtStartup)) command.Append($" /ST {t.StartTime}");
+            command.Append(t.Account switch
+            {
+                TaskAccount.System => " /RU SYSTEM", TaskAccount.LocalService => " /RU \"NT AUTHORITY\\LOCALSERVICE\"", TaskAccount.NetworkService => " /RU \"NT AUTHORITY\\NETWORKSERVICE\"",
+                TaskAccount.InteractiveUser => " /RU \"[LogonUser]\" /IT", _ => $" /RU \"{t.UserName}\"" + (t.Password.Length > 0 ? $" /RP \"{t.Password}\"" : "")
+            });
+            if (t.HighestPrivileges) command.Append(" /RL HIGHEST");
+            var id = "task_" + t.Id;
+            var delete = $"{tool} /Delete /F /TN \"{t.Name}\"";
+            AddInstallCommand(id + "_undo", delete, "NOT Installed", ignoreExitCode: true, extraType: 0x100);
+            AddInstallCommand(id, command.ToString(), component is null ? "NOT Installed OR REINSTALL" : $"${component}=3", hide: t.Password.Length > 0);
+            if (t.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2");
+        }
+    }
+
+    private void WriteAssociations()
+    {
+        void Value(string id, string fileId, string key, string? name, string? value) =>
+            Rows.Set("Registry", Names.MsiIdentifier(id), project.Msi.Scope == InstallScope.PerUser ? 1 : 2, "Software\\Classes\\" + key, name, value, FileComponent(fileId, "An association"));
+
+        foreach (var a in project.FileAssociations)
+        {
+            var extension = a.Extension.Trim('.', ' ').ToLowerInvariant();
+            var progId = a.ProgId.Length > 0 ? a.ProgId : Names.MsiIdentifier($"{project.Product.Name}.{extension}").Replace('_', '.');
+            Value(a.Id + "_ext", a.FileId, "." + extension, null, progId);
+            // OpenWithProgids is what current Windows versions use to offer the app in "Open with".
+            Value(a.Id + "_open", a.FileId, $".{extension}\\OpenWithProgids", progId, "");
+            if (a.ContentType.Length > 0) Value(a.Id + "_type", a.FileId, "." + extension, "Content Type", a.ContentType);
+            Value(a.Id + "_prog", a.FileId, progId, null, a.Description.Length > 0 ? a.Description : $"{extension.ToUpperInvariant()} file");
+            Value(a.Id + "_icon", a.FileId, progId + "\\DefaultIcon", null, $"\"[#{a.FileId}]\",0");
+            Value(a.Id + "_cmd", a.FileId, progId + "\\shell\\open\\command", null, $"\"[#{a.FileId}]\" {a.Arguments}".Trim());
+        }
+        foreach (var p in project.Protocols)
+        {
+            Value(p.Id + "_name", p.FileId, p.Scheme, null, "URL:" + (p.Description.Length > 0 ? p.Description : p.Scheme));
+            Rows.Set("Registry", Names.MsiIdentifier(p.Id + "_url"), project.Msi.Scope == InstallScope.PerUser ? 1 : 2, "Software\\Classes\\" + p.Scheme, "URL Protocol", null, FileComponent(p.FileId, "A link"));
+            Value(p.Id + "_icon", p.FileId, p.Scheme + "\\DefaultIcon", null, $"\"[#{p.FileId}]\",0");
+            Value(p.Id + "_cmd", p.FileId, p.Scheme + "\\shell\\open\\command", null, $"\"[#{p.FileId}]\" {p.Arguments}".Trim());
+        }
+        if (project.FileAssociations.Count + project.Protocols.Count > 0) { EnsureStandardAction("WriteRegistryValues"); EnsureStandardAction("RemoveRegistryValues"); }
+    }
+
+    // ---- Conditions, custom actions, upgrades and properties ---------------------------------------------------------------
+
+    private void WriteConditions()
+    {
+        foreach (var c in project.LaunchConditions) Rows.Set("LaunchCondition", c.Condition, c.Message);
+        foreach (var s in project.Searches)
+        {
+            Rows.Set("AppSearch", s.Property, s.Id);
+            Rows.Set("RegLocator", s.Id, RootNumber(s.Root), s.Key, s.Name, s.LocatorType | (s.Search64Bit ? 0x10 : 0));
+            if (!s.IsImported) { secure.Add(s.Property); EnsureStandardAction("AppSearch"); }
+        }
+        if (project.LaunchConditions.Any(c => !c.IsImported)) EnsureStandardAction("LaunchConditions");
+    }
+
+    private void WriteCustomActions()
+    {
+        // The generated commands share the "after InstallFiles" spot; user actions are placed relative to whatever they name.
+        foreach (var a in project.CustomActions)
+        {
+            var source = a.Source;
+            var target = a.Target;
+            switch (a.Kind)
+            {
+                case CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe:
+                    source = a.ImportedBinary ?? Names.MsiIdentifier("bin_" + a.Id);
+                    if (a.ImportedBinary is null) Rows.Set("Binary", source, new StreamFile(a.Source));
+                    break;
+                case CustomActionKind.RunCommand when source.Length == 0: source = DirectoryExtensions.Root; break;
+                case CustomActionKind.PowerShell:
+                    source = DirectoryExtensions.Root;
+                    target = $"{PowerShellPath} -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(a.Target))}";
+                    break;
+                case CustomActionKind.ShowError: source = ""; break;
+            }
+            Rows.Set("CustomAction", a.Name, MsiEncoding.EncodeType(a), source, target);
+            if (a.IsImported && a.Placement == a.ImportedPlacement) continue;
+            var condition = a.Condition;
+            if (a.Sequence is CustomActionSequence.Execute or CustomActionSequence.Both) Schedule(execute, "InstallExecuteSequence");
+            if (a.Sequence is CustomActionSequence.UserInterface or CustomActionSequence.Both) Schedule(ui, "InstallUISequence");
+            void Schedule(SequenceBuilder builder, string table)
+            {
+                if (builder.Add(a.Name, condition, a.Anchor, a.Position == ActionPosition.Before)) return;
+                if (existing is null) throw new BuildException($"Custom action '{a.Name}' is placed {a.Position.ToString().ToLowerInvariant()} '{a.Anchor}', which is not in {table}.");
+                Diagnostics.Add(new(Severity.Error, $"Custom action '{a.Name}' was not scheduled because '{a.Anchor}' is not in {table}.", "actions", a.Id, PackageFormats.Msi));
+            }
+        }
+    }
+
+    private void WriteUpgrades()
+    {
+        if (project.Msi.Upgrade == UpgradeBehavior.None) return;
+        const string older = "OLDPRODUCTFOUND", newer = "NEWERPRODUCTFOUND";
+        var version = MsiVersion(project.Product.Version);
+        if (project.Msi.AllowDowngrade) Rows.Set("Upgrade", project.Msi.UpgradeCode, "0.0.0", null, null, 0x101, null, older);
+        else
+        {
+            Rows.Set("Upgrade", project.Msi.UpgradeCode, "0.0.0", version, null, 0x101 | (project.Msi.AllowSameVersion ? 0x200 : 0), null, older);
+            Rows.Set("Upgrade", project.Msi.UpgradeCode, version, null, null, 2, null, newer);
+            Rows.Set("LaunchCondition", $"NOT {newer} OR Installed", project.Msi.DowngradeMessage);
+            secure.Add(newer);
+        }
+        secure.Add(older);
+    }
+
+    public static string MsiVersion(string value) => Version.TryParse(value, out var v) ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : value;
+
+    /// <summary>Properties that have their own fields in the model.</summary>
+    internal static readonly HashSet<string> ManagedProperties =
+    [
+        "ProductName", "Manufacturer", "ProductVersion", "ProductCode", "UpgradeCode", "ARPHELPLINK", "ARPHELPTELEPHONE", "ARPURLINFOABOUT", "ARPURLUPDATEINFO",
+        "ARPCOMMENTS", "ARPNOMODIFY", "ARPNOREPAIR", "ARPSYSTEMCOMPONENT", "SecureCustomProperties", "MsiHiddenProperties"
+    ];
+
+    private void WriteProperties()
+    {
+        void Set(string name, string? value) { if (!string.IsNullOrEmpty(value)) Rows.Set("Property", name, value); }
+        var (product, msi) = (project.Product, project.Msi);
+        Set("ProductName", product.Name);
+        Set("Manufacturer", product.Manufacturer);
+        Set("ProductVersion", existing is null ? MsiVersion(product.Version) : product.Version);
+        Set("ProductCode", msi.ProductCode);
+        Set("UpgradeCode", msi.UpgradeCode);
+        Set("ARPHELPLINK", product.HelpUrl);
+        Set("ARPHELPTELEPHONE", product.SupportPhone);
+        Set("ARPURLINFOABOUT", product.AboutUrl);
+        Set("ARPURLUPDATEINFO", product.UpdateUrl);
+        Set("ARPCOMMENTS", product.Description);
+        if (msi.DisableModify) Set("ARPNOMODIFY", "1");
+        if (msi.DisableRepair) Set("ARPNOREPAIR", "1");
+        if (msi.HideFromInstalledApps) Set("ARPSYSTEMCOMPONENT", "1");
+        if (existing is null)
+        {
+            Set("ProductLanguage", msi.Language.ToString());
+            if (msi.Scope == InstallScope.PerMachine) Set("ALLUSERS", "1");
+            Rows.Set("CustomAction", "SetArpInstallLocation", 51, "ARPINSTALLLOCATION", $"[{PackageProject.InstallDirId}]");
+            Rows.Set("InstallExecuteSequence", "SetArpInstallLocation", null, 1001);
+            secure.Add(PackageProject.InstallDirId);
+        }
+        if (product.IconPath.Length > 0) Set("ARPPRODUCTICON", AddIcon("ProductIcon", product.IconPath));
+        foreach (var p in project.Properties)
+        {
+            Set(p.Name, p.Value);
+            if (p.Secure) secure.Add(p.Name);
+            if (p.Hidden) hidden.Add(p.Name);
+        }
+        foreach (var name in project.Users.Select(u => u.Password).Concat(project.Services.Select(s => s.Password)).Concat(project.ScheduledTasks.Select(t => t.Password)).Where(p => p.StartsWith('[') && p.EndsWith(']')).Select(p => p[1..^1])) { hidden.Add(name); if (name == name.ToUpperInvariant()) secure.Add(name); }
+        Set("SecureCustomProperties", Join(secure, msi.ExtraSecureProperties));
+        Set("MsiHiddenProperties", Join(hidden, msi.ExtraHiddenProperties));
+        static string Join(IEnumerable<string> names, string extra) => string.Join(';', names.Concat(ProjectResolver.Split(extra)).Distinct().Order(StringComparer.Ordinal));
+    }
+}

@@ -1,0 +1,76 @@
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using OpenPackager.App.ViewModels.Pages;
+using OpenPackager.Core.Models;
+
+namespace OpenPackager.App.Views.Pages;
+
+public partial class FilesView : UserControl
+{
+    public FilesView()
+    {
+        InitializeComponent();
+        Grid.SelectionChanged += (_, _) => { if (DataContext is FilesPage page) page.Selection = [.. Grid.SelectedItems.OfType<FileRow>()]; };
+        Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && DataContext is FilesPage page) { page.RemoveFilesCommand.Execute(null); e.Handled = true; } };
+        DragDrop.SetAllowDrop(DropArea, true);
+        DropArea.AddHandler(DragDrop.DragOverEvent, (_, e) => { e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; });
+        DropArea.AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            e.Handled = true;
+            var paths = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+            if (paths is { Count: > 0 } && DataContext is FilesPage page) await page.DropAsync(paths);
+        });
+    }
+}
+
+public partial class RegistryView : UserControl
+{
+    public RegistryView()
+    {
+        InitializeComponent();
+        Grid.SelectionChanged += (_, _) => { if (DataContext is RegistryPage page) page.Selection = [.. Grid.SelectedItems.OfType<RegistryItem>()]; };
+        Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && DataContext is RegistryPage page) { page.RemoveValuesCommand.Execute(null); e.Handled = true; } };
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            if (e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).FirstOrDefault(p => p?.EndsWith(".reg", StringComparison.OrdinalIgnoreCase) == true) is not { } path || DataContext is not RegistryPage page) return;
+            e.Handled = true;
+            await page.ImportFileAsync(path);
+        });
+    }
+}
+
+public partial class TablesView : UserControl
+{
+    private TablesPage? page;
+
+    public TablesView()
+    {
+        InitializeComponent();
+        Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && page?.SelectedRow is not null) { page.RemoveRowCommand.Execute(null); e.Handled = true; } };
+        DetachedFromVisualTree += (_, _) => { if (page is not null) page.PropertyChanged -= OnPage; };
+        AttachedToVisualTree += (_, _) => { if (page is not null) { page.PropertyChanged -= OnPage; page.PropertyChanged += OnPage; BuildColumns(); } };
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (page is not null) page.PropertyChanged -= OnPage;
+        page = DataContext as TablesPage;
+        if (page is null) return;
+        page.PropertyChanged += OnPage;
+        BuildColumns();
+    }
+
+    private void OnPage(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(TablesPage.Columns)) BuildColumns(); }
+
+    /// <summary>Every table has its own columns, so they are created when the table changes.</summary>
+    private void BuildColumns()
+    {
+        Grid.Columns.Clear();
+        foreach (var (i, column) in page!.Columns.Index())
+            Grid.Columns.Add(new DataGridTextColumn { Header = column.IsKey ? column.Name + " *" : column.Name, Binding = new Binding($"Cells[{i}]"), Width = DataGridLength.Auto, MinWidth = 80, MaxWidth = 320 });
+    }
+}

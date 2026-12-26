@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Create, edit, transform and inspect Windows Installer packages using the installer engine built into Windows.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenPackager.Core\OpenPackager.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Building\schema.txt" LogicalName="schema.txt" />
+  </ItemGroup>
+</Project>

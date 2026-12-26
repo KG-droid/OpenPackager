@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.TablesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi"
+             x:DataType="vm:TablesPage">
+  <Grid ColumnDefinitions="220,12,*,Auto">
+    <Border Classes="card" Padding="0" ClipToBounds="True">
+      <DockPanel>
+        <TextBox DockPanel.Dock="Top" Margin="10" PlaceholderText="Find a table" Text="{Binding TableFilter}" />
+        <Button DockPanel.Dock="Bottom" Classes="quiet" Margin="8" HorizontalAlignment="Stretch">
+          <Button.Flyout><Flyout Placement="TopEdgeAlignedLeft"><ScrollViewer MaxHeight="420"><ItemsControl ItemsSource="{Binding MissingTables}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+            <Button Classes="quiet" HorizontalAlignment="Stretch" Command="{Binding $parent[UserControl].((vm:TablesPage)DataContext).AddTableCommand}" CommandParameter="{Binding}" Content="{Binding}" />
+          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Flyout></Button.Flyout>
+          <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add a table" /></StackPanel>
+        </Button>
+        <ListBox ItemsSource="{Binding Tables}" SelectedItem="{Binding SelectedTable}" Classes="items compact">
+          <ListBox.ItemTemplate><DataTemplate DataType="vm:TableInfo"><DockPanel><Ellipse DockPanel.Dock="Right" Width="7" Height="7" Fill="{DynamicResource Op.Accent}" IsVisible="{Binding IsChanged}" ToolTip.Tip="Changed by hand" /><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DockPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <DockPanel Grid.Column="2">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+        <Button Classes="accent" Command="{Binding NewRowCommand}" IsEnabled="{Binding SelectedTable, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add row" /></StackPanel></Button>
+        <Button Margin="8,0,0,0" Content="Undo edits" ToolTip.Tip="Forget all manual changes to this table" Command="{Binding DiscardChangesCommand}" IsVisible="{Binding HasTableChanges}" />
+        <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveRowCommand}" ToolTip.Tip="Remove row" AutomationProperties.Name="Remove row"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+        <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding CopyRowCommand}" ToolTip.Tip="Copy to a new row" AutomationProperties.Name="Copy to a new row"><PathIcon Data="{StaticResource Icon.Copy}" /></Button>
+        <TextBox DockPanel.Dock="Right" Width="140" Margin="0,0,4,0" PlaceholderText="Find" Text="{Binding RowFilter}" />
+      </DockPanel>
+      <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" IsVisible="{Binding HasProblem}"><SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{DynamicResource Op.Error}" /></Border>
+      <Border Classes="card" Padding="0" ClipToBounds="True">
+        <Panel>
+          <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" />
+          <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+        </Panel>
+      </Border>
+    </DockPanel>
+    <Border Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="330" IsVisible="{Binding IsEditing}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="18,12"><Button Classes="accent" Content="Apply" Command="{Binding ApplyRowCommand}" /><Button Classes="quiet" Content="Cancel" Command="{Binding CancelRowCommand}" /></StackPanel>
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Cells}" Margin="18,18,18,6">
+            <ItemsControl.ItemTemplate><DataTemplate DataType="vm:CellEditor">
+              <c:Field Label="{Binding Name}" Hint="{Binding Kind}" Margin="0,0,0,14">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" IsVisible="{Binding IsStream}" Command="{Binding $parent[UserControl].((vm:TablesPage)DataContext).BrowseCellCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Browse"><PathIcon Data="{StaticResource Icon.Open}" /></Button>
+                  <AutoCompleteBox Text="{Binding Value, Mode=TwoWay}" ItemsSource="{Binding Suggestions}" FilterMode="Contains" MinimumPrefixLength="0" AutomationProperties.Name="{Binding Name}" />
+                </DockPanel>
+              </c:Field>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

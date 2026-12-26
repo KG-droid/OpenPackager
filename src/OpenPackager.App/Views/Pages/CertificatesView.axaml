@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.CertificatesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:CertificatesPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Certificates}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:CertificateItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding SourcePath, Converter={x:Static s:Text.FileName}}" /><TextBlock Classes="detail" Text="{Binding Store, Converter={x:Static s:Text.Enum}}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Certificate file"><c:PathBox Value="{Binding Editor.Selected.SourcePath}" Kind="{x:Static s:FileKind.Certificate}" /></c:Field>
+        <c:Field Label="Install into" Hint="Trusted Root makes Windows trust everything the certificate signs. Choose it only for authorities you control."><ComboBox ItemsSource="{x:Static s:Text.Stores}" SelectedItem="{Binding Editor.Selected.Store}" /></c:Field>
+        <c:Field Label="Password" Hint="The package contains this password and the private key." IsVisible="{Binding NeedsPassword}"><TextBox Text="{Binding Editor.Selected.Password}" /></c:Field>
+        <Border Classes="note" IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="12" LineHeight="19" /></Border>
+        <CheckBox Content="Remove when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" />
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

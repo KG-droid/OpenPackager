@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.RequirementsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:RequirementsPage">
+  <TabControl SelectedIndex="{Binding Tab}">
+    <TabItem Header="Conditions">
+  <c:ListDetail Editor="{Binding Conditions}" Icon="{StaticResource Icon.Requirements}">
+    <c:ListDetail.Tools><Button><Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ItemsControl ItemsSource="{Binding Presets}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:RequirementsPage+Preset"><Button Classes="quiet" HorizontalAlignment="Stretch" Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:RequirementsPage)DataContext).AddPresetCommand}" CommandParameter="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Flyout></Button.Flyout><TextBlock Text="Common requirements" /></Button></c:ListDetail.Tools>
+    <c:ListDetail.EmptyTools><Button><Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ItemsControl ItemsSource="{Binding Presets}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:RequirementsPage+Preset"><Button Classes="quiet" HorizontalAlignment="Stretch" Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:RequirementsPage)DataContext).AddPresetCommand}" CommandParameter="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Flyout></Button.Flyout><TextBlock Text="Common requirements" /></Button></c:ListDetail.EmptyTools>
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Conditions.Visible}" SelectedItem="{Binding Conditions.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:LaunchConditionItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Message}" /><TextBlock Classes="detail" Text="{Binding Condition}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Setup continues only when this is true" Hint="Start with &quot;Installed OR&quot; so that uninstalling always works."><TextBox Text="{Binding Conditions.Selected.Condition}" PlaceholderText="Installed OR VersionNT64" Classes="mono" TextWrapping="Wrap" /></c:Field>
+        <c:Field Label="Otherwise show this message"><TextBox Text="{Binding Conditions.Selected.Message}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="70" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+    </TabItem>
+    <TabItem Header="Registry searches">
+  <c:ListDetail Editor="{Binding Searches}" Icon="{StaticResource Icon.Registry}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Searches.Visible}" SelectedItem="{Binding Searches.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:RegistrySearchItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Property}" /><TextBlock Classes="detail" Text="{Binding Key}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Store the value in property" Hint="Use capitals. The property stays empty when nothing is found."><TextBox Text="{Binding Searches.Selected.Property}" PlaceholderText="FOUNDVALUE" /></c:Field>
+        <c:Field Label="Root"><ComboBox ItemsSource="{x:Static s:Text.Roots}" SelectedItem="{Binding Searches.Selected.Root}" /></c:Field>
+        <c:Field Label="Key"><TextBox Text="{Binding Searches.Selected.Key}" /></c:Field>
+        <c:Field Label="Value name"><TextBox Text="{Binding Searches.Selected.Name}" PlaceholderText="(Default)" /></c:Field>
+        <CheckBox Content="Look in the 64-bit registry" IsChecked="{Binding Searches.Selected.Search64Bit}" />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+    </TabItem>
+  </TabControl>
+</UserControl>

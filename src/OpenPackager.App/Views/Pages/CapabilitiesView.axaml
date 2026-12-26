@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.CapabilitiesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:CapabilitiesPage">
+  <ScrollViewer>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="800" /></Grid.ColumnDefinitions><StackPanel Spacing="14" Margin="0,0,12,24">
+      <Border Classes="card"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Common capabilities" />
+        <ItemsControl ItemsSource="{Binding Options}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:CapabilityOption">
+          <CheckBox IsChecked="{Binding IsOn}" Margin="0,2"><StackPanel Margin="4,2"><TextBlock Text="{Binding Title}" FontWeight="Medium" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></CheckBox>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></Border>
+      <Border Classes="card"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Other capabilities" />
+        <TextBlock Classes="muted" Text="Names from Microsoft&apos;s capability list, with the prefix used in the manifest. runFullTrust and the service capabilities are added automatically." />
+        <ItemsControl ItemsSource="{Binding Others}"><ItemsControl.ItemTemplate><DataTemplate DataType="m:MsixCapability">
+          <DockPanel Margin="0,2"><Button DockPanel.Dock="Right" Classes="quiet icon" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Command="{Binding $parent[UserControl].((vm:CapabilitiesPage)DataContext).RemoveCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Kind}" VerticalAlignment="Center" /></StackPanel></DockPanel>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        <Grid ColumnDefinitions="*,8,120,8,Auto"><TextBox Text="{Binding NewName}" PlaceholderText="Capability name" /><ComboBox Grid.Column="2" ItemsSource="{Binding Kinds}" SelectedItem="{Binding NewKind}" AutomationProperties.Name="Prefix" /><Button Grid.Column="4" Content="Add" Command="{Binding AddCommand}" /></Grid>
+      </StackPanel></Border>
+    </StackPanel></Grid>
+  </ScrollViewer>
+</UserControl>

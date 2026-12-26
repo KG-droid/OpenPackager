@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.HomeView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:HomeViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.start"><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="Padding" Value="16,14" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style Selector="Button.start:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Accent}" /></Style>
+    <Style Selector="Button.recent"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="12,8" /><Setter Property="CornerRadius" Value="7" /></Style>
+  </UserControl.Styles>
+  <Panel>
+    <!-- Start -->
+    <ScrollViewer IsVisible="{Binding !IsCreating}">
+    <Grid ColumnDefinitions="340,*" RowDefinitions="Auto,Auto" MaxWidth="920" VerticalAlignment="Top" Margin="32,64,32,32">
+      <Border Grid.ColumnSpan="2" Classes="card" Margin="0,0,0,36" IsVisible="{Binding HasRecovered}">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="section" Text="Unsaved work from last time" />
+          <TextBlock Classes="muted" Text="OpenPackager closed before these changes were saved." />
+          <ItemsControl ItemsSource="{Binding Recovered}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="s:RecoveredWork">
+                <DockPanel Margin="0,4">
+                  <Button DockPanel.Dock="Right" Classes="quiet" Content="Discard" Margin="6,0,0,0" Command="{Binding $parent[ItemsControl].((vm:HomeViewModel)DataContext).DiscardCommand}" CommandParameter="{Binding}" />
+                  <Button DockPanel.Dock="Right" Classes="accent" Content="Restore" Margin="12,0,0,0" Command="{Binding $parent[ItemsControl].((vm:HomeViewModel)DataContext).RestoreCommand}" CommandParameter="{Binding}" />
+                  <StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Detail}" /></StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <StackPanel Grid.Row="1" Spacing="10">
+        <TextBlock Classes="title" Text="Build and edit installers" Margin="0,0,0,12" />
+        <Button Classes="start" Command="{Binding StartNewCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.New}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New project" /><TextBlock Classes="detail" Text="Create an MSI, an MSIX or both" /></StackPanel></StackPanel>
+        </Button>
+        <Button Classes="start" Command="{Binding Main.OpenCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Open}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="Open" /><TextBlock Classes="detail" Text="Edit a project, MSI, MSIX or transform" /></StackPanel></StackPanel>
+        </Button>
+        <Button Classes="start" Command="{Binding Main.NewTransformCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="14"><PathIcon Width="20" Height="20" Data="{StaticResource Icon.Transform}" Foreground="{DynamicResource Op.Accent}" /><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" FontSize="14" Text="New transform" /><TextBlock Classes="detail" Text="Customize an MSI without changing it" /></StackPanel></StackPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Grid.Column="1" Margin="48,6,0,0" Spacing="6">
+        <TextBlock Classes="section" Text="Recent" Margin="12,0,0,14" />
+        <TextBlock Classes="muted" Margin="12,0" Text="Projects and packages you open appear here. You can also drop one onto this window." IsVisible="{Binding !Recent.Count}" />
+        <ItemsControl ItemsSource="{Binding Recent}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="s:RecentFile">
+              <Button Classes="recent" Command="{Binding $parent[ItemsControl].((vm:HomeViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Classes="detail" FontWeight="SemiBold" FontSize="11" Text="{Binding Kind}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  <StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Folder}" /></StackPanel>
+                </DockPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Grid>
+    </ScrollViewer>
+
+    <!-- New project -->
+    <ScrollViewer IsVisible="{Binding IsCreating}">
+      <StackPanel Width="560" Margin="0,48,0,40" Spacing="18">
+        <TextBlock Classes="title" Text="New project" />
+        <Border Classes="card" Padding="24">
+          <StackPanel Spacing="18">
+            <c:Field Label="Program folder" Hint="Optional. Choose the folder your program runs from, such as a publish folder. Its details are filled in and new files are picked up at every build.">
+              <DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFolderCommand}" /><TextBox Text="{Binding Folder}" PlaceholderText="Not chosen" /></DockPanel>
+            </c:Field>
+            <c:Field Label="Main program" Hint="Gets a Start menu entry." IsVisible="{Binding HasPrograms}"><ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding Program}" /></c:Field>
+            <c:Field Label="Name"><TextBox Text="{Binding Name}" PlaceholderText="My Application" /></c:Field>
+            <Grid ColumnDefinitions="2*,14,*">
+              <c:Field Label="Manufacturer"><TextBox Text="{Binding Manufacturer}" PlaceholderText="My Company" /></c:Field>
+              <c:Field Grid.Column="2" Label="Version"><TextBox Text="{Binding Version}" /></c:Field>
+            </Grid>
+            <c:Field Label="Create" Hint="You can change this at any time."><ListBox Classes="segmented" ItemsSource="{Binding FormatChoices}" SelectedItem="{Binding Formats}" /></c:Field>
+          </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="8"><Button Classes="accent" Content="Create project" Command="{Binding CreateCommand}" IsDefault="True" /><Button Classes="quiet" Content="Cancel" Command="{Binding CancelNewCommand}" IsCancel="True" /></StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

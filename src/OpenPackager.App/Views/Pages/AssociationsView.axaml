@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.AssociationsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:AssociationsPage">
+  <TabControl SelectedIndex="{Binding Tab}">
+    <TabItem Header="File types">
+  <c:ListDetail Editor="{Binding Types}" Icon="{StaticResource Icon.Associations}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Types.Visible}" SelectedItem="{Binding Types.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:FileAssociationItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Extension, StringFormat=.{0}}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Extension" Hint="Without the dot."><TextBox Text="{Binding Types.Selected.Extension}" PlaceholderText="contoso" /></c:Field>
+        <c:Field Label="Description" Hint="Shown as the file type in Explorer."><TextBox Text="{Binding Types.Selected.Description}" /></c:Field>
+        <c:Field Label="Opens with"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Types.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
+        <c:Field Label="Arguments" Hint="%1 is the file that was opened." IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Types.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Content type"><TextBox Text="{Binding Types.Selected.ContentType}" PlaceholderText="application/x-contoso" /></c:Field>
+        <c:Field Label="ProgID" IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Types.Selected.ProgId}" PlaceholderText="Made from the product name" /></c:Field>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Types.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+    </TabItem>
+    <TabItem Header="Links">
+  <c:ListDetail Editor="{Binding Links}" Icon="{StaticResource Icon.Associations}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Links.Visible}" SelectedItem="{Binding Links.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:ProtocolItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Scheme, StringFormat={}{0}:}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Link starts with" Hint="Lowercase, without the colon."><TextBox Text="{Binding Links.Selected.Scheme}" PlaceholderText="contoso" /></c:Field>
+        <c:Field Label="Description"><TextBox Text="{Binding Links.Selected.Description}" /></c:Field>
+        <c:Field Label="Opens with"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Links.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
+        <c:Field Label="Arguments" Hint="%1 is the whole link." IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Links.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Links.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+    </TabItem>
+  </TabControl>
+</UserControl>

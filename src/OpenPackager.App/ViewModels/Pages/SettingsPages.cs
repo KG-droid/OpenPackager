@@ -1,0 +1,274 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Controls;
+using OpenPackager.App.Services;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Core.Signing;
+using OpenPackager.Msi;
+using OpenPackager.Msix;
+
+namespace OpenPackager.App.ViewModels.Pages;
+
+public sealed partial class GeneralPage : PageViewModel
+{
+    public GeneralPage(WorkspaceViewModel workspace) : base(workspace)
+    {
+        if (!workspace.IsProject) return;
+        Product.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProductInfo.Architecture)) MoveInstallFolder(); };
+        Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.Scope)) MoveInstallFolder(); };
+    }
+
+    public override string Key => "general";
+    public override string Title => "General";
+    public override string Description => "What the package is called, who makes it and how it installs.";
+    public override string Icon => "General";
+    public override string Group => "Package";
+
+    public ProductInfo Product => Model.Product;
+    public MsiSettings Msi => Model.Msi;
+    public MsixSettings Msix => Model.Msix;
+
+    /// <summary>Program Files, Program Files (x86) or the user's profile, unless the user moved the folder elsewhere.</summary>
+    private void MoveInstallFolder()
+    {
+        var parent = Model.Directories.FirstOrDefault(d => d.Id == PackageProject.InstallDirId)?.ParentId;
+        var item = Model.Directories.FirstOrDefault(d => d.Id == parent);
+        if (parent is "ProgramFilesFolder" or "ProgramFiles64Folder" || item is { ParentId: "LocalAppDataFolder", Name: "Programs" }) Model.ResetInstallFolder();
+    }
+
+    [RelayCommand] private void NewUpgradeCode() => Msi.UpgradeCode = PackageProject.NewGuid();
+    [RelayCommand] private void NewProductCode() => Msi.ProductCode = PackageProject.NewGuid();
+    [RelayCommand] private void ClearProductCode() => Msi.ProductCode = "";
+    [RelayCommand] private void SuggestIdentity() => (Msix.IdentityName, Msix.Publisher) = (Names.MsixIdentity(Product.Manufacturer, Product.Name), "CN=" + Product.Manufacturer.Replace(",", "").Replace("\"", ""));
+}
+
+public sealed partial class SigningPage(WorkspaceViewModel workspace) : PageViewModel(workspace)
+{
+    public override string Key => "signing";
+    public override string Title => "Signing";
+    public override string Description => "Windows installs an MSIX only when it is signed by a certificate the computer trusts. Signing an MSI is recommended.";
+    public override string Icon => "Signing";
+    public override string Group => "Finish";
+    public SigningSettings Signing => Model.Signing;
+
+    [ObservableProperty] public partial IReadOnlyList<Choice> StoreCertificates { get; set; } = [];
+    [ObservableProperty] public partial bool HasSignTool { get; set; }
+    [ObservableProperty] public partial string SignToolText { get; set; } = "";
+
+    public override void Activated()
+    {
+        var tool = PackageSigner.FindSignTool();
+        HasSignTool = tool is not null;
+        SignToolText = tool is null ? "Signing uses Microsoft's SignTool, which was not found on this computer." : $"Using {tool}";
+        try { StoreCertificates = [.. PackageSigner.GetStoreCertificates().Select(c => new Choice(c.Thumbprint, c.Subject, $"Expires {c.Expires:d}"))]; }
+        catch (System.Security.Cryptography.CryptographicException) { StoreCertificates = []; }
+    }
+
+    [RelayCommand]
+    private async Task DownloadSignTool()
+    {
+        if (await Shell.RunAsync("Downloading SignTool from nuget.org", (p, c) => PackageSigner.DownloadSignToolAsync(p, c))) Shell.Notify("SignTool is ready to use.");
+        Activated();
+    }
+
+    [RelayCommand]
+    private async Task CreateTestCertificate()
+    {
+        var password = await Shell.PromptAsync("Create a test certificate", "Choose a password that protects the certificate file", "", "Continue");
+        if (string.IsNullOrEmpty(password)) return;
+        if (await Shell.PickSaveAsync("Save the certificate", "TestCertificate", FileKind.Pfx) is not { } path) return;
+        var publisher = Model.Msix.Publisher;
+        (string Pfx, string Cer) created = default;
+        if (!await Shell.RunAsync("Creating certificate", (_, _) => Task.Run(() => created = PackageSigner.CreateTestCertificate(publisher, password, path)))) return;
+        (Signing.Source, Signing.PfxPath, Signing.PfxPassword) = (SigningSource.PfxFile, Workspace.Relative(path), password);
+        OnPropertyChanged(nameof(Signing));
+        await Shell.AskAsync("Certificate created", $"Packages will be signed as {publisher}.\n\nComputers only accept a test certificate after you install {Path.GetFileName(created.Cer)} into Trusted People on the local machine. Use it for testing, not for software you give to others.", "OK");
+    }
+
+    /// <summary>MSIX requires the publisher to equal the certificate's subject, character for character.</summary>
+    [RelayCommand]
+    private async Task MatchPublisher()
+    {
+        try
+        {
+            var subject = Signing.Source == SigningSource.CertificateStore ? StoreCertificates.FirstOrDefault(c => c.Id.Equals(Signing.Thumbprint, StringComparison.OrdinalIgnoreCase))?.Name
+                : Signing.PfxPath.Length > 0 ? ReadSubject() : null;
+            if (subject is null) { Shell.Notify("Choose a certificate first."); return; }
+            Model.Msix.Publisher = subject;
+            Shell.Notify($"The MSIX publisher is now {subject}");
+        }
+        catch (Exception ex) when (ex is IOException or System.Security.Cryptography.CryptographicException) { await Shell.AskAsync("The certificate could not be read", ex.Message + "\n\nCheck the password and try again.", "OK"); }
+    }
+
+    private string ReadSubject()
+    {
+        using var certificate = ProjectResolver.LoadCertificate(Workspace.Paths.Resolve(Signing.PfxPath), Signing.PfxPassword);
+        return certificate.Subject;
+    }
+
+    [RelayCommand]
+    private async Task SignFile()
+    {
+        if (Signing.Source == SigningSource.None) { Shell.Notify("Choose a certificate first."); return; }
+        if ((await Shell.PickFilesAsync("Choose a package to sign", false, new FileKind("Packages", "*.msi", "*.msix", "*.appx"))).FirstOrDefault() is not { } path) return;
+        if (await Shell.RunAsync($"Signing {Path.GetFileName(path)}", (p, c) => PackageSigner.SignAsync(path, Signing, Model.Product.Name, Workspace.Paths, p, c))) Shell.Notify($"Signed {Path.GetFileName(path)}");
+    }
+}
+
+public sealed partial class BuildPage : PageViewModel
+{
+    public BuildPage(WorkspaceViewModel workspace) : base(workspace)
+    {
+        Workspace.PropertyChanged += OnWorkspace;
+        Workspace.Model.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(BuildMsi)); OnPropertyChanged(nameof(BuildMsix)); };
+        void OnWorkspace(object? sender, PropertyChangedEventArgs e)
+        {
+            // The page lives as long as its model; detach once undo or reload replaced it.
+            if (Workspace.Model != Model) { Workspace.PropertyChanged -= OnWorkspace; return; }
+            if (e.PropertyName == nameof(WorkspaceViewModel.StatusText)) OnPropertyChanged(nameof(NoProblems));
+        }
+    }
+
+    public override string Key => "build";
+    public override string Title => Workspace.IsProject ? "Build" : "Check and save";
+    public override string Description => Workspace.IsProject ? "Check the project and create the packages." : "Review problems, then save the package or take it apart.";
+    public override string Icon => "Build";
+    public override string Group => "Finish";
+    public OutputSettings Output => Model.Output;
+    public bool NoProblems => Workspace.Problems.Count == 0;
+    public bool IsMsi => Workspace.Document.Kind == DocumentKind.Msi;
+    public bool IsPackage => !Workspace.IsProject;
+
+    public bool BuildMsi { get => Model.Formats.HasFlag(PackageFormats.Msi); set => Model.Formats = value ? Model.Formats | PackageFormats.Msi : Model.Formats & ~PackageFormats.Msi; }
+    public bool BuildMsix { get => Model.Formats.HasFlag(PackageFormats.Msix); set => Model.Formats = value ? Model.Formats | PackageFormats.Msix : Model.Formats & ~PackageFormats.Msix; }
+
+    public ObservableCollection<BuildOutput> Results { get; } = [];
+    public bool HasResults => Results.Count > 0;
+
+    [RelayCommand]
+    private async Task Build()
+    {
+        Workspace.Settle();
+        if (Model.Formats == PackageFormats.None) { Shell.Notify("Choose MSI, MSIX or both."); return; }
+        if (Model.Signing.Source == SigningSource.PfxFile && string.IsNullOrEmpty(Model.Signing.PfxPassword) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable(PackageSigner.PasswordVariable)))
+        {
+            Workspace.NavigateTo("signing");
+            Shell.Notify("Enter the certificate password, then build again. It is never saved.");
+            return;
+        }
+        Results.Clear();
+        OnPropertyChanged(nameof(HasResults));
+        var (project, paths) = (Model, Workspace.Paths);
+        var copy = ProjectSerializer.Clone(project);
+        copy.Signing.PfxPassword = project.Signing.PfxPassword;
+        var done = new List<BuildResult>();
+        var ok = await Shell.RunAsync("Building", (progress, cancel) => Task.Run(async () =>
+        {
+            foreach (var builder in new IPackageBuilder[] { new MsiBuilder(), new MsixBuilder() }.Where(b => copy.Formats.HasFlag(b.Format)))
+                done.Add(await builder.BuildAsync(copy, paths, new BuildOptions(), progress, cancel));
+        }, cancel));
+        foreach (var result in done) Results.Add(new(result.Path, result.Format, new FileInfo(result.Path).Length, result.Duration));
+        OnPropertyChanged(nameof(HasResults));
+        if (ok) Shell.Notify(done.Count == 1 ? "The package is ready." : $"{done.Count} packages are ready.");
+    }
+
+    [RelayCommand] private void ShowOutput(BuildOutput output) => Shell.OpenInExplorer(output.Path);
+    [RelayCommand] private async Task ChooseFolder() { if (await Shell.PickFolderAsync("Output folder") is { } folder) Output.Folder = Workspace.Relative(folder); }
+
+    [RelayCommand]
+    private async Task ExtractAll()
+    {
+        if (await Shell.PickFolderAsync("Extract all files to") is not { } folder) return;
+        if (await Workspace.Page<FilesPage>()!.ExtractAsync(Model.Files, folder, true)) Shell.OpenInExplorer(folder);
+    }
+
+    [RelayCommand]
+    private async Task Convert()
+    {
+        if (Workspace.Document is not MsiDocument msi) return;
+        if (await Shell.PickFolderAsync("Choose an empty folder for the project") is not { } folder) return;
+        if (Directory.EnumerateFileSystemEntries(folder).Any() && await Shell.AskAsync("This folder is not empty", "Files with the same names will be replaced.", "Use this folder", "Cancel") != 0) return;
+        var path = "";
+        if (!await Shell.RunAsync("Converting to a project", (_, c) => Task.Run(() =>
+        {
+            var project = msi.ConvertToProject(folder, c);
+            path = Path.Combine(folder, Names.FileSystemSafe(project.Product.Name) + ProjectSerializer.Extension);
+            ProjectSerializer.Save(project, path);
+        }, c))) return;
+        if (await Shell.AskAsync("Project created", $"The files and settings were copied to\n{folder}", "Open the project", "Stay here") == 0) Workspace.RequestOpen(path);
+    }
+
+    [RelayCommand]
+    private async Task CheckPackage()
+    {
+        if (Workspace.Document is not MsiDocument msi) return;
+        IReadOnlyList<Diagnostic> found = [];
+        if (!await Shell.RunAsync("Checking the package", (_, _) => Task.Run(() => { msi.Synchronize(); found = MsiChecker.Check(msi.Database); }))) return;
+        CheckResults = found;
+        CheckText = found.Count == 0 ? "The tables are consistent." : $"{found.Count} finding{(found.Count == 1 ? "" : "s")} in the tables:";
+    }
+    [ObservableProperty] public partial IReadOnlyList<Diagnostic> CheckResults { get; set; } = [];
+    [ObservableProperty] public partial string CheckText { get; set; } = "";
+}
+
+public sealed record BuildOutput(string Path, PackageFormats Format, long Size, TimeSpan Duration)
+{
+    public string Name => System.IO.Path.GetFileName(Path);
+}
+
+public sealed partial class ManifestPage(WorkspaceViewModel workspace) : PageViewModel(workspace)
+{
+    public override string Key => "manifest";
+    public override string Title => "Manifest";
+    public override string Description => CanEdit ? "AppxManifest.xml as it will be saved. Edit anything the other pages do not cover." : "The AppxManifest.xml that the build will create.";
+    public override string Icon => "Manifest";
+    public override string Group => "MSIX";
+    public override PackageFormats Formats => PackageFormats.Msix;
+    public bool CanEdit => Workspace.Document is MsixDocument;
+    public bool IsReadOnly => !CanEdit;
+
+    private string original = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChanged))]
+    public partial string Xml { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProblem))]
+    public partial string Problem { get; set; } = "";
+    public bool HasProblem => Problem.Length > 0;
+    public bool IsChanged => CanEdit && Xml != original;
+
+    public override void Activated() => Load();
+    public override void ProjectChanged() { base.ProjectChanged(); if (IsCurrent && !IsChanged) Load(); }
+
+    private void Load()
+    {
+        try
+        {
+            original = Workspace.Document is MsixDocument document ? document.GetManifestText() : MsixBuilder.PreviewManifest(Model, Workspace.Paths).ToString();
+            (Xml, Problem) = (original, "");
+        }
+        catch (Exception ex) when (ex is BuildException or IOException or ArgumentException or InvalidOperationException) { Problem = ex.Message; }
+        OnPropertyChanged(nameof(IsChanged));
+    }
+
+    [RelayCommand] private void Revert() => Load();
+
+    [RelayCommand]
+    private void Apply()
+    {
+        try
+        {
+            var before = ProjectSerializer.Serialize(Model);
+            ((MsixDocument)Workspace.Document).SetManifestText(Xml);
+            Workspace.RecordDirectEdit(new(before, Manifest: Xml));
+            Workspace.ModelReplaced();
+            Workspace.MarkDirty();
+            Shell.Notify("The manifest was updated.");
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or BuildException or FormatException) { Problem = ex.Message; }
+    }
+}

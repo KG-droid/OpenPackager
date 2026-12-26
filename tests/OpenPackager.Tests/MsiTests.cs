@@ -1,0 +1,261 @@
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Msi;
+using OpenPackager.Msi.Interop;
+
+namespace OpenPackager.Tests;
+
+public class MsiTests
+{
+    private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
+
+    private static async Task<string> Build(Sample sample, string name = "out.msi")
+    {
+        var result = await new MsiBuilder().BuildAsync(sample.Project, sample.Paths, new BuildOptions { OutputPath = Path.Combine(sample.Folder, name) }, cancellationToken: Token);
+        return result.Path;
+    }
+
+    [Theory]
+    [InlineData(Cabinet.CompressNone)]
+    [InlineData(Cabinet.CompressMsZip)]
+    public void Cabinet_round_trips(ushort compression)
+    {
+        using var sample = new Sample(true);
+        var cab = Path.Combine(sample.Folder, "x.cab");
+        var big = sample.Write("big.txt", string.Concat(Enumerable.Range(0, 200000).Select(i => i.ToString())));
+        Cabinet.Create(cab, [new(big, "one"), new(Path.Combine(sample.Folder, "bin/Notes.exe"), "two")], compression);
+        Cabinet.Extract(cab, name => Path.Combine(sample.Folder, "out", name));
+        Assert.Equal(File.ReadAllText(big), File.ReadAllText(Path.Combine(sample.Folder, "out", "one")));
+        Assert.Equal("not really a program", File.ReadAllText(Path.Combine(sample.Folder, "out", "two")));
+    }
+
+    [Fact]
+    public async Task Simple_project_builds()
+    {
+        using var sample = new Sample();
+        var path = await Build(sample);
+        using var db = MsiDatabase.Open(path);
+        Assert.Equal("Contoso Notes", db.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'ProductName'"));
+        Assert.Equal(2, db.ReadTable("File").Count);
+        Assert.Equal("x64;1033", db.GetSummary(SummaryProperty.Template));
+        Assert.Equal("#files1.cab", db.ReadTable("Media").Single().Text("Cabinet"));
+        Assert.False(File.Exists(path + ".building"));
+    }
+
+    [Fact]
+    public async Task Every_item_type_reaches_its_table()
+    {
+        using var sample = new Sample(true);
+        using var db = MsiDatabase.Open(await Build(sample));
+        var registry = db.ReadTable("Registry").ToDictionary(r => r.Text("Registry"), r => r.TextOrNull("Value"));
+        Assert.Equal("#-1", registry["r2"]);
+        Assert.Equal("one[~]two[~]three", registry["r3"]);
+        Assert.Equal("#x0102AB", registry["r4"]);
+        Assert.Equal("##tag", registry["r5"]);
+        Assert.Equal("#%%TEMP%\\x", registry["r6"]);
+        Assert.Contains(db.ReadTable("Environment"), r => r.Text("Name") == "=-*PATH" && r.Text("Value") == "[~];[INSTALLDIR]");
+        Assert.Equal("Tcpip[~]Dnscache[~][~]", db.ReadTable("ServiceInstall").Single().Text("Dependencies"));
+        var actions = db.ReadTable("CustomAction").ToDictionary(r => r.Text("Action"), r => r.Text("Target"));
+        Assert.Contains("-addstore -f TrustedPeople \"[#cert_c1]\"", actions["cert_c1_add"]);
+        Assert.Contains("/TR \"\\\"[#NotesExe]\\\" --clean \\\"x y\\\"\"", actions["task_t1"]);
+        Assert.Contains("'[USERPASSWORD]'", actions["user_u1"]);
+        Assert.Contains("USERPASSWORD", db.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'MsiHiddenProperties'"));
+        Assert.Equal(3, db.ReadTable("File").Count(r => r.Text("File").StartsWith("drv_")));
+
+        // Accounts must exist before services start, and every scheduled action must exist.
+        var order = db.ReadTable("InstallExecuteSequence").ToDictionary(r => r.Text("Action"), r => r.Int("Sequence"));
+        Assert.True(order["InstallFiles"] < order["group_g1"] && order["group_g1"] < order["user_u1"] && order["user_u1"] < order["InstallServices"]);
+        Assert.True(order["cert_c1_rm"] < order["RemoveFiles"]);
+        Assert.Equal(order.Count, order.Values.Distinct().Count());
+        foreach (var name in actions.Keys) Assert.Contains(name, order.Keys);
+    }
+
+    [Fact]
+    public async Task References_between_tables_are_complete()
+    {
+        using var sample = new Sample(true);
+        sample.Project.Msi.Ui = InstallerUi.Wizard;
+        sample.Project.Msi.LicensePath = sample.Write("licence.txt", "Be nice.\nThat is {all}.");
+        using var db = MsiDatabase.Open(await Build(sample));
+        var problems = MsiChecker.Check(db);
+        Assert.Empty(problems.Select(p => p.Message));
+    }
+
+    [Fact]
+    public async Task Component_codes_are_stable_across_builds()
+    {
+        using var sample = new Sample(true);
+        string[] Codes(string path) { using var db = MsiDatabase.Open(path); return [.. db.ReadTable("Component").Select(r => r.Text("ComponentId")).Order()]; }
+        var first = Codes(await Build(sample, "a.msi"));
+        sample.Project.Product.Version = "2.0.0";
+        Assert.Equal(first, Codes(await Build(sample, "b.msi")));
+        Assert.Equal(first.Length, first.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Table_edits_are_applied_on_every_build()
+    {
+        using var sample = new Sample();
+        sample.Project.TableEdits.Add(new() { Table = "Property", Keys = new() { ["Property"] = "MANUAL" }, Values = new() { ["Value"] = "yes" } });
+        sample.Project.TableEdits.Add(new() { Table = "IniFile", Keys = new() { ["IniFile"] = "ini1" }, Values = new() { ["FileName"] = "a.ini", ["Section"] = "s", ["Key"] = "k", ["Value"] = "v", ["Action"] = "0", ["Component_"] = "c_NotesExe" } });
+        sample.Project.TableEdits.Add(new() { Table = "InstallExecuteSequence", Action = TableEditAction.Delete, Keys = new() { ["Action"] = "RegisterUser" } });
+        using var db = MsiDatabase.Open(await Build(sample));
+        Assert.Equal("yes", db.QueryString("SELECT `Value` FROM `Property` WHERE `Property` = 'MANUAL'"));
+        Assert.Single(db.ReadTable("IniFile"));
+        Assert.DoesNotContain(db.ReadTable("InstallExecuteSequence"), r => r.Text("Action") == "RegisterUser");
+    }
+
+    [Fact]
+    public async Task Opening_and_saving_without_edits_changes_no_rows()
+    {
+        using var sample = new Sample(true);
+        sample.Project.Msi.Ui = InstallerUi.Wizard;
+        var path = await Build(sample);
+        var before = Dump(path);
+        var copy = Path.Combine(sample.Folder, "copy.msi");
+        using (var document = MsiDocument.Open(path)) document.Save(copy, CabCompression.MsZip, cancellationToken: Token);
+        Assert.Equal(before, Dump(copy));
+    }
+
+    [Fact]
+    public async Task Editing_an_msi_changes_only_what_was_edited()
+    {
+        using var sample = new Sample(true);
+        var path = await Build(sample);
+        var before = Dump(path).ToHashSet();
+        using (var document = MsiDocument.Open(path))
+        {
+            document.Model.Product.Name = "Renamed";
+            document.Model.Registry.First(r => r.Id == "r1").Value = "changed";
+            document.Model.Services[0].Start = ServiceStart.Manual;
+            document.Save(path, CabCompression.MsZip, cancellationToken: Token);
+        }
+        var after = Dump(path).ToHashSet();
+        Assert.Equal(["MsiServiceConfig", "Property", "Registry", "ServiceInstall"], before.Except(after).Concat(after.Except(before)).Select(l => l.Split('\t')[0]).Where(t => t != "_Validation").Distinct().Order());
+    }
+
+    [Fact]
+    public async Task Files_can_be_added_replaced_removed_and_extracted()
+    {
+        using var sample = new Sample();
+        var path = await Build(sample);
+        var added = sample.Write("new.txt", "brand new");
+        var replacement = sample.Write("replacement.exe", "version two");
+        using (var document = MsiDocument.Open(path))
+        {
+            document.Model.Files.First(f => f.Id == "NotesExe").SourcePath = replacement;
+            document.Model.Files.Remove(document.Model.Files.First(f => f.Id == "Readme"));
+            document.Model.Files.Add(new() { Id = "Added", SourcePath = added, Name = "new.txt", DirectoryId = "INSTALLDIR" });
+            document.Save(path, CabCompression.MsZip, cancellationToken: Token);
+        }
+        using (var document = MsiDocument.Open(path))
+        {
+            Assert.Equal(["Added", "NotesExe"], document.Model.Files.Select(f => f.Id).Order());
+            document.ExtractFiles(f => Path.Combine(sample.Folder, "x", f.Name), Token);
+            Assert.Equal("version two", File.ReadAllText(Path.Combine(sample.Folder, "x", "Notes.exe")));
+            Assert.Equal("brand new", File.ReadAllText(Path.Combine(sample.Folder, "x", "new.txt")));
+            Assert.Empty(MsiChecker.Check(document.Database).Select(p => p.Message));
+        }
+    }
+
+    [Fact]
+    public async Task Table_edits_do_not_lose_files_that_were_just_added()
+    {
+        using var sample = new Sample();
+        var path = await Build(sample);
+        using (var document = MsiDocument.Open(path))
+        {
+            document.Model.Files.Add(new() { Id = "Added", SourcePath = sample.Write("new.txt", "brand new"), Name = "new.txt", DirectoryId = "INSTALLDIR" });
+            document.Synchronize();
+            document.Database.Insert("Property", document.Database.GetColumns("Property"), [["DIRECT", "1"]]);
+            document.Reload();
+            document.Save(path, CabCompression.MsZip, cancellationToken: Token);
+            Assert.Contains(document.Model.Properties, p => p.Name == "DIRECT");
+            document.ExtractFiles(f => f.Id == "Added" ? Path.Combine(sample.Folder, "x.txt") : null, Token);
+        }
+        Assert.Equal("brand new", File.ReadAllText(Path.Combine(sample.Folder, "x.txt")));
+    }
+
+    [Fact]
+    public async Task High_compression_makes_a_smaller_package()
+    {
+        Assert.SkipWhen(Sample.IsWine, "Wine stores the files without compressing them.");
+        using var sample = new Sample();
+        sample.Write("bin/Notes.exe", string.Concat(Enumerable.Range(0, 200_000).Select(i => $"line {i % 977}\n")));
+        sample.Project.Msi.Compression = CabCompression.None;
+        var plain = new FileInfo(await Build(sample)).Length;
+        sample.Project.Msi.Compression = CabCompression.High;
+        var path = await Build(sample);
+        Assert.True(new FileInfo(path).Length < plain / 4);
+        using var document = MsiDocument.Open(path);
+        document.ExtractFiles(f => f.Id == "NotesExe" ? Path.Combine(sample.Folder, "out.exe") : null, Token);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(sample.Folder, "bin/Notes.exe")), File.ReadAllBytes(Path.Combine(sample.Folder, "out.exe")));
+    }
+
+    [Fact]
+    public async Task Transform_reproduces_the_edits_on_the_original()
+    {
+        Assert.SkipWhen(Sample.IsWine, "Wine does not implement MsiDatabaseGenerateTransform.");
+        using var sample = new Sample();
+        var path = await Build(sample);
+        var original = File.ReadAllBytes(path);
+        var mst = Path.Combine(sample.Folder, "custom.mst");
+        using (var document = MsiDocument.OpenTransform(path))
+        {
+            Assert.Throws<BuildException>(() => document.Save(mst, cancellationToken: Token));
+            document.Model.Properties.Add(new() { Id = "LICENSEKEY", Name = "LICENSEKEY", Value = "abc" });
+            document.Model.Registry.Add(new() { Id = "extra", Key = "Software\\Contoso", Name = "Managed", Type = RegistryValueType.DWord, Value = "1" });
+            document.Save(mst, cancellationToken: Token);
+        }
+        Assert.Equal(original, File.ReadAllBytes(path));
+        using (var plain = MsiDocument.Open(path)) Assert.DoesNotContain(plain.Model.Properties, p => p.Name == "LICENSEKEY");
+        using (var again = MsiDocument.OpenTransform(path, mst))
+        {
+            Assert.Equal("abc", again.Model.Properties.Single(p => p.Name == "LICENSEKEY").Value);
+            Assert.Equal("1", again.Model.Registry.Single().Value);
+            Assert.Empty(MsiChecker.Check(again.Database).Select(p => p.Message));
+        }
+    }
+
+    [Fact]
+    public async Task Items_added_to_an_existing_msi_are_scheduled()
+    {
+        using var sample = new Sample();
+        var path = await Build(sample);
+        using var document = MsiDocument.Open(path);
+        document.Model.CustomActions.Add(new() { Id = "n", Name = "NewAction", Target = "cmd.exe /c rem", Anchor = "InstallFiles" });
+        document.Model.ScheduledTasks.Add(new() { Id = "t", Name = "Job", FileId = "NotesExe" });
+        document.Synchronize();
+        var order = document.Database.ReadTable("InstallExecuteSequence").ToDictionary(r => r.Text("Action"), r => r.Int("Sequence"));
+        Assert.True(order["InstallFiles"] < order["NewAction"] && order["NewAction"] < order["CreateShortcuts"]);
+        Assert.Contains("task_t", order.Keys);
+        // Undoing the edits removes every trace.
+        document.Model.CustomActions.RemoveAt(document.Model.CustomActions.Count - 1);
+        document.Model.ScheduledTasks.Clear();
+        document.Synchronize();
+        Assert.DoesNotContain(document.Database.ReadTable("CustomAction"), r => r.Text("Action") is "NewAction" or "task_t");
+    }
+
+    [Fact]
+    public async Task Msi_converts_to_a_project_that_builds_again()
+    {
+        using var sample = new Sample(true);
+        var path = await Build(sample);
+        var folder = Directory.CreateDirectory(Path.Combine(sample.Folder, "converted")).FullName;
+        PackageProject project;
+        using (var document = MsiDocument.Open(path)) project = document.ConvertToProject(folder, Token);
+        project.Msi.Compression = CabCompression.MsZip;
+        var result = await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = Path.Combine(folder, "again.msi") }, cancellationToken: Token);
+        using var db = MsiDatabase.Open(result.Path);
+        using var first = MsiDatabase.Open(path);
+        Assert.Equal(first.ReadTable("File").Count, db.ReadTable("File").Count);
+        Assert.Equal(first.ReadTable("ServiceInstall").Count, db.ReadTable("ServiceInstall").Count);
+        Assert.Empty(MsiChecker.Check(db).Select(p => p.Message));
+    }
+
+    private static List<string> Dump(string path)
+    {
+        using var db = MsiDatabase.Open(path);
+        return [.. db.GetTables().SelectMany(t => db.ReadTable(t).Select(r => t + "\t" + string.Join('\t', r.Values.Select(v => v ?? "<null>")))).Order(StringComparer.Ordinal)];
+    }
+}

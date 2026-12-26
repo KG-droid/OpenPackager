@@ -1,0 +1,157 @@
+using System.Runtime.Versioning;
+using System.Xml;
+using System.Xml.Linq;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+
+namespace OpenPackager.Msix;
+
+/// <summary>An existing MSIX open for editing. The original's signature is dropped when saving, so sign the result again.</summary>
+[SupportedOSPlatform("windows")]
+public sealed class MsixDocument : PackageDocument
+{
+    private readonly string work = Directory.CreateTempSubdirectory("openpackager-").FullName;
+    private List<MsixPayload> payloads = [];
+    private XDocument manifest = null!;
+    private PackageProject original = null!;
+
+    public override DocumentKind Kind => DocumentKind.Msix;
+    public override PackageFormats SupportedFormats => PackageFormats.Msix;
+
+    /// <summary>Set when Registry.dat could not be read, in which case it is preserved unchanged.</summary>
+    public string? RegistryProblem { get; private set; }
+
+    public static MsixDocument Open(string path)
+    {
+        var document = new MsixDocument();
+        try { document.Load(Path.GetFullPath(path)); return document; }
+        catch { document.Dispose(); throw; }
+    }
+
+    private void Load(string path)
+    {
+        FilePath = path;
+        var folder = Path.Combine(work, Guid.NewGuid().ToString("N"));
+        payloads = MsixArchive.Extract(path, folder);
+        manifest = XDocument.Load(Path.Combine(folder, MsixArchive.ManifestName));
+        ReadModel();
+    }
+
+    private void ReadModel(IEnumerable<FileItem>? newFiles = null)
+    {
+        var project = new PackageProject { Formats = PackageFormats.Msix };
+        project.Directories.Add(new() { Id = PackageProject.InstallDirId, ParentId = DirectoryExtensions.Root, Name = "Package", IsImported = true });
+        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var payload in payloads)
+        {
+            if (payload.PackagePath is MsixRegistry.MachineHive or MsixRegistry.UserHive && RegistryProblem is null) continue;
+            var parts = payload.PackagePath.Split('\\');
+            var directory = parts.Length == 1 ? PackageProject.InstallDirId : project.GetOrAddDirectory(PackageProject.InstallDirId + "\\" + string.Join('\\', parts[..^1])).Id;
+            var id = "file_" + Names.Hash(payload.PackagePath.ToLowerInvariant());
+            ids[payload.PackagePath] = id;
+            project.Files.Add(new() { Id = id, IsImported = true, DirectoryId = directory, Name = parts[^1], Size = new FileInfo(payload.SourcePath).Length });
+        }
+        foreach (var file in newFiles ?? []) project.Files.Add(file);
+        ManifestEditor.Read(manifest, project, path => ids.GetValueOrDefault(path.Replace('/', '\\')));
+        try
+        {
+            var hives = payloads.Where(p => p.PackagePath is MsixRegistry.MachineHive or MsixRegistry.UserHive).ToList();
+            if (hives.Count > 0) foreach (var item in MsixRegistry.Read(Path.GetDirectoryName(hives[0].SourcePath)!)) project.Registry.Add(item);
+        }
+        catch (Exception ex) { RegistryProblem = ex.Message; }
+        original = ProjectSerializer.Clone(project);
+        Model = project;
+    }
+
+    /// <summary>The manifest including the edits made so far.</summary>
+    public string GetManifestText()
+    {
+        ApplyModel();
+        return manifest.Declaration + Environment.NewLine + manifest;
+    }
+
+    /// <summary>Replaces the manifest with edited text and reads the model from it again.</summary>
+    public void SetManifestText(string text)
+    {
+        XDocument parsed;
+        try { parsed = XDocument.Parse(text); }
+        catch (XmlException ex) { throw new BuildException($"The manifest is not valid XML. Line {ex.LineNumber}: {ex.Message}"); }
+        ManifestEditor.Read(parsed, new PackageProject(), _ => null); // Reports missing essentials before anything is replaced.
+        var (registry, files) = (Model.Registry.ToList(), Model.Files.ToList());
+        manifest = parsed;
+        ReadModel(files.Where(f => !f.IsImported));
+        // Edits outside the manifest stay pending.
+        foreach (var file in Model.Files.Where(f => f.IsImported && files.All(x => x.Id != f.Id)).ToList()) Model.Files.Remove(file);
+        foreach (var file in files.Where(f => f.IsImported && f.SourcePath.Length > 0)) if (Model.Files.FirstOrDefault(f => f.Id == file.Id) is { } match) match.SourcePath = file.SourcePath;
+        Model.Registry.Clear();
+        foreach (var item in registry) Model.Registry.Add(item);
+    }
+
+    private void ApplyModel()
+    {
+        ManifestEditor.Update(manifest, original, Model, id => PathOf(id));
+        // The manifest now matches the model. Files and registry entries are compared again when saving.
+        var baseline = ProjectSerializer.Clone(Model);
+        baseline.Files = original.Files;
+        baseline.Registry = original.Registry;
+        original = baseline;
+    }
+
+    private string? PathOf(string fileId)
+    {
+        if (Model.Files.FirstOrDefault(f => f.Id == fileId) is not { } file || Model.GetMsixPath(file.DirectoryId) is not { } folder) return null;
+        return folder.Length > 0 ? folder + "\\" + file.Name : file.Name;
+    }
+
+    public override void Save(string path, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        path = Path.GetFullPath(path);
+        ApplyModel();
+        var stored = payloads.ToDictionary(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()), p => p.SourcePath);
+        var files = new List<MsixPayload>();
+        foreach (var file in Model.Files)
+        {
+            var target = PathOf(file.Id) ?? throw new BuildException($"'{file.Name}' has no folder.");
+            var source = file.SourcePath.Length > 0 ? Path.Combine(BaseFolder, file.SourcePath) : stored.GetValueOrDefault(file.Id) ?? throw new BuildException($"The content of '{file.Name}' is missing.");
+            files.Add(new(target, source));
+        }
+        var hives = payloads.Where(p => p.PackagePath is MsixRegistry.MachineHive or MsixRegistry.UserHive).ToList();
+        if (RegistryProblem is null) files.AddRange(UpdateRegistry(hives));
+        var temp = path + ".saving";
+        try { MsixArchive.Write(temp, files, manifest, progress, cancellationToken); File.Move(temp, path, true); }
+        finally { File.Delete(temp); }
+        Load(path);
+        progress?.Report(new($"Saved {path}", 1));
+    }
+
+    private IEnumerable<MsixPayload> UpdateRegistry(List<MsixPayload> hives)
+    {
+        static string Signature(RegistryItem r) => $"{r.Root}|{r.Key}|{r.Name}|{r.Type}|{r.Value}";
+        var (before, after) = (original.Registry.ToDictionary(Signature), Model.Registry.DistinctBy(Signature).ToDictionary(Signature));
+        var removed = before.Where(b => !after.ContainsKey(b.Key)).Select(b => b.Value).ToList();
+        var added = after.Where(a => !before.ContainsKey(a.Key)).Select(a => a.Value).ToList();
+        if (removed.Count + added.Count == 0) return hives;
+        var folder = Directory.CreateDirectory(Path.Combine(work, "hives" + Guid.NewGuid().ToString("N"))).FullName;
+        foreach (var hive in hives) File.Copy(hive.SourcePath, Path.Combine(folder, hive.PackagePath));
+        MsixRegistry.Update(folder, removed, added);
+        return Directory.EnumerateFiles(folder).Select(f => new MsixPayload(Path.GetFileName(f), f)).ToList();
+    }
+
+    public void ExtractFiles(Func<FileItem, string?> target)
+    {
+        var stored = payloads.ToDictionary(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()), p => p.SourcePath);
+        foreach (var file in Model.Files)
+        {
+            if (target(file) is not { } path) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Copy(file.SourcePath.Length > 0 ? Path.Combine(BaseFolder, file.SourcePath) : stored[file.Id], path, true);
+        }
+    }
+
+    public override void Dispose()
+    {
+        try { Directory.Delete(work, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        base.Dispose();
+    }
+}

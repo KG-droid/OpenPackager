@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.FeaturesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:FeaturesPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Features}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:FeatureItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Title}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Title"><TextBox Text="{Binding Editor.Selected.Title}" /></c:Field>
+        <c:Field Label="Description"><TextBox Text="{Binding Editor.Selected.Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" /></c:Field>
+        <c:Field Label="Part of"><c:ChoiceBox ItemsSource="{Binding ParentChoices}" Value="{Binding Editor.Selected.ParentId}" PlaceholderText="None" /></c:Field>
+        <StackPanel><CheckBox Content="Install unless the user turns it off" IsChecked="{Binding Editor.Selected.InstallByDefault}" /><CheckBox Content="Always install; cannot be turned off" IsChecked="{Binding Editor.Selected.Required}" /></StackPanel>
+        <TextBlock Classes="muted" FontSize="12" Text="Choose the feature of a file, service or other item on its own page. People can pick features when the setup wizard is on." />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

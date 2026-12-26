@@ -1,1 +1,55 @@
 # OpenPackager
+
+A free, open-source Windows app for creating and editing MSI and MSIX packages, and for making MSI transforms.
+
+- **One project, two formats.** Build an MSI, an MSIX or both. The filter at the top of the navigation bar shows the pages for one format or for both.
+- **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
+- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, users and groups, requirements, properties, custom actions, a table editor and the MSIX manifest.
+- **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash.
+- **Made for automation too.** The engine is a set of libraries, with a command line on top.
+
+## Build
+
+Open `OpenPackager.slnx` in a Visual Studio version that supports .NET 11, set `OpenPackager.App` as the startup project and press F5. Or:
+
+```
+dotnet run --project src/OpenPackager.App
+dotnet run --project tests/OpenPackager.Tests
+dotnet run --project tests/OpenPackager.App.Tests
+```
+
+## Projects
+
+| Project | Purpose |
+| --- | --- |
+| `OpenPackager.Core` | The project model, `.opkg` files, validation and signing |
+| `OpenPackager.Msi` | Reads, builds and edits MSI files and transforms through Windows Installer (`msi.dll`) |
+| `OpenPackager.Msix` | Reads, builds and edits MSIX files |
+| `OpenPackager.Cli` | `opkg`, the command line |
+| `OpenPackager.App` | The Avalonia desktop app |
+
+## Automate
+
+```
+opkg new Contoso.opkg --name "Contoso Desk" --manufacturer Contoso --from publish --exe Contoso.exe
+opkg build Contoso.opkg --version 2.4.0 --out artifacts
+opkg set Contoso.msi MODE=quiet --out Contoso.mst
+```
+
+Run `opkg help` for all commands. From code:
+
+```csharp
+var project = ProjectSerializer.Load("Contoso.opkg");
+var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environment.CurrentDirectory), new BuildOptions());
+```
+
+## Good to know
+
+- An MSIX must be signed before Windows installs it. The Signing page can create a test certificate and download Microsoft's SignTool from nuget.org.
+- Drivers, certificates, scheduled tasks and accounts are installed by custom actions that call `pnputil`, `certutil`, `schtasks` and Windows PowerShell. An MSIX cannot contain them; the build says what it leaves out.
+- Do not put passwords in a package. Use a property such as `[SERVICEPASSWORD]` and pass its value when installing. Service passwords typed into a project are also part of its recovery copy; the signing password is never saved.
+- If the window stays blank in a virtual machine, set `OPENPACKAGER_SOFTWARE_RENDERING=1`.
+
+## Licence
+
+MIT. Built with [Avalonia](https://avaloniaui.net) and the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet), both MIT.

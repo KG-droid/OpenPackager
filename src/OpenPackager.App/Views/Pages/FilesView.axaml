@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.FilesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:FilesPage">
+  <Grid ColumnDefinitions="250,12,*,Auto">
+    <Border Classes="card" Padding="0" ClipToBounds="True">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="14,8,6,4" LastChildFill="False">
+          <TextBlock Text="Folders" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveFolderCommand}" ToolTip.Tip="Remove folder" AutomationProperties.Name="Remove folder"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+          <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RenameFolderCommand}" ToolTip.Tip="Rename folder" AutomationProperties.Name="Rename folder"><PathIcon Data="{StaticResource Icon.Edit}" /></Button>
+          <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding NewFolderCommand}" ToolTip.Tip="New folder" AutomationProperties.Name="New folder"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button>
+        </DockPanel>
+        <Button DockPanel.Dock="Bottom" Classes="quiet" Margin="8" HorizontalAlignment="Stretch">
+          <Button.Flyout><Flyout Placement="TopEdgeAlignedLeft"><ScrollViewer MaxHeight="420"><ItemsControl ItemsSource="{Binding Locations}"><ItemsControl.ItemTemplate><DataTemplate DataType="m:WellKnownFolder">
+            <Button Classes="quiet" HorizontalAlignment="Stretch" Command="{Binding $parent[UserControl].((vm:FilesPage)DataContext).AddLocationCommand}" CommandParameter="{Binding}" Content="{Binding DisplayName}" />
+          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Flyout></Button.Flyout>
+          <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Another place on the computer" /></StackPanel>
+        </Button>
+        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedFolder}" Margin="4,0">
+          <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:FolderNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
+          <TreeView.ItemTemplate>
+            <TreeDataTemplate DataType="vm:FolderNode" ItemsSource="{Binding Children}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding FileCount}" IsVisible="{Binding FileCount}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <PathIcon Data="{StaticResource Icon.Open}" Margin="0,0,8,0" Foreground="{DynamicResource Op.Muted}" IsVisible="{Binding !IsInstallFolder}" />
+                <PathIcon Data="{StaticResource Icon.Package}" Margin="0,0,8,0" Foreground="{DynamicResource Op.Accent}" IsVisible="{Binding IsInstallFolder}" ToolTip.Tip="Install folder [INSTALLDIR]" />
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </TreeDataTemplate>
+          </TreeView.ItemTemplate>
+        </TreeView>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Column="2">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+        <Button Classes="accent" Command="{Binding AddFilesCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add files" /></StackPanel></Button>
+        <Button Margin="8,0,0,0" IsVisible="{Binding CanLink}"><Button.Flyout><MenuFlyout><MenuItem Header="Keep a folder in sync" Command="{Binding LinkFolderCommand}" /><MenuItem Header="Add the files of a folder once" Command="{Binding CopyFolderCommand}" /></MenuFlyout></Button.Flyout><TextBlock Text="Add folder" /></Button>
+        <Button Margin="8,0,0,0" IsVisible="{Binding IsPackage}" Command="{Binding CopyFolderCommand}" Content="Add folder" />
+        <Button Margin="8,0,0,0" IsVisible="{Binding IsPackage}" Command="{Binding ExtractSelectedCommand}" Content="Extract" />
+        <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RemoveFilesCommand}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove files"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+        <TextBox DockPanel.Dock="Right" Width="170" Margin="0,0,4,0" PlaceholderText="Search all files" Text="{Binding SearchText}" />
+      </DockPanel>
+      <Border x:Name="DropArea" Classes="card" Padding="0" ClipToBounds="True">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding FolderPath}" Margin="14,10" />
+          <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Links}">
+            <ItemsControl.ItemTemplate><DataTemplate DataType="m:FolderSource">
+              <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="8,0,8,8" Background="{DynamicResource Op.AccentSoft}" Command="{Binding $parent[UserControl].((vm:FilesPage)DataContext).EditLinkCommand}" CommandParameter="{Binding}">
+                <DockPanel><PathIcon Data="{StaticResource Icon.FolderLink}" Foreground="{DynamicResource Op.Accent}" Margin="0,0,10,0" /><TextBlock DockPanel.Dock="Right" Classes="detail" Text="In sync" VerticalAlignment="Center" Margin="10,0,0,0" /><TextBlock Text="{Binding SourceFolder}" TextTrimming="PathSegmentEllipsis" /></DockPanel>
+              </Button>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Panel>
+            <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Extended" IsVisible="{Binding !IsEmpty}">
+              <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Name" Width="*" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate DataType="vm:FileRow"><DockPanel Margin="12,0,4,0"><PathIcon DockPanel.Dock="Right" Data="{StaticResource Icon.FolderLink}" Width="13" Height="13" Foreground="{DynamicResource Op.Muted}" IsVisible="{Binding IsLinked}" ToolTip.Tip="From a folder in sync" /><TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></DockPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTextColumn Header="Size" Width="90" Binding="{Binding Size, Converter={x:Static s:Text.Size}}" SortMemberPath="Size" x:DataType="vm:FileRow" />
+                <DataGridTextColumn Header="Source" Width="*" Binding="{Binding Source}" x:DataType="vm:FileRow" />
+              </DataGrid.Columns>
+            </DataGrid>
+            <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" MaxWidth="340" Margin="20">
+              <PathIcon Width="30" Height="30" Data="{StaticResource Icon.Files}" Foreground="{DynamicResource Op.Muted}" />
+              <TextBlock Text="Nothing in this folder" FontWeight="SemiBold" TextAlignment="Center" Margin="0,6,0,0" />
+              <TextBlock Classes="muted" TextAlignment="Center" Text="Drop files or folders here from Explorer, or use the buttons above." />
+            </StackPanel>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+
+    <Border Grid.Column="3" Classes="card" Margin="12,0,0,0" Padding="0" Width="320" IsVisible="{Binding HasSelection}">
+      <ScrollViewer>
+        <Panel Margin="18">
+          <StackPanel Spacing="16" IsVisible="{Binding SelectedFile, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <c:Field Label="Name"><TextBox Text="{Binding SelectedFile.Name}" /></c:Field><c:Field Label="Source"><StackPanel Spacing="8"><TextBlock Classes="muted" FontSize="12" Text="{Binding SelectedRow.Source}" /><Button Content="Replace with another file" Command="{Binding ReplaceFileCommand}" /></StackPanel></c:Field><c:Field Label="Version" IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding SelectedFile.Version}" PlaceholderText="Read from the file" /></c:Field><c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding SelectedFile.FeatureId}" PlaceholderText="" /></c:Field><c:Field Label="Options" IsVisible="{Binding Workspace.ShowMsi}"><StackPanel><CheckBox Content="Read-only" IsChecked="{Binding SelectedFile.ReadOnly}" /><CheckBox Content="Hidden" IsChecked="{Binding SelectedFile.Hidden}" /><CheckBox Content="Setup fails without this file" IsChecked="{Binding SelectedFile.Vital}" /><CheckBox Content="Keep when uninstalling" IsChecked="{Binding SelectedFile.KeepOnUninstall}" /><CheckBox Content="Never overwrite an existing file" IsChecked="{Binding SelectedFile.NeverOverwrite}" /></StackPanel></c:Field>
+          </StackPanel>
+          <StackPanel Spacing="16" IsVisible="{Binding SelectedLink, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Classes="muted" Text="These files are collected again at every build." />
+            <c:Field Label="Folder"><c:PathBox Value="{Binding SelectedLink.SourceFolder}" /></c:Field><c:Field Label="Include" Hint="Patterns separated by semicolons. **/* means everything."><TextBox Text="{Binding SelectedLink.Include}" PlaceholderText="**/*" /></c:Field><c:Field Label="Leave out"><TextBox Text="{Binding SelectedLink.Exclude}" PlaceholderText="**/*.pdb;**/*.log" /></c:Field><c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding SelectedLink.FeatureId}" PlaceholderText="" /></c:Field>
+            <Button Content="Remove folder" Command="{Binding RemoveLinkCommand}" CommandParameter="{Binding SelectedLink}" />
+          </StackPanel>
+        </Panel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

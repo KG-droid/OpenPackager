@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ActionsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ActionsPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Actions}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:CustomActionItem"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="detail" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding Anchor, Converter={x:Static s:Text.OneLine}}" /><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Kind, Converter={x:Static s:Text.Enum}}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="What it does"><ComboBox ItemsSource="{x:Static s:Text.ActionKinds}" SelectedItem="{Binding Editor.Selected.Kind}" /></c:Field>
+        <c:Field Label="Program" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=RunInstalledFile}"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Editor.Selected.Source}" PlaceholderText="Choose an installed file" /></c:Field>
+        <c:Field Label="Program file" Hint="Stored in the MSI and deleted after it ran." IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=RunEmbeddedExe}"><c:PathBox Value="{Binding Editor.Selected.Source}" Kind="{x:Static s:FileKind.Program}" /></c:Field>
+        <c:Field Label="Library file" Hint="Stored in the MSI. It must export a function made for Windows Installer." IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=CallEmbeddedDll}"><c:PathBox Value="{Binding Editor.Selected.Source}" Kind="{x:Static s:FileKind.Library}" /></c:Field>
+        <c:Field Label="Property" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=SetProperty}"><TextBox Text="{Binding Editor.Selected.Source}" PlaceholderText="MYPROPERTY" /></c:Field>
+        <c:Field Label="Folder" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=SetDirectory}"><c:ChoiceBox ItemsSource="{Binding Workspace.FolderChoices}" Value="{Binding Editor.Selected.Source}" PlaceholderText="" /></c:Field>
+        <c:Field Label="Source" IsVisible="{Binding Editor.Selected.Kind, Converter={x:Static s:Text.Is}, ConverterParameter=Other}"><TextBox Text="{Binding Editor.Selected.Source}" /></c:Field>
+        <c:Field Label="{Binding TargetLabel}" Hint="{Binding TargetHint}" IsVisible="{Binding ShowTarget}"><TextBox Classes="mono" Text="{Binding Editor.Selected.Target}" AcceptsReturn="{Binding IsMultiline}" TextWrapping="Wrap" MinHeight="{Binding IsMultiline, Converter={x:Static s:Text.EditorHeight}}" /></c:Field>
+        <c:Field Label="When" IsVisible="{Binding HasTiming}"><ComboBox ItemsSource="{x:Static s:Text.Timings}" SelectedItem="{Binding Editor.Selected.Timing}" /></c:Field>
+        <Grid ColumnDefinitions="100,10,*"><c:Field Label="Position"><ComboBox ItemsSource="{x:Static s:Text.Positions}" SelectedItem="{Binding Editor.Selected.Position}" /></c:Field><c:Field Grid.Column="2" Label="Of this step"><c:ChoiceBox ItemsSource="{Binding AnchorChoices}" Value="{Binding Editor.Selected.Anchor}" PlaceholderText="" /></c:Field></Grid>
+        <c:Field Label="Runs during"><ComboBox ItemsSource="{x:Static s:Text.Sequences}" SelectedItem="{Binding Editor.Selected.Sequence}" /></c:Field>
+        <c:Field Label="Only if"><c:ChoiceBox ItemsSource="{Binding ConditionPresets}" Value="{Binding Editor.Selected.Condition}" PlaceholderText="Custom condition" /></c:Field>
+        <c:Field Label="Condition"><TextBox Text="{Binding Editor.Selected.Condition}" PlaceholderText="Always" Classes="mono" TextWrapping="Wrap" /></c:Field>
+        <StackPanel IsVisible="{Binding RunsProgram}"><CheckBox Content="Run as Local System" IsChecked="{Binding Editor.Selected.RunAsSystem}" IsVisible="{Binding Editor.Selected.Timing, Converter={x:Static s:Text.IsNot}, ConverterParameter=Immediate}" /><CheckBox Content="Continue when it fails" IsChecked="{Binding Editor.Selected.IgnoreExitCode}" /><CheckBox Content="Do not wait for it to finish" IsChecked="{Binding Editor.Selected.DoNotWait}" /><CheckBox Content="Keep its command line out of the log" IsChecked="{Binding Editor.Selected.HideFromLog}" /></StackPanel>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

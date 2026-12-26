@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ManifestView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ManifestPage">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12" IsVisible="{Binding CanEdit}"><Button Classes="accent" Content="Apply changes" Command="{Binding ApplyCommand}" IsEnabled="{Binding IsChanged}" /><Button Content="Revert" Command="{Binding RevertCommand}" IsEnabled="{Binding IsChanged}" /></StackPanel>
+    <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" IsVisible="{Binding HasProblem}"><SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{DynamicResource Op.Error}" /></Border>
+    <TextBox Classes="mono" Text="{Binding Xml}" IsReadOnly="{Binding IsReadOnly}" AcceptsReturn="True" AcceptsTab="True" FontSize="12" Padding="14" VerticalContentAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Manifest XML" />
+  </DockPanel>
+</UserControl>

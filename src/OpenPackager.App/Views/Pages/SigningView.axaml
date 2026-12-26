@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.SigningView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:SigningPage">
+  <ScrollViewer>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="800" /></Grid.ColumnDefinitions><StackPanel Spacing="14" Margin="0,0,12,24">
+      <Border Classes="card"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Certificate" />
+        <c:Field Label="Sign packages with"><ComboBox ItemsSource="{x:Static s:Text.SigningSources}" SelectedItem="{Binding Signing.Source}" /></c:Field>
+        <StackPanel Spacing="16" IsVisible="{Binding Signing.Source, Converter={x:Static s:Text.Is}, ConverterParameter=PfxFile}"><c:Field Label="Certificate file"><c:PathBox Value="{Binding Signing.PfxPath}" Kind="{x:Static s:FileKind.Pfx}" /></c:Field><c:Field Label="Password" Hint="Never saved. Build scripts can set OPENPACKAGER_PFX_PASSWORD instead."><TextBox PasswordChar="&#x2022;" Text="{Binding Signing.PfxPassword}" /></c:Field></StackPanel>
+        <c:Field Label="Certificate" Hint="Code signing certificates in your personal store." IsVisible="{Binding Signing.Source, Converter={x:Static s:Text.Is}, ConverterParameter=CertificateStore}"><c:ChoiceBox ItemsSource="{Binding StoreCertificates}" Value="{Binding Signing.Thumbprint}" PlaceholderText="Choose a certificate" /></c:Field>
+        <c:Field Label="Timestamp server" Hint="Keeps the signature valid after the certificate expires." IsVisible="{Binding Signing.Source, Converter={x:Static s:Text.IsNot}, ConverterParameter=None}"><TextBox Text="{Binding Signing.TimestampUrl}" /></c:Field>
+        <StackPanel Orientation="Horizontal" Spacing="8"><Button IsVisible="{Binding Signing.Source, Converter={x:Static s:Text.IsNot}, ConverterParameter=None}" Content="Use its subject as MSIX publisher" Command="{Binding MatchPublisherCommand}" /><Button Content="Create a test certificate" Command="{Binding CreateTestCertificateCommand}" /><Button Content="Sign an existing package" Command="{Binding SignFileCommand}" /></StackPanel>
+      </StackPanel></Border>
+      <Border Classes="card"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="SignTool" />
+        <TextBlock Classes="muted" Text="{Binding SignToolText}" />
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding !HasSignTool}"><Button Content="Download from nuget.org" Command="{Binding DownloadSignToolCommand}" /></StackPanel>
+      </StackPanel></Border>
+    </StackPanel></Grid>
+  </ScrollViewer>
+</UserControl>

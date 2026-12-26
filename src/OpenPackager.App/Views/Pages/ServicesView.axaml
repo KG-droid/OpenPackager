@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ServicesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ServicesPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Services}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:ServiceItem"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="detail" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding Start, Converter={x:Static s:Text.Enum}}" /><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding DisplayName}" /><TextBlock Classes="detail" Text="{Binding Name}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Service name" Hint="Used by commands such as sc and net start."><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="Display name"><TextBox Text="{Binding Editor.Selected.DisplayName}" /></c:Field>
+        <c:Field Label="Description" IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Editor.Selected.Description}" TextWrapping="Wrap" AcceptsReturn="True" /></c:Field>
+        <c:Field Label="Program"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Editor.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
+        <c:Field Label="Arguments"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Start"><ComboBox ItemsSource="{x:Static s:Text.ServiceStarts}" SelectedItem="{Binding Editor.Selected.Start}" /></c:Field>
+        <c:Field Label="Runs as"><ComboBox ItemsSource="{x:Static s:Text.ServiceAccounts}" SelectedItem="{Binding Editor.Selected.Account}" /></c:Field>
+        <c:Field Label="Account" IsVisible="{Binding Editor.Selected.Account, Converter={x:Static s:Text.Is}, ConverterParameter=Custom}"><TextBox Text="{Binding Editor.Selected.UserName}" PlaceholderText="DOMAIN\user" /></c:Field>
+        <c:Field Label="Password" Hint="Use a property such as [SERVICEPASSWORD] and give its value when installing. Text typed here can be read by anyone who has the package." IsVisible="{Binding Editor.Selected.Account, Converter={x:Static s:Text.Is}, ConverterParameter=Custom}"><TextBox Text="{Binding Editor.Selected.Password}" PlaceholderText="[SERVICEPASSWORD]" /></c:Field>
+        <c:Field Label="Needs these services" Hint="Names separated by semicolons."><TextBox Text="{Binding Editor.Selected.Dependencies}" PlaceholderText="Tcpip;Dnscache" /></c:Field>
+        <c:Field Label="During setup" IsVisible="{Binding Workspace.ShowMsi}"><StackPanel><CheckBox Content="Start after installing" IsChecked="{Binding Editor.Selected.StartOnInstall}" /><CheckBox Content="Stop before removing" IsChecked="{Binding Editor.Selected.StopOnUninstall}" /><CheckBox Content="Delete when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" /><CheckBox Content="Restart after a failure" IsChecked="{Binding Editor.Selected.RestartOnFailure}" /></StackPanel></c:Field>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

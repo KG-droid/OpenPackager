@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.MainWindow"
+        xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle, FallbackValue=OpenPackager}" Icon="/Assets/icon.ico" Width="1280" Height="820" MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="48">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding Workspace.SaveCommand, FallbackValue={x:Null}}" />
+    <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding Workspace.SaveAsCommand, FallbackValue={x:Null}}" />
+    <KeyBinding Gesture="F5" Command="{Binding Workspace.ShowBuildCommand, FallbackValue={x:Null}}" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
+  </Window.KeyBindings>
+  <Panel>
+    <DockPanel>
+      <Panel DockPanel.Dock="Top" Height="48">
+        <Border Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
+        <DockPanel Margin="10,0,146,0" LastChildFill="False" VerticalAlignment="Center">
+          <Button Classes="quiet" Command="{Binding GoHomeCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip.Tip="Start page">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Image Source="/Assets/icon.png" Width="20" Height="20" /><TextBlock Text="OpenPackager" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource Op.Text}" /></StackPanel>
+          </Button>
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0,0,0" IsVisible="{Binding HasWorkspace}" IsHitTestVisible="False">
+            <Border Width="1" Height="18" Background="{DynamicResource Op.Line}" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding Workspace.DisplayTitle, FallbackValue=''}" FontWeight="Medium" VerticalAlignment="Center" MaxWidth="280" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="detail" Text="{Binding Workspace.KindText, FallbackValue=''}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Classes="quiet icon" DockPanel.Dock="Right" Click="ToggleTheme" ToolTip.Tip="Light or dark" AutomationProperties.Name="Switch theme"><PathIcon Data="{StaticResource Icon.Moon}" /></Button>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="0,0,8,0" IsVisible="{Binding HasWorkspace}">
+            <Button Classes="quiet icon" Command="{Binding Workspace.UndoCommand, FallbackValue={x:Null}}" ToolTip.Tip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"><PathIcon Data="{StaticResource Icon.Undo}" /></Button>
+            <Button Classes="quiet icon" Command="{Binding Workspace.RedoCommand, FallbackValue={x:Null}}" ToolTip.Tip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo"><PathIcon Data="{StaticResource Icon.Redo}" /></Button>
+            <SplitButton Command="{Binding Workspace.SaveCommand, FallbackValue={x:Null}}" Content="{Binding Workspace.SaveLabel, FallbackValue='Save'}" ToolTip.Tip="Ctrl+S" Margin="6,0,0,0" MinHeight="32" FontSize="13">
+              <SplitButton.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="Save as..." Command="{Binding Workspace.SaveAsCommand, FallbackValue={x:Null}}" /></MenuFlyout></SplitButton.Flyout>
+            </SplitButton>
+            <Button Classes="accent" Margin="4,0,0,0" Command="{Binding Workspace.ShowBuildCommand, FallbackValue={x:Null}}" IsVisible="{Binding Workspace.IsProject, FallbackValue=False}" ToolTip.Tip="F5" Content="Build" />
+          </StackPanel>
+        </DockPanel>
+      </Panel>
+      <ContentControl Content="{Binding Current}" />
+    </DockPanel>
+
+    <Border x:Name="Toast" x:DataType="s:WindowShell" IsVisible="{Binding HasMessage}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,48" Padding="16,10" CornerRadius="8" MaxWidth="640"
+            Background="{DynamicResource Op.Text}" BoxShadow="0 6 24 0 #40000000">
+      <TextBlock Text="{Binding Message}" Foreground="{DynamicResource Op.Surface}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    </Border>
+
+    <Border x:Name="Overlay" x:DataType="s:WindowShell" IsVisible="{Binding HasDialog}" Background="{DynamicResource Op.Scrim}">
+      <Border Classes="card" Width="460" Padding="24" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 16 48 0 #50000000" DataContext="{Binding Current}" x:DataType="s:Dialog" KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel Spacing="14">
+          <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <ScrollViewer MaxHeight="320" IsVisible="{Binding HasText}"><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource Op.Muted}" /></ScrollViewer>
+          <StackPanel Spacing="6" IsVisible="{Binding HasInput}"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /><TextBox x:Name="Input" Text="{Binding Input}" /></StackPanel>
+          <StackPanel Spacing="8" IsVisible="{Binding IsProgress}"><ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction}" IsIndeterminate="{Binding IsIndeterminate}" /><TextBlock Classes="detail" Text="{Binding Status}" /></StackPanel>
+          <ItemsControl ItemsSource="{Binding Buttons}" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate DataType="s:DialogButton"><Button Classes.accent="{Binding IsDefault}" IsDefault="{Binding IsDefault}" Content="{Binding Text}" Command="{Binding Command}" /></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Panel>
+</Window>

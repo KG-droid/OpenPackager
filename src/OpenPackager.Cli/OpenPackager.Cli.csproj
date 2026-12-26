@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>opkg</AssemblyName>
+    <Description>Command line tool for building and editing MSI and MSIX packages.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenPackager.Msi\OpenPackager.Msi.csproj" />
+    <ProjectReference Include="..\OpenPackager.Msix\OpenPackager.Msix.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.BuildView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:BuildPage">
+  <UserControl.Styles><Style Selector="PathIcon.error"><Setter Property="Foreground" Value="{DynamicResource Op.Error}" /></Style></UserControl.Styles>
+  <ScrollViewer>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="800" /></Grid.ColumnDefinitions><StackPanel Spacing="14" Margin="0,0,12,24">
+      <Border Classes="card" IsVisible="{Binding Workspace.IsProject}"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Create" />
+        <StackPanel Orientation="Horizontal" Spacing="22"><CheckBox Content="MSI package" IsChecked="{Binding BuildMsi}" /><CheckBox Content="MSIX package" IsChecked="{Binding BuildMsix}" /></StackPanel>
+        <c:Field Label="Output folder"><c:PathBox Value="{Binding Output.Folder}" /></c:Field>
+        <c:Field Label="File name" Hint="${Name}, ${Version} and ${Architecture} are filled in."><TextBox Text="{Binding Output.FileName}" /></c:Field>
+        <StackPanel Orientation="Horizontal"><Button Classes="accent" Command="{Binding BuildCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Build}" /><TextBlock Text="Build" /></StackPanel></Button></StackPanel>
+        <ItemsControl ItemsSource="{Binding Results}" IsVisible="{Binding HasResults}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:BuildOutput">
+          <Border Classes="note" Margin="0,0,0,8"><DockPanel><Button DockPanel.Dock="Right" Content="Show in folder" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).ShowOutputCommand}" CommandParameter="{Binding}" /><c:FormatBadge Formats="{Binding Format}" Margin="0,0,10,0" /><StackPanel><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Size, Converter={x:Static s:Text.Size}}" /></StackPanel></DockPanel></Border>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></Border>
+      <Border Classes="card"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Problems" />
+        <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding NoProblems}"><PathIcon Data="{StaticResource Icon.Check}" Foreground="{DynamicResource Op.Success}" /><TextBlock Text="No problems found" /></StackPanel>
+        <ItemsControl ItemsSource="{Binding Workspace.Problems}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:Diagnostic">
+          <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,7" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).Workspace.OpenProblemCommand}" CommandParameter="{Binding}">
+            <DockPanel><PathIcon Data="{Binding Severity, Converter={x:Static s:Text.SeverityIcon}}" Foreground="{DynamicResource Op.Warning}" Classes.error="{Binding Severity, Converter={x:Static s:Text.Is}, ConverterParameter=Error}" Margin="0,1,10,0" VerticalAlignment="Top" /><TextBlock Text="{Binding Message}" TextWrapping="Wrap" /></DockPanel>
+          </Button>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></Border>
+      <Border Classes="card" IsVisible="{Binding IsMsi}"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Check the tables" />
+        <TextBlock Classes="muted" Text="Looks for broken references, missing sequence entries and other structural mistakes in the MSI." />
+        <StackPanel Orientation="Horizontal" Spacing="12"><Button Content="Check now" Command="{Binding CheckPackageCommand}" /><TextBlock Text="{Binding CheckText}" VerticalAlignment="Center" /></StackPanel>
+        <ItemsControl ItemsSource="{Binding CheckResults}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:Diagnostic">
+          <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,7" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).Workspace.OpenProblemCommand}" CommandParameter="{Binding}">
+            <DockPanel><PathIcon Data="{Binding Severity, Converter={x:Static s:Text.SeverityIcon}}" Foreground="{DynamicResource Op.Warning}" Classes.error="{Binding Severity, Converter={x:Static s:Text.Is}, ConverterParameter=Error}" Margin="0,1,10,0" VerticalAlignment="Top" /><TextBlock Text="{Binding Message}" TextWrapping="Wrap" /></DockPanel>
+          </Button>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></Border>
+      <Border Classes="card" IsVisible="{Binding IsPackage}"><StackPanel Spacing="16">
+        <TextBlock Classes="section" Text="Take it apart" />
+        <TextBlock Classes="muted" Text="A project can build an MSI and an MSIX from the same content." />
+        <StackPanel Orientation="Horizontal" Spacing="8"><Button Command="{Binding ExtractAllCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Export}" /><TextBlock Text="Extract all files" /></StackPanel></Button><Button IsVisible="{Binding IsMsi}" Command="{Binding ConvertCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Package}" /><TextBlock Text="Convert to a project" /></StackPanel></Button></StackPanel>
+      </StackPanel></Border>
+    </StackPanel></Grid>
+  </ScrollViewer>
+</UserControl>

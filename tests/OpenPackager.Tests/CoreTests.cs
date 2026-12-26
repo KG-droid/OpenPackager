@@ -1,0 +1,125 @@
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Msi.Building;
+
+namespace OpenPackager.Tests;
+
+public class CoreTests
+{
+    [Fact]
+    public void Project_round_trips_through_json()
+    {
+        using var sample = new Sample(true);
+        var json = ProjectSerializer.Serialize(sample.Project);
+        Assert.Equal(json, ProjectSerializer.Serialize(ProjectSerializer.Deserialize(json)));
+        Assert.Equal(Enumerable.Count(sample.Project.Registry), ProjectSerializer.Deserialize(json).Registry.Count);
+    }
+
+    [Fact]
+    public void Signing_password_is_never_saved()
+    {
+        var project = PackageProject.CreateNew();
+        project.Signing.PfxPassword = "top-secret-value";
+        Assert.DoesNotContain("top-secret-value", ProjectSerializer.Serialize(project));
+        Assert.Equal("top-secret-value", ProjectSerializer.Clone(project).Signing.PfxPassword);
+    }
+
+    [Fact]
+    public void Sample_project_has_no_validation_errors()
+    {
+        using var sample = new Sample(true);
+        Assert.Empty(ProjectValidator.Validate(sample.Project, sample.Paths).Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+    }
+
+    [Fact]
+    public void Validation_reports_missing_files_and_dangerous_path_changes()
+    {
+        using var sample = new Sample();
+        sample.Project.Files[0].SourcePath = "gone.exe";
+        sample.Project.Environment.Add(new() { Id = "e", Name = "PATH", Value = "x" });
+        var messages = ProjectValidator.Validate(sample.Project, sample.Paths).Where(d => d.Severity == Severity.Error).Select(d => d.Message).ToList();
+        Assert.Contains(messages, m => m.Contains("gone.exe"));
+        Assert.Contains(messages, m => m.Contains("erase the existing value"));
+    }
+
+    [Fact]
+    public void Folder_sources_collect_files_and_respect_exclusions()
+    {
+        using var sample = new Sample(true);
+        var resolved = ProjectResolver.Resolve(sample.Project, sample.Paths);
+        Assert.Equal(32, resolved.Files.Count);
+        Assert.DoesNotContain(resolved.Files, f => f.Name.EndsWith(".pdb"));
+        Assert.Equal(resolved.Files.Select(f => f.Id), ProjectResolver.Resolve(sample.Project, sample.Paths).Files.Select(f => f.Id));
+        Assert.Equal(2, sample.Project.Files.Count);
+    }
+
+    [Fact]
+    public void Stable_guid_depends_only_on_its_input()
+    {
+        Assert.Equal(Names.StableGuid("{A}", "c:\\x"), Names.StableGuid("{a}", "C:\\X"));
+        Assert.NotEqual(Names.StableGuid("{A}", "x"), Names.StableGuid("{A}", "y"));
+    }
+
+    [Theory]
+    [InlineData("readme.txt", "readme.txt")]
+    [InlineData("a long name.html", "ALONGN~1.HTM|a long name.html")]
+    [InlineData("überraschung.txt", "BERRAS~1.TXT|überraschung.txt")]
+    public void Short_names_follow_the_8_3_rules(string name, string expected) => Assert.Equal(expected, new ShortNames().Format("d", name));
+
+    [Fact]
+    public void Short_names_are_unique_within_a_folder()
+    {
+        var names = new ShortNames();
+        Assert.Equal("LONGFI~1.TXT|long file one.txt", names.Format("d", "long file one.txt"));
+        Assert.Equal("LONGFI~2.TXT|long file two.txt", names.Format("d", "long file two.txt"));
+    }
+
+    [Fact]
+    public void Sequence_keeps_order_and_only_renumbers_when_full()
+    {
+        var sequence = new SequenceBuilder();
+        sequence.AddFixed("A", null, 100); sequence.AddFixed("B", null, 102); sequence.AddFixed("C", null, 500);
+        sequence.Add("X", null, "A"); sequence.Add("Y", null, "A"); sequence.Add("Z", null, "C", before: true);
+        var rows = sequence.Build().ToList();
+        Assert.Equal(["A", "X", "Y", "B", "Z", "C"], rows.Select(r => r.Action));
+        Assert.Equal(rows.Select(r => r.Number).Order(), rows.Select(r => r.Number));
+        Assert.Equal(rows.Count, rows.Select(r => r.Number).Distinct().Count());
+        Assert.Equal(500, rows[^1].Number);
+    }
+
+    [Fact]
+    public void Reg_file_import_reads_every_supported_type()
+    {
+        const string text = """
+            Windows Registry Editor Version 5.00
+
+            [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
+            @="default"
+            "Path"="C:\\Program Files\\Contoso"
+            "Quote"="say \"hi\" [now]"
+            "Number"=dword:0000001f
+            "Expand"=hex(2):25,00,54,00,\
+              45,00,4d,00,50,00,25,00,00,00
+            "Multi"=hex(7):61,00,00,00,62,00,00,00,00,00
+            "Big"=hex(b):01,00,00,00,00,00,00,00
+            [-HKEY_CURRENT_USER\Software\Old]
+            """;
+        var items = RegFile.Parse(text, out var skipped);
+        Assert.Equal(6, items.Count);
+        Assert.Equal(@"C:\Program Files\Contoso", items[1].Value);
+        Assert.Equal("say \"hi\" [\\[]now[\\]]", items[2].Value);
+        Assert.Equal("31", items[3].Value);
+        Assert.Equal("%TEMP%", items[4].Value);
+        Assert.Equal("a\nb", items[5].Value);
+        Assert.Equal(2, skipped.Count);
+    }
+
+    [Fact]
+    public void Known_folders_map_to_msix_paths()
+    {
+        using var sample = new Sample(true);
+        Assert.Equal("docs", sample.Project.GetMsixPath(sample.Project.Files[1].DirectoryId));
+        Assert.Equal(@"VFS\Common AppData\Contoso", sample.Project.GetMsixPath(sample.Project.GetOrAddDirectory("CommonAppDataFolder\\Contoso").Id));
+        Assert.Null(sample.Project.GetMsixPath(sample.Project.Shortcuts[0].DirectoryId));
+    }
+}

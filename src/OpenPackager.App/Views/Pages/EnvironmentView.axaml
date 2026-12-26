@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.EnvironmentView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:EnvironmentPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Environment}">
+    <c:ListDetail.Tools><Button Content="Add install folder to PATH" Command="{Binding AddToPathCommand}" /></c:ListDetail.Tools>
+    <c:ListDetail.EmptyTools><Button Content="Add install folder to PATH" Command="{Binding AddToPathCommand}" /></c:ListDetail.EmptyTools>
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:EnvironmentItem"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="detail" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding Action, Converter={x:Static s:Text.Enum}}" /><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Value}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="Do this"><ComboBox ItemsSource="{x:Static s:Text.EnvironmentActions}" SelectedItem="{Binding Editor.Selected.Action}" /></c:Field>
+        <c:Field Label="Value" Hint="Text such as [INSTALLDIR] is replaced during setup." IsVisible="{Binding Editor.Selected.Action, Converter={x:Static s:Text.IsNot}, ConverterParameter=Remove}"><TextBox Text="{Binding Editor.Selected.Value}" /></c:Field>
+        <StackPanel><CheckBox Content="For everyone on the computer" IsChecked="{Binding Editor.Selected.IsSystem}" /><CheckBox Content="Keep when uninstalling" IsChecked="{Binding Editor.Selected.KeepOnUninstall}" /></StackPanel>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

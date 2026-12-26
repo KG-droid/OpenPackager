@@ -1,0 +1,273 @@
+using System.Runtime.Versioning;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Core.Signing;
+using OpenPackager.Msi;
+using OpenPackager.Msix;
+
+[assembly: SupportedOSPlatform("windows")]
+
+const string help = """
+    opkg - build and edit MSI and MSIX packages
+
+    Projects
+      opkg new <file.opkg> [--name N] [--manufacturer M] [--from <folder>] [--exe <relative path>]
+      opkg build <file.opkg> [--msi] [--msix] [--out <folder>] [--version V] [--var NAME=VALUE]... [--no-sign]
+      opkg validate <file.opkg>
+
+    Packages
+      opkg info <package>
+      opkg extract <package> <folder>
+      opkg convert <file.msi> <folder>            Turn an MSI into an editable project
+      opkg check <file.msi>                       Look for structural problems
+
+    MSI tables
+      opkg tables <file.msi> [table]
+      opkg query <file.msi> "<SQL>"
+      opkg set <file.msi> NAME=VALUE... [--out <file>]
+                                                  Change properties; with an .mst output, creates a transform
+    Transforms
+      opkg transform create <original.msi> <changed.msi> <out.mst>
+      opkg transform apply <file.msi> <file.mst> <out.msi>
+
+    Signing
+      opkg sign <package> (--pfx <file> | --thumbprint <hash>) [--timestamp <url>]
+      opkg cert <subject> <out.pfx> --password <password>
+      opkg tools install                          Download Microsoft's SignTool from nuget.org
+
+    The .pfx password is read from the OPENPACKAGER_PFX_PASSWORD environment variable.
+    Exit codes: 0 success, 1 failure, 2 wrong usage.
+    """;
+
+using var cancel = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
+var progress = new Reporter();
+try { return await Run(args); }
+catch (UsageException ex) { Console.Error.WriteLine($"{ex.Message}\n\n{help}"); return 2; }
+catch (OperationCanceledException) { Console.Error.WriteLine("Cancelled."); return 1; }
+catch (BuildException ex) { foreach (var d in ex.Diagnostics) Print(d); Console.Error.WriteLine("error: " + ex.Message); return 1; }
+catch (Exception ex) when (ex is IOException or MsiException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { Console.Error.WriteLine("error: " + ex.Message); return 1; }
+
+async Task<int> Run(string[] args)
+{
+    var line = new Arguments(args);
+    switch (line.Command)
+    {
+        case "" or "help" or "--help" or "-h": Console.WriteLine(help); return 0;
+
+        case "new":
+        {
+            var path = Path.GetFullPath(line.Next("project file"));
+            if (File.Exists(path)) throw new BuildException($"{path} already exists.");
+            var project = PackageProject.CreateNew(line.Option("name") ?? Path.GetFileNameWithoutExtension(path), line.Option("manufacturer") ?? Environment.UserName);
+            if (line.Option("from") is { } from)
+            {
+                var source = new FolderSource { Id = "Files", SourceFolder = PathResolver.Relativize(Path.GetDirectoryName(path), Path.GetFullPath(from)), DirectoryId = PackageProject.InstallDirId };
+                project.FolderSources.Add(source);
+                if (line.Option("exe") is { } exe)
+                {
+                    var id = ProjectResolver.FolderFileId(source, exe);
+                    project.Applications.Add(new() { Id = "App", DisplayName = project.Product.Name, FileId = id });
+                    project.Shortcuts.Add(new() { Id = "StartMenu", Name = project.Product.Name, DirectoryId = project.GetOrAddDirectory("ProgramMenuFolder").Id, TargetFileId = id });
+                }
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            ProjectSerializer.Save(project, path);
+            Console.WriteLine($"Created {path}");
+            return 0;
+        }
+
+        case "build":
+        {
+            var (project, paths) = LoadProject(line);
+            if (line.Option("version") is { } version) project.Product.Version = version;
+            if (line.Option("out") is { } output) project.Output.Folder = Path.GetFullPath(output);
+            var formats = (line.Flag("msi") ? PackageFormats.Msi : 0) | (line.Flag("msix") ? PackageFormats.Msix : 0);
+            if (formats == 0) formats = project.Formats;
+            var options = new BuildOptions { Sign = !line.Flag("no-sign") };
+            foreach (var builder in new IPackageBuilder[] { new MsiBuilder(), new MsixBuilder() }.Where(b => formats.HasFlag(b.Format)))
+            {
+                var result = await builder.BuildAsync(project, paths, options, progress, cancel.Token);
+                foreach (var d in result.Diagnostics) Print(d);
+            }
+            return 0;
+        }
+
+        case "validate":
+        {
+            var (project, paths) = LoadProject(line);
+            var diagnostics = ProjectValidator.Validate(project, paths);
+            foreach (var d in diagnostics) Print(d);
+            var errors = diagnostics.Count(d => d.Severity == Severity.Error);
+            Console.WriteLine($"{errors} error(s), {diagnostics.Count(d => d.Severity == Severity.Warning)} warning(s)");
+            return errors > 0 ? 1 : 0;
+        }
+
+        case "info":
+        {
+            using var document = OpenPackage(line.Next("package"));
+            var (m, p) = (document.Model, document.Model.Product);
+            foreach (var (name, value) in new[]
+            {
+                ("Name", p.Name), ("Manufacturer", p.Manufacturer), ("Version", p.Version), ("Architecture", p.Architecture.ToString()), ("ProductCode", m.Msi.ProductCode), ("UpgradeCode", m.Msi.UpgradeCode),
+                ("Identity", m.Msix.IdentityName), ("Publisher", document is MsixDocument ? m.Msix.Publisher : ""), ("Files", m.Files.Count.ToString()), ("Registry values", m.Registry.Count.ToString()), ("Shortcuts", m.Shortcuts.Count.ToString()),
+                ("Services", string.Join(", ", m.Services.Select(s => s.Name))), ("Custom actions", m.CustomActions.Count.ToString()), ("Applications", string.Join(", ", m.Applications.Select(a => a.DisplayName)))
+            }) if (value is not ("" or "0")) Console.WriteLine($"{name + ":",-18}{value}");
+            return 0;
+        }
+
+        case "extract":
+        {
+            using var document = OpenPackage(line.Next("package"));
+            var folder = Path.GetFullPath(line.Next("folder"));
+            string Target(FileItem f) => Path.Combine([folder, .. document.Model.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root && !(document is MsixDocument && d.Id == PackageProject.InstallDirId)).Select(d => Names.FileSystemSafe(d.Label())), Names.FileSystemSafe(f.Name)]);
+            if (document is MsiDocument msi) msi.ExtractFiles(Target, cancel.Token); else ((MsixDocument)document).ExtractFiles(Target);
+            Console.WriteLine($"Extracted {document.Model.Files.Count} files to {folder}");
+            return 0;
+        }
+
+        case "convert":
+        {
+            using var document = MsiDocument.Open(line.Next("MSI file"));
+            var folder = Directory.CreateDirectory(Path.GetFullPath(line.Next("folder"))).FullName;
+            var project = document.ConvertToProject(folder, cancel.Token);
+            var path = Path.Combine(folder, Names.FileSystemSafe(project.Product.Name) + ProjectSerializer.Extension);
+            ProjectSerializer.Save(project, path);
+            Console.WriteLine($"Created {path}");
+            return 0;
+        }
+
+        case "check":
+        {
+            using var database = MsiDatabase.Open(line.Next("MSI file"));
+            var problems = MsiChecker.Check(database);
+            foreach (var d in problems) Print(d);
+            Console.WriteLine(problems.Count == 0 ? "No problems found." : $"{problems.Count} problem(s) found.");
+            return problems.Any(p => p.Severity == Severity.Error) ? 1 : 0;
+        }
+
+        case "tables":
+        {
+            using var database = MsiDatabase.Open(line.Next("MSI file"));
+            if (line.NextOrNull() is not { } table) { foreach (var name in database.GetTables()) Console.WriteLine($"{name,-32}{database.ReadTable(name).Count}"); return 0; }
+            if (!database.HasTable(table)) throw new BuildException($"There is no table named '{table}'.");
+            Console.WriteLine(string.Join('\t', database.GetColumns(table).Select(c => c.Name)));
+            foreach (var row in database.ReadTable(table)) Console.WriteLine(string.Join('\t', row.Values));
+            return 0;
+        }
+
+        case "query":
+        {
+            using var database = MsiDatabase.Open(line.Next("MSI file"));
+            foreach (var row in database.Query(line.Next("SQL"))) Console.WriteLine(string.Join('\t', row));
+            return 0;
+        }
+
+        case "set":
+        {
+            var path = line.Next("MSI file");
+            var output = line.Option("out") ?? path;
+            var changes = new List<string[]>();
+            while (line.NextOrNull() is { } pair) changes.Add(pair.Split('=', 2) is { Length: 2 } parts ? parts : throw new UsageException($"'{pair}' is not NAME=VALUE."));
+            if (changes.Count == 0) throw new UsageException("Give at least one NAME=VALUE.");
+            using var document = output.EndsWith(".mst", StringComparison.OrdinalIgnoreCase) ? MsiDocument.OpenTransform(path) : MsiDocument.Open(path);
+            document.Synchronize();
+            TableEdits.Apply(document.Database, changes.Select(c => new TableEdit { Table = "Property", Action = c[1].Length == 0 ? TableEditAction.Delete : TableEditAction.Set, Keys = new() { ["Property"] = c[0] }, Values = new() { ["Value"] = c[1] } }));
+            document.Reload();
+            document.Save(output, progress, cancel.Token);
+            return 0;
+        }
+
+        case "transform":
+        {
+            switch (line.Next("create or apply"))
+            {
+                case "create":
+                {
+                    using var original = MsiDatabase.Open(line.Next("original MSI"));
+                    using var changed = MsiDatabase.Open(line.Next("changed MSI"));
+                    var output = Path.GetFullPath(line.Next("output .mst"));
+                    if (!changed.GenerateTransform(original, output)) throw new BuildException("The two packages are identical, so there is no transform to create.");
+                    Console.WriteLine($"Created {output}");
+                    return 0;
+                }
+                case "apply":
+                {
+                    using var document = MsiDocument.Open(line.Next("MSI file"), line.Next("transform"));
+                    document.Save(line.Next("output MSI"), progress, cancel.Token);
+                    return 0;
+                }
+                default: throw new UsageException("Use 'transform create' or 'transform apply'.");
+            }
+        }
+
+        case "sign":
+        {
+            var path = Path.GetFullPath(line.Next("package"));
+            var settings = new SigningSettings { TimestampUrl = line.Option("timestamp") ?? "http://timestamp.digicert.com" };
+            if (line.Option("pfx") is { } pfx) (settings.Source, settings.PfxPath) = (SigningSource.PfxFile, Path.GetFullPath(pfx));
+            else (settings.Source, settings.Thumbprint) = (SigningSource.CertificateStore, line.Option("thumbprint") ?? throw new UsageException("Give --pfx or --thumbprint."));
+            await PackageSigner.SignAsync(path, settings, Path.GetFileNameWithoutExtension(path), new PathResolver(Environment.CurrentDirectory), progress, cancel.Token);
+            Console.WriteLine($"Signed {path}");
+            return 0;
+        }
+
+        case "cert":
+        {
+            var (pfx, cer) = PackageSigner.CreateTestCertificate(line.Next("subject"), line.Option("password") ?? throw new UsageException("Give --password."), Path.GetFullPath(line.Next("output .pfx")));
+            Console.WriteLine($"Created {pfx} and {cer}");
+            return 0;
+        }
+
+        case "tools":
+            if (line.Next("install") != "install") throw new UsageException("Use 'tools install'.");
+            Console.WriteLine($"Installed {await PackageSigner.DownloadSignToolAsync(progress, cancel.Token)}");
+            return 0;
+
+        default: throw new UsageException($"Unknown command '{line.Command}'.");
+    }
+}
+
+static (PackageProject, PathResolver) LoadProject(Arguments line)
+{
+    var path = Path.GetFullPath(line.Next("project file"));
+    var variables = line.Options("var").Select(v => v.Split('=', 2)).ToDictionary(v => v[0], v => v.Length > 1 ? v[1] : throw new UsageException($"--var needs NAME=VALUE, not '{v[0]}'."));
+    return (ProjectSerializer.Load(path), new PathResolver(Path.GetDirectoryName(path)!, variables));
+}
+
+static OpenPackager.Core.PackageDocument OpenPackage(string path) => path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? MsiDocument.Open(path) : MsixDocument.Open(path);
+
+static void Print(Diagnostic diagnostic) => (diagnostic.Severity == Severity.Error ? Console.Error : Console.Out).WriteLine(diagnostic);
+
+/// <summary>Prints progress in order; the built-in Progress class would reorder messages in a console app.</summary>
+sealed class Reporter : IProgress<BuildProgress>
+{
+    public void Report(BuildProgress value) { lock (this) Console.WriteLine(value.Message); }
+}
+
+sealed class UsageException(string message) : Exception(message);
+
+sealed class Arguments
+{
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign"];
+    private readonly Queue<string> positional = new();
+    private readonly List<(string Name, string Value)> options = [];
+
+    public Arguments(string[] args)
+    {
+        Command = args.FirstOrDefault() ?? "";
+        for (var i = 1; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--")) { positional.Enqueue(args[i]); continue; }
+            var name = args[i][2..];
+            options.Add((name, Flags.Contains(name) ? "" : ++i < args.Length ? args[i] : throw new UsageException($"--{name} needs a value.")));
+        }
+    }
+
+    public string Command { get; }
+    public string Next(string what) => positional.TryDequeue(out var value) ? value : throw new UsageException($"Missing {what}.");
+    public string? NextOrNull() => positional.TryDequeue(out var value) ? value : null;
+    public string? Option(string name) => options.LastOrDefault(o => o.Name == name).Value;
+    public IEnumerable<string> Options(string name) => options.Where(o => o.Name == name).Select(o => o.Value);
+    public bool Flag(string name) => options.Any(o => o.Name == name);
+}

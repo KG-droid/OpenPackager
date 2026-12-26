@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.TasksView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:TasksPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Tasks}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:ScheduledTaskItem"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Trigger, Converter={x:Static s:Text.Enum}}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="Program"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Editor.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
+        <c:Field Label="Or run this instead" Hint="Used when no program is chosen." IsVisible="{Binding Editor.Selected.FileId, Converter={x:Static s:Text.Is}, ConverterParameter=''}"><TextBox Text="{Binding Editor.Selected.CustomCommand}" PlaceholderText="[SystemFolder]cmd.exe" /></c:Field>
+        <c:Field Label="Arguments"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+        <c:Field Label="When"><ComboBox ItemsSource="{x:Static s:Text.Triggers}" SelectedItem="{Binding Editor.Selected.Trigger}" /></c:Field>
+        <Grid IsVisible="{Binding Editor.Selected.Trigger, Converter={x:Static s:Text.IsNot}, ConverterParameter=AtLogon|AtStartup}" ColumnDefinitions="*,14,*"><c:Field Label="Start time" Hint="24-hour clock."><TextBox Text="{Binding Editor.Selected.StartTime}" PlaceholderText="09:00" /></c:Field><c:Field Grid.Column="2" Label="Repeat every" Hint="Days, weeks, hours or minutes, as chosen above."><NumericUpDown Value="{Binding Editor.Selected.Interval, TargetNullValue=1}" Minimum="1" Maximum="999" FormatString="0" /></c:Field></Grid>
+        <c:Field Label="On" Hint="Weekly: days such as MON,FRI. Monthly: a day number." IsVisible="{Binding Editor.Selected.Trigger, Converter={x:Static s:Text.Is}, ConverterParameter=Weekly|Monthly}"><TextBox Text="{Binding Editor.Selected.Days}" PlaceholderText="MON,WED,FRI" /></c:Field>
+        <c:Field Label="Runs as"><ComboBox ItemsSource="{x:Static s:Text.TaskAccounts}" SelectedItem="{Binding Editor.Selected.Account}" /></c:Field>
+        <c:Field Label="Account" IsVisible="{Binding Editor.Selected.Account, Converter={x:Static s:Text.Is}, ConverterParameter=Custom}"><TextBox Text="{Binding Editor.Selected.UserName}" PlaceholderText="DOMAIN\user" /></c:Field>
+        <c:Field Label="Password" Hint="Use a property such as [TASKPASSWORD] rather than the password itself." IsVisible="{Binding Editor.Selected.Account, Converter={x:Static s:Text.Is}, ConverterParameter=Custom}"><TextBox Text="{Binding Editor.Selected.Password}" PlaceholderText="[TASKPASSWORD]" /></c:Field>
+        <StackPanel><CheckBox Content="Run with highest privileges" IsChecked="{Binding Editor.Selected.HighestPrivileges}" /><CheckBox Content="Delete when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" /></StackPanel>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

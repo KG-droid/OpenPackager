@@ -1,0 +1,349 @@
+using System.Runtime.Versioning;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using OpenPackager.App.Controls;
+using OpenPackager.App.Services;
+using OpenPackager.App.ViewModels;
+using OpenPackager.App.ViewModels.Pages;
+using OpenPackager.App.Views;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using Xunit;
+
+[assembly: SupportedOSPlatform("windows")]
+
+namespace OpenPackager.App.Tests;
+
+public sealed class HeadlessApp
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseSkia().WithInterFont().UseHeadless(new() { UseHeadlessDrawing = false });
+    public static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+    /// <summary>Set to a folder to keep a picture of every page.</summary>
+    public static readonly string? Shots = Environment.GetEnvironmentVariable("OPENPACKAGER_SCREENSHOTS");
+}
+
+public sealed class UiTests : IDisposable
+{
+    private readonly string folder = Directory.CreateTempSubdirectory("opui-").FullName;
+    public UiTests() => AppSettings.FilePath = Path.Combine(folder, "settings.json");
+    public void Dispose() => Directory.Delete(folder, true);
+
+    private readonly List<MainWindowViewModel> opened = [];
+    private Task Run(Func<Task> test) => HeadlessApp.Session.Dispatch(async () =>
+    {
+        try { await test(); }
+        finally { foreach (var main in opened) main.Workspace?.Dispose(); }
+        return 0;
+    }, CancellationToken.None);
+
+    private (MainWindow Window, MainWindowViewModel Main) Open()
+    {
+        var window = new MainWindow { Width = 1360, Height = 860 };
+        var main = new MainWindowViewModel(window.Shell, new AppSettings());
+        window.DataContext = main;
+        opened.Add(main);
+        window.Show();
+        return (window, main);
+    }
+
+    private static async Task Shoot(MainWindow window, string name)
+    {
+        await Task.Delay(30);
+        Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (HeadlessApp.Shots is { } shots) { Directory.CreateDirectory(shots); frame.Save(Path.Combine(shots, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
+    }
+
+    private PackageProject Sample()
+    {
+        var app = Directory.CreateDirectory(Path.Combine(folder, "publish")).FullName;
+        foreach (var (name, size) in new[] { ("Contoso.exe", 151_000), ("Contoso.dll", 420_000), ("Contoso.Core.dll", 1_310_000), ("ContosoSync.exe", 98_000), ("appsettings.json", 640), ("de/Contoso.resources.dll", 18_000) })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(app, name))!);
+            File.WriteAllBytes(Path.Combine(app, name), new byte[size]);
+        }
+        File.WriteAllText(Path.Combine(folder, "readme.txt"), "Hello");
+        var p = PackageProject.CreateNew("Contoso Desk", "Contoso");
+        p.Product.Version = "2.4.0";
+        var source = new FolderSource { Id = "AppFiles", SourceFolder = app, DirectoryId = "INSTALLDIR" };
+        p.FolderSources.Add(source);
+        var (exe, sync) = (ProjectResolver.FolderFileId(source, "Contoso.exe"), ProjectResolver.FolderFileId(source, "ContosoSync.exe"));
+        p.Files.Add(new() { Id = "readme.txt", Name = "readme.txt", DirectoryId = "INSTALLDIR", SourcePath = Path.Combine(folder, "readme.txt") });
+        p.GetOrAddDirectory(@"CommonAppDataFolder\Contoso\Logs");
+        p.Features.Add(new() { Id = "Sync", Title = "Background sync", Description = "Keeps documents up to date." });
+        p.Registry.Add(new() { Id = "r1", Key = @"SOFTWARE\Contoso\Desk", Name = "InstallPath", Value = "[INSTALLDIR]" });
+        p.Registry.Add(new() { Id = "r2", Key = @"SOFTWARE\Contoso\Desk", Name = "Telemetry", Type = RegistryValueType.DWord, Value = "0" });
+        p.Registry.Add(new() { Id = "r3", Key = @"SOFTWARE\Contoso\Desk\Servers", Name = "Hosts", Type = RegistryValueType.MultiString, Value = "one.contoso.com\ntwo.contoso.com" });
+        p.Shortcuts.Add(new() { Id = "s1", Name = "Contoso Desk", DirectoryId = p.GetOrAddDirectory("ProgramMenuFolder").Id, TargetFileId = exe, Description = "Open your documents" });
+        p.Shortcuts.Add(new() { Id = "s2", Name = "Contoso Help", DirectoryId = p.GetOrAddDirectory(@"ProgramMenuFolder\Contoso").Id, CustomTarget = "https://contoso.com/help" });
+        p.Services.Add(new() { Id = "ContosoSync", Name = "ContosoSync", DisplayName = "Contoso Sync", FileId = sync, Description = "Keeps documents up to date." });
+        p.Environment.Add(new() { Id = "e1", Name = "PATH", Value = "[INSTALLDIR]", Action = EnvironmentAction.Append });
+        p.ScheduledTasks.Add(new() { Id = "t1", Name = "Contoso cleanup", FileId = exe, Arguments = "/cleanup", Trigger = TaskTrigger.Weekly });
+        p.Users.Add(new() { Id = "u1", Name = "svc_contoso", FullName = "Contoso service", Password = "[USERPASSWORD]", Groups = "Users" });
+        p.LaunchConditions.Add(new() { Id = "l1", Condition = "Installed OR VersionNT64", Message = "[ProductName] needs a 64-bit version of Windows." });
+        p.Properties.Add(new() { Id = "REBOOT", Name = "REBOOT", Value = "ReallySuppress" });
+        p.CustomActions.Add(new() { Id = "Warmup", Name = "Warmup", Kind = CustomActionKind.PowerShell, Target = "& \"[INSTALLDIR]Contoso.exe\" /warmup" });
+        p.FileAssociations.Add(new() { Id = "a1", Extension = "contoso", Description = "Contoso document", FileId = exe });
+        p.Applications.Add(new() { Id = "App", DisplayName = "Contoso Desk", FileId = exe });
+        p.Certificates.Add(new() { Id = "c1", SourcePath = "contoso-root.cer" });
+        return p;
+    }
+
+    [Fact]
+    public Task Every_page_opens_and_shows_its_items() => Run(async () =>
+    {
+        var (window, main) = Open();
+        await Shoot(window, "00-home");
+        main.Home.StartNewCommand.Execute(null);
+        await Shoot(window, "01-new");
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        var before = ProjectSerializer.Serialize(workspace.Model);
+        foreach (var (i, page) in workspace.AllPages.Index())
+        {
+            workspace.CurrentPage = page;
+            if (page is TablesPage) await Task.Delay(300);
+            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "certificates" => "c1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
+            if (id is not null) page.Reveal(id);
+            await Shoot(window, $"{i + 10}-{page.Key}");
+            Assert.Equal(before, ProjectSerializer.Serialize(workspace.Model));
+            // Every list page shows its items, and the selected one fills the form.
+            foreach (var list in window.GetVisualDescendants().OfType<ListDetail>().Where(l => l.IsEffectivelyVisible && l.Editor is { IsEmpty: false }))
+            {
+                Assert.NotEmpty(list.GetVisualDescendants().OfType<ListBoxItem>());
+                Assert.Contains(list.GetVisualDescendants().OfType<TextBox>(), t => t.IsEffectivelyVisible && t.PlaceholderText != "Filter this list" && !string.IsNullOrEmpty(t.Text));
+            }
+        }
+        Assert.False(workspace.IsDirty, "Showing pages must not change the project.");
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        workspace.NavigateTo("services", "ContosoSync");
+        await Shoot(window, "40-dark");
+        workspace.NavigateTo("files", "readme.txt");
+        await Shoot(window, "41-dark-files");
+        Application.Current.RequestedThemeVariant = ThemeVariant.Light;
+        workspace.Filter = PackageFormats.Msix;
+        Assert.DoesNotContain(workspace.Groups.SelectMany(g => g.Pages), p => p.Formats == PackageFormats.Msi);
+        await Shoot(window, "42-msix-only");
+        _ = window.Shell.AskAsync("Save changes to Contoso Desk?", "Your changes are lost if you do not save them.", "Save", "Don't save", "Cancel");
+        await Shoot(window, "43-dialog");
+        window.Shell.Current!.Dismiss();
+    });
+
+    [Fact]
+    public Task Undo_and_redo_restore_the_project() => Run(async () =>
+    {
+        var (_, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.Model.Product.Name = "Changed";
+        workspace.Settle();
+        workspace.Model.Services.Clear();
+        workspace.Settle();
+        Assert.True(workspace.IsDirty);
+        workspace.UndoCommand.Execute(null);
+        Assert.Single(workspace.Model.Services);
+        Assert.Equal("Changed", workspace.Model.Product.Name);
+        workspace.UndoCommand.Execute(null);
+        Assert.Equal("Contoso Desk", workspace.Model.Product.Name);
+        workspace.RedoCommand.Execute(null);
+        workspace.RedoCommand.Execute(null);
+        Assert.Empty(workspace.Model.Services);
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_new_project_from_a_folder_is_ready_to_build() => Run(async () =>
+    {
+        Sample();
+        var (_, main) = Open();
+        main.Home.StartNewCommand.Execute(null);
+        main.Home.Folder = Path.Combine(folder, "publish");
+        Assert.Equal("Contoso.exe", main.Home.Program);
+        main.Home.Name = "Contoso Desk";
+        main.Home.CreateCommand.Execute(null);
+        var workspace = main.Workspace!;
+        Assert.Single(workspace.Model.Shortcuts);
+        Assert.DoesNotContain(ProjectValidator.Validate(workspace.Model, workspace.Paths), d => d.Severity == Severity.Error && d.Section != "signing");
+        await workspace.Page<FilesPage>()!.DropAsync([Path.Combine(folder, "readme.txt")]);
+        Assert.Single(workspace.Model.Files);
+        workspace.Page<EnvironmentPage>()!.AddToPathCommand.Execute(null);
+        Assert.Equal("PATH", Assert.Single(workspace.Model.Environment).Name);
+    });
+
+    [Fact]
+    public Task Building_then_editing_the_msi_works_from_the_ui() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var (window, main) = Open();
+        var project = Sample();
+        project.Certificates.Clear();
+        project.Msi.Compression = CabCompression.MsZip;
+        project.Output.Folder = Path.Combine(folder, "out");
+        main.Show(new ProjectDocument(project));
+        var workspace = main.Workspace!;
+
+        workspace.NavigateTo("tables");
+        var tables = workspace.Page<TablesPage>()!;
+        for (var i = 0; i < 100 && (tables.IsLoading || tables.Tables.Count == 0); i++) await Task.Delay(50);
+        Assert.Equal("", tables.Problem);
+        tables.SelectedTable = tables.Tables.First(t => t.Name == "Property");
+        tables.NewRowCommand.Execute(null);
+        tables.Cells[0].Value = "FROMTABLE";
+        tables.Cells[1].Value = "yes";
+        tables.ApplyRowCommand.Execute(null);
+        Assert.Equal("", tables.Problem);
+        Assert.Equal("FROMTABLE", tables.SelectedRow?.Cells[0]);
+        Assert.Single(workspace.Model.TableEdits);
+        await Shoot(window, "50-tables-project");
+
+        workspace.NavigateTo("build");
+        var build = workspace.Page<BuildPage>()!;
+        build.BuildMsix = false;
+        await build.BuildCommand.ExecuteAsync(null);
+        Assert.Null(window.Shell.Current?.Text);
+        var output = Assert.Single(build.Results);
+        await Shoot(window, "51-built");
+        workspace.IsDirty = false;
+
+        await main.OpenAsync(output.Path);
+        workspace = main.Workspace!;
+        Assert.Equal(DocumentKind.Msi, workspace.Document.Kind);
+        Assert.False(workspace.IsDirty);
+        foreach (var page in workspace.AllPages.Where(p => p.Formats.HasFlag(PackageFormats.Msi)).ToList()) { workspace.CurrentPage = page; await Shoot(window, "52-msi-" + page.Key); }
+        Assert.False(workspace.IsDirty, "Showing pages must not change the package.");
+
+        workspace.Model.Product.Name = "Contoso Desk 2";
+        workspace.Settle();
+        workspace.NavigateTo("tables");
+        tables = workspace.Page<TablesPage>()!;
+        for (var i = 0; i < 100 && (tables.IsLoading || tables.Tables.Count == 0); i++) await Task.Delay(50);
+        tables.SelectedTable = tables.Tables.First(t => t.Name == "Property");
+        tables.SelectedRow = tables.Rows.First(r => r.Cells[0] == "FROMTABLE");
+        tables.Cells[1].Value = "changed";
+        tables.ApplyRowCommand.Execute(null);
+        tables = workspace.Page<TablesPage>()!;
+        Assert.Equal("", tables.Problem);
+        Assert.Equal("Property", tables.SelectedTable?.Name);
+        await Shoot(window, "53-tables-msi");
+        var copy = Path.Combine(folder, "edited.msi");
+        workspace.Document.Save(copy);
+        workspace.IsDirty = false;
+
+        await main.OpenAsync(copy);
+        Assert.Equal("Contoso Desk 2", main.Workspace!.Model.Product.Name);
+        Assert.Equal("changed", main.Workspace.Model.Properties.Single(p => p.Name == "FROMTABLE").Value);
+        await main.GoHomeCommand.ExecuteAsync(null);
+    });
+
+    [Fact]
+    public Task Unsaved_project_work_survives_a_crash() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        Assert.DoesNotContain("*", main.WindowTitle);
+        workspace.Model.Product.Name = "Contoso Desk Pro";
+        Assert.StartsWith("Contoso Desk Pro*", main.WindowTitle);
+        workspace.Model.Product.Version = "9.9.9";
+        workspace.Settle();
+        await workspace.RecoveryWritten;
+        Assert.Empty(Recovery.Find()); // Still running, so another window must not offer it.
+        var copy = CrashCopy();
+
+        workspace.IsDirty = false;
+        workspace.Dispose();
+        Directory.Move(copy, Path.Combine(Recovery.Root, "crashed"));
+        (window, main) = Open();
+        await Shoot(window, "02-recovered");
+        await main.RestoreAsync(Assert.Single(main.Home.Recovered));
+        Assert.Equal("9.9.9", main.Workspace!.Model.Product.Version);
+        Assert.StartsWith("Contoso Desk Pro*", main.WindowTitle);
+        Assert.Single(Directory.GetDirectories(Recovery.Root)); // The restored session protects itself again.
+        main.Workspace.Dispose();
+        Assert.Empty(Directory.GetDirectories(Recovery.Root));
+    });
+
+    [Fact]
+    public Task Unsaved_table_and_manifest_edits_survive_a_crash() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var project = Sample();
+        project.Certificates.Clear();
+        project.Msi.Compression = CabCompression.MsZip;
+        project.Registry.Clear();
+        var paths = new PathResolver(folder);
+        var msi = (await new Msi.MsiBuilder().BuildAsync(project, paths, new())).Path;
+        var msix = (await new Msix.MsixBuilder().BuildAsync(project, paths, new())).Path;
+
+        var (window, main) = Open();
+        await main.OpenAsync(msi);
+        await EditTable(main.Workspace!, "FIRST");
+        await main.Workspace!.Page<FilesPage>()!.DropAsync([Path.Combine(folder, "readme.txt")]);
+        main.Workspace.Model.Files.Add(new() { Id = "added.txt", Name = "added.txt", DirectoryId = "INSTALLDIR", SourcePath = Path.Combine(folder, "readme.txt") });
+        main.Workspace.Settle();
+        await EditTable(main.Workspace, "SECOND");
+        main.Workspace.Model.Product.Manufacturer = "Restored Ltd";
+        main.Workspace.Settle();
+        main = await CrashAndRestore(main);
+        Assert.Equal("Restored Ltd", main.Workspace!.Model.Product.Manufacturer);
+        var saved = Path.Combine(folder, "restored.msi");
+        main.Workspace.Document.Save(saved);
+        main.Workspace.IsDirty = false;
+        await main.OpenAsync(saved);
+        Assert.Equal(["FIRST", "SECOND"], main.Workspace!.Model.Properties.Select(p => p.Name).Where(n => n is "FIRST" or "SECOND").Order());
+        Assert.Contains(main.Workspace.Model.Files, f => f.Name == "added.txt");
+        Assert.True(await main.Workspace.Page<FilesPage>()!.ExtractAsync(main.Workspace.Model.Files, Path.Combine(folder, "x"), true));
+
+        await main.OpenAsync(msix);
+        var manifest = main.Workspace!.Page<ManifestPage>()!;
+        main.Workspace.NavigateTo("manifest");
+        manifest.Xml = manifest.Xml.Replace("10.0.19041.0", "10.0.22000.0");
+        manifest.ApplyCommand.Execute(null);
+        main.Workspace.Model.Msix.DisplayName = "After manifest";
+        main.Workspace.Settle();
+        main = await CrashAndRestore(main);
+        Assert.Equal(("10.0.22000.0", "After manifest"), (main.Workspace!.Model.Msix.MinVersion, main.Workspace.Model.Msix.DisplayName));
+        main.Workspace.Dispose();
+    });
+
+    private static async Task EditTable(WorkspaceViewModel workspace, string property)
+    {
+        workspace.NavigateTo("general");
+        workspace.NavigateTo("tables");
+        var tables = workspace.Page<TablesPage>()!;
+        for (var i = 0; i < 100 && (tables.IsLoading || tables.Tables.Count == 0); i++) await Task.Delay(50);
+        tables.SelectedTable = tables.Tables.First(t => t.Name == "Property");
+        tables.NewRowCommand.Execute(null);
+        (tables.Cells[0].Value, tables.Cells[1].Value) = (property, "1");
+        tables.ApplyRowCommand.Execute(null);
+        Assert.Equal("", tables.Problem);
+    }
+
+    /// <summary>Copies the recovery folder the way a crash would leave it.</summary>
+    private string CrashCopy()
+    {
+        var copy = Directory.CreateDirectory(Path.Combine(folder, "crash-" + Guid.NewGuid().ToString("N"))).FullName;
+        File.Copy(Path.Combine(Assert.Single(Directory.GetDirectories(Recovery.Root)), "state.json"), Path.Combine(copy, "state.json"));
+        File.WriteAllText(Path.Combine(copy, "in-use"), ""); // Left behind, but no longer held open.
+        return copy;
+    }
+
+    private async Task<MainWindowViewModel> CrashAndRestore(MainWindowViewModel main)
+    {
+        await main.Workspace!.RecoveryWritten;
+        var copy = CrashCopy();
+        main.Workspace.IsDirty = false;
+        main.Workspace.Dispose();
+        Directory.Move(copy, Path.Combine(Recovery.Root, "crashed"));
+        (var window, main) = Open();
+        await main.RestoreAsync(Assert.Single(main.Home.Recovered));
+        Assert.Null(window.Shell.Current?.Text);
+        return main;
+    }
+}

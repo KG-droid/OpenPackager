@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ApplicationsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ApplicationsPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Applications}">
+    <c:ListDetail.Tools><Button Content="Add from shortcuts" Command="{Binding FromShortcutsCommand}" /></c:ListDetail.Tools>
+    <c:ListDetail.EmptyTools><Button Content="Add from shortcuts" Command="{Binding FromShortcutsCommand}" /></c:ListDetail.EmptyTools>
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:MsixApplication"><DockPanel><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding DisplayName}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.DisplayName}" /></c:Field>
+        <c:Field Label="Program"><c:ChoiceBox ItemsSource="{Binding Workspace.ProgramChoices}" Value="{Binding Editor.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
+        <c:Field Label="Arguments"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Description"><TextBox Text="{Binding Editor.Selected.Description}" /></c:Field>
+        <c:Field Label="Command name" Hint="Starts the program from a terminal."><TextBox Text="{Binding Editor.Selected.ExecutionAlias}" PlaceholderText="contoso.exe" /></c:Field>
+        <c:Field Label="Tile background" Hint="transparent, or a colour such as #255FD9."><TextBox Text="{Binding Editor.Selected.BackgroundColor}" /></c:Field>
+        <StackPanel><CheckBox Content="Show in the Start menu" IsChecked="{Binding Editor.Selected.ShowInStart}" /><CheckBox Content="Start when the user signs in" IsChecked="{Binding Editor.Selected.RunAtLogon}" /></StackPanel>
+        <c:Field Label="Id"><TextBlock Classes="muted" Text="{Binding Editor.Selected.Id}" /></c:Field>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

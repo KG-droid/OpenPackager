@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.PropertiesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:PropertiesPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Properties}">
+    <c:ListDetail.Tools><Button><Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ScrollViewer MaxHeight="420"><ItemsControl ItemsSource="{Binding Known}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:PropertiesPage+KnownProperty"><Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding $parent[UserControl].((vm:PropertiesPage)DataContext).AddKnownCommand}" CommandParameter="{Binding}"><StackPanel><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Flyout></Button.Flyout><TextBlock Text="Common properties" /></Button></c:ListDetail.Tools>
+    <c:ListDetail.EmptyTools><Button><Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><ScrollViewer MaxHeight="420"><ItemsControl ItemsSource="{Binding Known}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:PropertiesPage+KnownProperty"><Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding $parent[UserControl].((vm:PropertiesPage)DataContext).AddKnownCommand}" CommandParameter="{Binding}"><StackPanel><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Description}" /></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Flyout></Button.Flyout><TextBlock Text="Common properties" /></Button></c:ListDetail.EmptyTools>
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:PropertyItem"><Grid ColumnDefinitions="*,14,*"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Grid.Column="2" Classes="detail" VerticalAlignment="Center" Text="{Binding Value, Converter={x:Static s:Text.OneLine}}" /></Grid></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Name" Hint="Names in capitals can be set on the command line."><TextBox Text="{Binding Editor.Selected.Name}" Classes="mono" /></c:Field>
+        <c:Field Label="Value"><TextBox Text="{Binding Editor.Selected.Value}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" /></c:Field>
+        <StackPanel><CheckBox Content="Pass to the part of setup that makes changes" IsChecked="{Binding Editor.Selected.Secure}" /><CheckBox Content="Keep the value out of log files" IsChecked="{Binding Editor.Selected.Hidden}" /></StackPanel>
+        <TextBlock Classes="muted" FontSize="12" Text="A property with no value can still be marked here. It is then only given a value on the command line or by an action." />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

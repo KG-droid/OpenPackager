@@ -1,0 +1,150 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using OpenPackager.Core.Services;
+
+namespace OpenPackager.Core.Models;
+
+public sealed partial class ProductInfo : ObservableObject
+{
+    [ObservableProperty] public partial string Name { get; set; } = "My Application";
+    [ObservableProperty] public partial string Manufacturer { get; set; } = "My Company";
+    [ObservableProperty] public partial string Version { get; set; } = "1.0.0";
+    [ObservableProperty] public partial string Description { get; set; } = "";
+    [ObservableProperty] public partial PackageArchitecture Architecture { get; set; } = PackageArchitecture.X64;
+    [ObservableProperty] public partial string IconPath { get; set; } = "";
+    [ObservableProperty] public partial string HelpUrl { get; set; } = "";
+    [ObservableProperty] public partial string SupportPhone { get; set; } = "";
+    [ObservableProperty] public partial string AboutUrl { get; set; } = "";
+    [ObservableProperty] public partial string UpdateUrl { get; set; } = "";
+}
+
+public sealed partial class MsiSettings : ObservableObject
+{
+    /// <summary>Leave empty to generate a new code for every build, which is what major upgrades need.</summary>
+    [ObservableProperty] public partial string ProductCode { get; set; } = "";
+    [ObservableProperty] public partial string UpgradeCode { get; set; } = "";
+    [ObservableProperty] public partial InstallScope Scope { get; set; } = InstallScope.PerMachine;
+    [ObservableProperty] public partial InstallerUi Ui { get; set; } = InstallerUi.None;
+    [ObservableProperty] public partial string LicensePath { get; set; } = "";
+    [ObservableProperty] public partial UpgradeBehavior Upgrade { get; set; } = UpgradeBehavior.MajorUpgrade;
+    [ObservableProperty] public partial bool AllowDowngrade { get; set; }
+    [ObservableProperty] public partial bool AllowSameVersion { get; set; }
+    [ObservableProperty] public partial string DowngradeMessage { get; set; } = "A newer version of [ProductName] is already installed.";
+    [ObservableProperty] public partial CabCompression Compression { get; set; } = CabCompression.High;
+    [ObservableProperty] public partial bool EmbedCabinets { get; set; } = true;
+    [ObservableProperty] public partial int Language { get; set; } = 1033;
+    [ObservableProperty] public partial bool DisableModify { get; set; } = true;
+    [ObservableProperty] public partial bool DisableRepair { get; set; }
+    [ObservableProperty] public partial bool HideFromInstalledApps { get; set; }
+    /// <summary>Names in SecureCustomProperties that have no row in the Property table.</summary>
+    public string ExtraSecureProperties { get; set; } = "";
+    public string ExtraHiddenProperties { get; set; } = "";
+}
+
+public sealed partial class MsixSettings : ObservableObject
+{
+    [ObservableProperty] public partial string IdentityName { get; set; } = "";
+    /// <summary>Must match the signing certificate's subject exactly.</summary>
+    [ObservableProperty] public partial string Publisher { get; set; } = "CN=My Company";
+    [ObservableProperty] public partial string PublisherDisplayName { get; set; } = "";
+    [ObservableProperty] public partial string DisplayName { get; set; } = "";
+    [ObservableProperty] public partial string LogoPath { get; set; } = "";
+    [ObservableProperty] public partial string MinVersion { get; set; } = "10.0.19041.0";
+    [ObservableProperty] public partial string MaxVersionTested { get; set; } = "10.0.26100.0";
+    [ObservableProperty] public partial string Language { get; set; } = "en-us";
+}
+
+public sealed partial class SigningSettings : ObservableObject
+{
+    [ObservableProperty] public partial SigningSource Source { get; set; } = SigningSource.None;
+    [ObservableProperty] public partial string PfxPath { get; set; } = "";
+    [ObservableProperty] public partial string Thumbprint { get; set; } = "";
+    [ObservableProperty] public partial string TimestampUrl { get; set; } = "http://timestamp.digicert.com";
+    /// <summary>Never saved. Supplied by the user or the OPENPACKAGER_PFX_PASSWORD variable.</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    public string? PfxPassword { get; set; }
+}
+
+public sealed partial class OutputSettings : ObservableObject
+{
+    [ObservableProperty] public partial string Folder { get; set; } = "output";
+    /// <summary>File name without extension. ${Name}, ${Version} and ${Architecture} are replaced.</summary>
+    [ObservableProperty] public partial string FileName { get; set; } = "${Name}-${Version}-${Architecture}";
+}
+
+/// <summary>Everything that goes into a package. Saved as an .opkg JSON file.</summary>
+public sealed partial class PackageProject : ObservableObject
+{
+    public int FormatVersion { get; set; } = 1;
+
+    [ObservableProperty] public partial PackageFormats Formats { get; set; } = PackageFormats.Both;
+
+    public ProductInfo Product { get; set; } = new();
+    public MsiSettings Msi { get; set; } = new();
+    public MsixSettings Msix { get; set; } = new();
+    public SigningSettings Signing { get; set; } = new();
+    public OutputSettings Output { get; set; } = new();
+
+    public ObservableCollection<DirectoryItem> Directories { get; set; } = [];
+    public ObservableCollection<FeatureItem> Features { get; set; } = [];
+    public ObservableCollection<FileItem> Files { get; set; } = [];
+    public ObservableCollection<FolderSource> FolderSources { get; set; } = [];
+    public ObservableCollection<RegistryItem> Registry { get; set; } = [];
+    public ObservableCollection<ShortcutItem> Shortcuts { get; set; } = [];
+    public ObservableCollection<ServiceItem> Services { get; set; } = [];
+    public ObservableCollection<EnvironmentItem> Environment { get; set; } = [];
+    public ObservableCollection<ScheduledTaskItem> ScheduledTasks { get; set; } = [];
+    public ObservableCollection<CertificateItem> Certificates { get; set; } = [];
+    public ObservableCollection<DriverItem> Drivers { get; set; } = [];
+    public ObservableCollection<UserItem> Users { get; set; } = [];
+    public ObservableCollection<GroupItem> Groups { get; set; } = [];
+    public ObservableCollection<PropertyItem> Properties { get; set; } = [];
+    public ObservableCollection<RegistrySearchItem> Searches { get; set; } = [];
+    public ObservableCollection<LaunchConditionItem> LaunchConditions { get; set; } = [];
+    public ObservableCollection<CustomActionItem> CustomActions { get; set; } = [];
+    public ObservableCollection<TableEdit> TableEdits { get; set; } = [];
+    public ObservableCollection<FileAssociationItem> FileAssociations { get; set; } = [];
+    public ObservableCollection<ProtocolItem> Protocols { get; set; } = [];
+    public ObservableCollection<MsixApplication> Applications { get; set; } = [];
+    public ObservableCollection<MsixCapability> Capabilities { get; set; } = [];
+
+    /// <summary>Creates a project with sensible folders, one feature and fresh identifiers.</summary>
+    public static PackageProject CreateNew(string name = "My Application", string manufacturer = "My Company", PackageFormats formats = PackageFormats.Both)
+    {
+        var project = new PackageProject { Formats = formats };
+        project.Product.Name = name;
+        project.Product.Manufacturer = manufacturer;
+        project.Msi.UpgradeCode = NewGuid();
+        project.Msix.IdentityName = Names.MsixIdentity(manufacturer, name);
+        project.Msix.Publisher = "CN=" + manufacturer.Replace(",", "").Replace("\"", "");
+        project.Features.Add(new FeatureItem { Id = "Main", Title = name, Description = "The main application.", Required = true });
+        project.ResetInstallFolder();
+        return project;
+    }
+
+    /// <summary>The key of the folder the user can choose during setup.</summary>
+    public const string InstallDirId = "INSTALLDIR";
+
+    /// <summary>Places INSTALLDIR under the usual program folder for the chosen scope and architecture.</summary>
+    public void ResetInstallFolder()
+    {
+        var root = Msi.Scope == InstallScope.PerUser ? "LocalAppDataFolder\\Programs"
+            : Product.Architecture == PackageArchitecture.X86 ? "ProgramFilesFolder" : "ProgramFiles64Folder";
+        var parent = this.GetOrAddDirectory(root);
+        var install = Directories.FirstOrDefault(d => d.Id == InstallDirId);
+        if (install is null) Directories.Add(new DirectoryItem { Id = InstallDirId, ParentId = parent.Id, Name = Names.FileSystemSafe(Product.Name) });
+        else install.ParentId = parent.Id;
+    }
+
+    public static string NewGuid() => Guid.NewGuid().ToString("B").ToUpperInvariant();
+
+    /// <summary>Every item collection, for operations that apply to all of them.</summary>
+    public IEnumerable<System.Collections.IList> AllCollections() =>
+    [
+        Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
+        Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
+        Applications, Capabilities
+    ];
+
+    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output];
+}

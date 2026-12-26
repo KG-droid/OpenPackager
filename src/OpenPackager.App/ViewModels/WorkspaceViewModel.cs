@@ -1,0 +1,351 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Controls;
+using OpenPackager.App.Services;
+using OpenPackager.App.ViewModels.Pages;
+using OpenPackager.Core;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+using OpenPackager.Msi;
+using OpenPackager.Msix;
+
+namespace OpenPackager.App.ViewModels;
+
+/// <summary>An open document: its pages, undo history, validation and saving.</summary>
+public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
+{
+    private readonly DispatcherTimer settle;
+    private ChangeTracker tracker = null!;
+    private readonly Stack<string> undo = new(), redo = new();
+    private string snapshot = "";
+    private int validation;
+
+    public WorkspaceViewModel(PackageDocument document, IShell shell)
+    {
+        Document = document;
+        Shell = shell;
+        settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        settle.Tick += (_, _) => Settle();
+        Filter = document.Kind switch { DocumentKind.Msi or DocumentKind.Transform => PackageFormats.Msi, DocumentKind.Msix => PackageFormats.Msix, _ => PackageFormats.Both };
+        origin = Recovery.Describe(document);
+        Attach("general");
+    }
+
+    // ---- Automatic recovery copies --------------------------------------------------------------------------------------------
+
+    private readonly RecoveryWriter recovery = new();
+    private RecoveryState origin;
+    private readonly List<DirectEdit> directEdits = [];
+    private DateTime lastCopy;
+    private bool warned;
+
+    /// <summary>Remembers an edit made outside the model so it can be repeated after a crash.</summary>
+    public void RecordDirectEdit(DirectEdit edit) => directEdits.Add(edit);
+
+    /// <summary>Continues with the edits of a restored session, which are still unsaved.</summary>
+    public void AdoptRecovered(RecoveryState state)
+    {
+        (origin, IsDirty) = (state, true);
+        directEdits.AddRange(state.Edits);
+        WriteRecoveryCopy();
+    }
+
+    private void WriteRecoveryCopy()
+    {
+        if (!IsDirty) return;
+        lastCopy = DateTime.UtcNow;
+        RecoveryWritten = recovery.Write(new()
+        {
+            Kind = origin.Kind, Name = DisplayName, FilePath = Document.FilePath, BasePath = origin.BasePath, BaseSize = origin.BaseSize, BaseModified = origin.BaseModified, InitialTransform = origin.InitialTransform,
+            Edits = [.. directEdits], Model = ProjectSerializer.Serialize(Model), SavedAt = DateTime.UtcNow
+        }, error => Dispatcher.UIThread.Post(() => { if (!warned) Shell.Notify("The automatic recovery copy could not be written. " + error); warned = true; }));
+    }
+    public Task RecoveryWritten { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Closes without asking but keeps the unsaved work for the next launch.</summary>
+    public void KeepForNextLaunch() { if (IsDirty) { WriteRecoveryCopy(); recovery.Keep(); } }
+
+    public PackageDocument Document { get; }
+    public IShell Shell { get; }
+    public PackageProject Model => Document.Model;
+    public PathResolver Paths => new(Document.BaseFolder);
+    public bool IsProject => Document.Kind == DocumentKind.Project;
+    /// <summary>Projects can show either format; an opened package only has one.</summary>
+    public bool CanFilter => IsProject;
+
+    public string DisplayName => Document.FilePath is { } path ? Path.GetFileName(path) : Document.Kind == DocumentKind.Transform ? "New transform" : Model.Product.Name;
+    /// <summary>The name with an asterisk while there are unsaved changes.</summary>
+    public string DisplayTitle => IsDirty ? DisplayName + "*" : DisplayName;
+    public string KindText => Document.Kind switch
+    {
+        DocumentKind.Project => "Project", DocumentKind.Msi => "Editing an MSI directly", DocumentKind.Msix => "Editing an MSIX directly",
+        _ => $"Transform for {Path.GetFileName(((MsiDocument)Document).BasePath)}"
+    };
+    public string SaveLabel => Document.Kind switch { DocumentKind.Project => "Save", DocumentKind.Transform => "Save transform", _ => "Save package" };
+
+    // ---- Pages ---------------------------------------------------------------------------------------------------------
+
+    private List<PageViewModel> pages = [];
+    [ObservableProperty] public partial IReadOnlyList<PageGroup> Groups { get; set; } = [];
+    [ObservableProperty] public partial PageViewModel? CurrentPage { get; set; }
+    [ObservableProperty] public partial PackageFormats Filter { get; set; }
+    public PackageFormats[] FilterChoices { get; } = [PackageFormats.Both, PackageFormats.Msi, PackageFormats.Msix];
+    public bool ShowMsi => Filter.HasFlag(PackageFormats.Msi);
+    public bool ShowMsix => Filter.HasFlag(PackageFormats.Msix);
+
+    partial void OnFilterChanged(PackageFormats value)
+    {
+        OnPropertyChanged(nameof(ShowMsi));
+        OnPropertyChanged(nameof(ShowMsix));
+        OnPropertyChanged(nameof(HasFeatures));
+        ShowPages();
+    }
+
+    partial void OnCurrentPageChanged(PageViewModel? oldValue, PageViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.IsCurrent = false;
+        if (newValue is null) return;
+        newValue.IsCurrent = true;
+        newValue.Activated();
+    }
+
+    [RelayCommand] private void Navigate(PageViewModel page) => CurrentPage = page;
+
+    public void NavigateTo(string key, string? itemId = null)
+    {
+        if (pages.FirstOrDefault(p => p.Key == key) is not { } page) return;
+        if ((page.Formats & Filter) == 0) Filter = PackageFormats.Both;
+        CurrentPage = page;
+        if (itemId is not null) page.Reveal(itemId);
+    }
+
+    public T? Page<T>() where T : PageViewModel => pages.OfType<T>().FirstOrDefault();
+    public IReadOnlyList<PageViewModel> AllPages => pages;
+
+    /// <summary>Builds pages for the current model. Also used after undo and reload, which replace the model.</summary>
+    private void Attach(string page)
+    {
+        tracker?.Dispose();
+        tracker = new ChangeTracker(Model);
+        tracker.Changed += OnModelChanged;
+        snapshot = ProjectSerializer.Serialize(Model);
+        RefreshChoices();
+        pages =
+        [
+            new GeneralPage(this), new FeaturesPage(this), new FilesPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
+            new ServicesPage(this), new EnvironmentPage(this), new TasksPage(this), new CertificatesPage(this), new DriversPage(this), new AccountsPage(this),
+            new RequirementsPage(this), new PropertiesPage(this), new ActionsPage(this), new TablesPage(this), new ApplicationsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
+            new SigningPage(this), new BuildPage(this)
+        ];
+        ShowPages(page);
+        Validate();
+        foreach (var name in (string[])[nameof(Model), nameof(DisplayName), nameof(DisplayTitle), nameof(KindText)]) OnPropertyChanged(name);
+    }
+
+    private void ShowPages(string? key = null)
+    {
+        key ??= CurrentPage?.Key;
+        var visible = pages.Where(p => (p.Formats & Filter) != 0).ToList();
+        Groups = [.. visible.GroupBy(p => p.Group).Select(g => new PageGroup(g.Key, [.. g]))];
+        CurrentPage = visible.FirstOrDefault(p => p.Key == key) ?? visible.FirstOrDefault();
+    }
+
+    // ---- Choices shared by several pages -----------------------------------------------------------------------------------
+
+    [ObservableProperty] public partial IReadOnlyList<Choice> FileChoices { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<Choice> ProgramChoices { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<Choice> FolderChoices { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<Choice> FeatureChoices { get; set; } = [];
+
+    /// <summary>With a single feature there is nothing to choose, so editors hide the feature box.</summary>
+    public bool HasFeatures => ShowMsi && Model.Features.Count > 1;
+
+    public void RefreshChoices()
+    {
+        var files = Model.Files.Select(f => new Choice(f.Id, f.Name, Model.GetDisplayPath(f.DirectoryId))).ToList();
+        foreach (var source in Model.FolderSources)
+            files.AddRange(ProjectResolver.EnumerateFiles(source, Paths.Resolve(source.SourceFolder)).Take(5000).Select(p => new Choice(ProjectResolver.FolderFileId(source, p), p.Replace('/', '\\'), Model.GetDisplayPath(source.DirectoryId))));
+        var programs = files.Where(f => f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).ToList();
+        Update(files, FileChoices, v => FileChoices = v);
+        Update(programs, ProgramChoices, v => ProgramChoices = v);
+        Update([new Choice("", "None"), .. Model.Directories.Where(d => d.Id != DirectoryExtensions.Root).Select(d => new Choice(d.Id, Model.GetDisplayPath(d.Id))).OrderBy(d => d.Name)], FolderChoices, v => FolderChoices = v);
+        Update([new Choice("", $"Default ({FeatureName(Model.Features.FirstOrDefault())})"), .. Model.Features.Select(f => new Choice(f.Id, FeatureName(f)))], FeatureChoices, v => FeatureChoices = v);
+        OnPropertyChanged(nameof(HasFeatures));
+        static string FeatureName(FeatureItem? f) => f is null ? "Main" : f.Title.Length > 0 ? f.Title : f.Id;
+        static void Update(IReadOnlyList<Choice> value, IReadOnlyList<Choice> current, Action<IReadOnlyList<Choice>> set) { if (!value.SequenceEqual(current)) set(value); }
+    }
+
+    // ---- Changes, undo and validation ----------------------------------------------------------------------------------------
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+    public partial bool IsDirty { get; set; }
+    public ObservableCollection<Diagnostic> Problems { get; } = [];
+    [ObservableProperty] public partial int ErrorCount { get; set; }
+    [ObservableProperty] public partial int WarningCount { get; set; }
+    public string StatusText => (ErrorCount, WarningCount) switch
+    {
+        (0, 0) => "No problems found", (0, var w) => $"{w} warning{(w == 1 ? "" : "s")}", (var e, 0) => $"{e} problem{(e == 1 ? "" : "s")} to fix",
+        var (e, w) => $"{e} problem{(e == 1 ? "" : "s")} to fix, {w} warning{(w == 1 ? "" : "s")}"
+    };
+    public bool HasErrors => ErrorCount > 0;
+
+    private void OnModelChanged()
+    {
+        IsDirty = true;
+        settle.Stop();
+        settle.Start();
+        // The timer restarts with every key press, so long stretches of typing are copied along the way.
+        if (DateTime.UtcNow - lastCopy > TimeSpan.FromSeconds(2)) WriteRecoveryCopy();
+    }
+
+    /// <summary>Marks the document as changed by something outside the model, such as a raw table edit.</summary>
+    public void MarkDirty() { IsDirty = true; WriteRecoveryCopy(); }
+
+    /// <summary>Runs once typing pauses: records an undo step and validates.</summary>
+    public void Settle()
+    {
+        settle.Stop();
+        var current = ProjectSerializer.Serialize(Model);
+        if (current != snapshot)
+        {
+            undo.Push(snapshot);
+            redo.Clear();
+            snapshot = current;
+            UndoCommand.NotifyCanExecuteChanged();
+            RedoCommand.NotifyCanExecuteChanged();
+        }
+        WriteRecoveryCopy();
+        RefreshChoices();
+        foreach (var page in pages) page.ProjectChanged();
+        OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(DisplayTitle));
+        Validate();
+    }
+
+    private bool CanUndo() => undo.Count > 0 || settle.IsEnabled;
+    private bool CanRedo() => redo.Count > 0;
+    [RelayCommand(CanExecute = nameof(CanUndo))] private void Undo() { if (settle.IsEnabled) Settle(); Restore(undo, redo); }
+    [RelayCommand(CanExecute = nameof(CanRedo))] private void Redo() { if (settle.IsEnabled) Settle(); Restore(redo, undo); }
+
+    private void Restore(Stack<string> from, Stack<string> to)
+    {
+        if (from.Count == 0) return;
+        to.Push(snapshot);
+        var password = Model.Signing.PfxPassword;
+        var state = from.Pop();
+        Document.Model = ProjectSerializer.Deserialize(state);
+        Model.Signing.PfxPassword = password;
+        Attach(CurrentPage?.Key ?? "general");
+        MarkDirty();
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Call after the document replaced its model, for example after saving a package.</summary>
+    public void ModelReplaced(bool clearHistory = true)
+    {
+        settle.Stop();
+        if (clearHistory) { undo.Clear(); redo.Clear(); UndoCommand.NotifyCanExecuteChanged(); RedoCommand.NotifyCanExecuteChanged(); }
+        Attach(CurrentPage?.Key ?? "general");
+    }
+
+    private async void Validate()
+    {
+        // Work on a copy so typing is never blocked and the model is never read from two threads.
+        var (run, paths, copy, formats) = (++validation, Paths, ProjectSerializer.Clone(Model), IsProject ? Model.Formats : Document.SupportedFormats);
+        IReadOnlyList<Diagnostic> result;
+        try { result = await Task.Run(() => ProjectValidator.Validate(copy, paths, formats)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { result = [new(Severity.Error, ex.Message)]; }
+        if (run != validation) return;
+        if (!IsProject) result = [.. result.Where(d => !Imported(d))];
+        Problems.Clear();
+        foreach (var d in result.OrderByDescending(d => d.Severity)) Problems.Add(d);
+        ErrorCount = result.Count(d => d.Severity == Severity.Error);
+        WarningCount = result.Count(d => d.Severity == Severity.Warning);
+        foreach (var page in pages) page.HasError = result.Any(d => d.Severity == Severity.Error && d.Section == page.Key);
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(HasErrors));
+
+        // The package's own quirks were accepted by whoever made it; only point out what the user added.
+        bool Imported(Diagnostic d) => d.ItemId is null ? d.Section is not ("signing" or "general") : copy.AllCollections().SelectMany(c => c.Cast<PackageItem>()).FirstOrDefault(i => i.Id == d.ItemId) is { IsImported: true };
+    }
+
+    [RelayCommand] private void ShowProblems() => NavigateTo("build");
+    [RelayCommand] private void ShowBuild() => NavigateTo("build");
+    [RelayCommand] private void OpenProblem(Diagnostic problem) { if (problem.Section.Length > 0) NavigateTo(problem.Section, problem.ItemId); }
+
+    // ---- Saving --------------------------------------------------------------------------------------------------------------
+
+    [RelayCommand] private Task<bool> Save() => SaveCoreAsync(false);
+    [RelayCommand] private Task<bool> SaveAs() => SaveCoreAsync(true);
+
+    public async Task<bool> SaveCoreAsync(bool chooseName)
+    {
+        if (settle.IsEnabled) Settle();
+        var path = Document.FilePath;
+        if (chooseName || path is null)
+        {
+            var kind = Document.Kind switch { DocumentKind.Project => FileKind.Project, DocumentKind.Msi => FileKind.Msi, DocumentKind.Msix => FileKind.Msix, _ => FileKind.Mst };
+            path = await Shell.PickSaveAsync(SaveLabel, Names.FileSystemSafe(Path.GetFileNameWithoutExtension(path ?? Model.Product.Name)), kind);
+            if (path is null) return false;
+        }
+        if (Document.Kind == DocumentKind.Project)
+        {
+            var from = Document.BaseFolder;
+            if (Document.FilePath is null || !string.Equals(from, Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase)) Rebase(from, Path.GetDirectoryName(path)!, Document.FilePath is null);
+            try { Document.Save(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Shell.AskAsync("The project could not be saved", ex.Message, "OK"); return false; }
+            if (settle.IsEnabled) Settle();
+        }
+        else
+        {
+            var page = CurrentPage?.Key;
+            if (!await Shell.RunAsync("Saving", (progress, cancel) => Task.Run(() => Document.Save(path, progress, cancel), cancel))) return false;
+            if (Document.Kind != DocumentKind.Transform) ModelReplaced();
+            Shell.Notify($"Saved {Path.GetFileName(path)}" + (Document.Kind == DocumentKind.Msix ? ". Sign it before installing." : ""));
+        }
+        IsDirty = false;
+        recovery.Clear();
+        // A saved package is reopened and becomes the new starting point. A transform still builds on the original MSI.
+        if (Document.Kind != DocumentKind.Transform) { origin = Recovery.Describe(Document); directEdits.Clear(); }
+        OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(DisplayTitle));
+        OnPropertyChanged(nameof(KindText));
+        Saved?.Invoke(path);
+        return true;
+    }
+    public event Action<string>? Saved;
+    /// <summary>Asks the main window to open another file.</summary>
+    public event Action<string>? OpenRequested;
+    public void RequestOpen(string path) => OpenRequested?.Invoke(path);
+
+    /// <summary>Keeps relative source paths working when the project file moves to another folder.</summary>
+    private void Rebase(string from, string to, bool firstSave)
+    {
+        string Move(string path) => path.Length == 0 || path.Contains("${") ? path : PathResolver.Relativize(to, Path.GetFullPath(Path.Combine(from, path)));
+        foreach (var f in Model.Files) f.SourcePath = Move(f.SourcePath);
+        foreach (var f in Model.FolderSources) f.SourceFolder = Move(f.SourceFolder);
+        foreach (var s in Model.Shortcuts) s.IconPath = Move(s.IconPath);
+        foreach (var c in Model.Certificates) c.SourcePath = Move(c.SourcePath);
+        foreach (var d in Model.Drivers) d.InfPath = Move(d.InfPath);
+        foreach (var a in Model.CustomActions.Where(a => a.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe)) a.Source = Move(a.Source);
+        Model.Product.IconPath = Move(Model.Product.IconPath);
+        Model.Msi.LicensePath = Move(Model.Msi.LicensePath);
+        Model.Msix.LogoPath = Move(Model.Msix.LogoPath);
+        Model.Signing.PfxPath = Move(Model.Signing.PfxPath);
+    }
+
+    /// <summary>Stores a chosen file as a path relative to the project when possible.</summary>
+    public string Relative(string path) => PathResolver.Relativize(Document.FilePath is null ? null : Document.BaseFolder, path);
+
+    public async Task<string?> PickFileAsync(string title, params FileKind[] kinds) => (await Shell.PickFilesAsync(title, false, kinds)).FirstOrDefault() is { } path ? Relative(path) : null;
+
+    public void Dispose()
+    {
+        settle.Stop();
+        recovery.Dispose();
+        tracker.Dispose();
+        Document.Dispose();
+    }
+}

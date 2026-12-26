@@ -1,0 +1,190 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:OpenPackager.App.Controls">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Cool neutrals. Amber always means MSI and teal always means MSIX. -->
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Op.Control" Color="#FFFFFF" /><SolidColorBrush x:Key="Op.ControlLine" Color="#C3CBD8" />
+<SolidColorBrush x:Key="TextControlBorderBrush" Color="#C3CBD8" /><SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#6B7689" /><SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#C3CBD8" /><SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#6B7689" /><SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#6B7689" /><SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#6B7689" /><SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#6B7689" /><SolidColorBrush x:Key="ComboBoxPlaceHolderForeground" Color="#6B7689" /><SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" /><SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EEF1F6" /><SolidColorBrush x:Key="ButtonBorderBrush" Color="#C3CBD8" /><SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#C3CBD8" /><SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#EEF1F6" /><SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#FFFFFF" /><SolidColorBrush x:Key="SplitButtonBackground" Color="#FFFFFF" /><SolidColorBrush x:Key="SplitButtonBackgroundPointerOver" Color="#EEF1F6" /><SolidColorBrush x:Key="SplitButtonBorderBrush" Color="#C3CBD8" /><SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#6B7689" />
+          <SolidColorBrush x:Key="Op.Shell" Color="#EDF0F4" />
+          <SolidColorBrush x:Key="Op.Surface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Op.Sunken" Color="#F5F7FA" />
+          <SolidColorBrush x:Key="Op.Hover" Color="#E2E7EE" />
+          <SolidColorBrush x:Key="Op.Selected" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Op.Line" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="Op.Text" Color="#18202E" />
+          <SolidColorBrush x:Key="Op.Muted" Color="#586377" />
+          <SolidColorBrush x:Key="Op.Accent" Color="#255FD9" />
+          <SolidColorBrush x:Key="Op.AccentHover" Color="#1C4DB5" />
+          <SolidColorBrush x:Key="Op.AccentSoft" Color="#E6EEFD" />
+          <SolidColorBrush x:Key="Op.Msi" Color="#9A5200" />
+          <SolidColorBrush x:Key="Op.MsiSoft" Color="#FCEBD3" />
+          <SolidColorBrush x:Key="Op.Msix" Color="#0B6B63" />
+          <SolidColorBrush x:Key="Op.MsixSoft" Color="#D5F1ED" />
+          <SolidColorBrush x:Key="Op.Error" Color="#C02B2B" />
+          <SolidColorBrush x:Key="Op.Warning" Color="#9A5200" />
+          <SolidColorBrush x:Key="Op.Success" Color="#1B7A43" />
+          <SolidColorBrush x:Key="Op.Scrim" Color="#66101828" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Op.Control" Color="#252D39" /><SolidColorBrush x:Key="Op.ControlLine" Color="#465264" />
+<SolidColorBrush x:Key="TextControlBorderBrush" Color="#465264" /><SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#8E9AAE" /><SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#465264" /><SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#8E9AAE" /><SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#8E9AAE" /><SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#8E9AAE" /><SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#8E9AAE" /><SolidColorBrush x:Key="ComboBoxPlaceHolderForeground" Color="#8E9AAE" /><SolidColorBrush x:Key="ButtonBackground" Color="#252D39" /><SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#303A48" /><SolidColorBrush x:Key="ButtonBorderBrush" Color="#465264" /><SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#465264" /><SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#303A48" /><SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#252D39" /><SolidColorBrush x:Key="SplitButtonBackground" Color="#252D39" /><SolidColorBrush x:Key="SplitButtonBackgroundPointerOver" Color="#303A48" /><SolidColorBrush x:Key="SplitButtonBorderBrush" Color="#465264" /><SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#8E9AAE" />
+          <SolidColorBrush x:Key="Op.Shell" Color="#12161D" />
+          <SolidColorBrush x:Key="Op.Surface" Color="#1B212B" />
+          <SolidColorBrush x:Key="Op.Sunken" Color="#161B23" />
+          <SolidColorBrush x:Key="Op.Hover" Color="#232B37" />
+          <SolidColorBrush x:Key="Op.Selected" Color="#29323F" />
+          <SolidColorBrush x:Key="Op.Line" Color="#2D3643" />
+          <SolidColorBrush x:Key="Op.Text" Color="#E8ECF3" />
+          <SolidColorBrush x:Key="Op.Muted" Color="#9BA7BA" />
+          <SolidColorBrush x:Key="Op.Accent" Color="#3B74EE" />
+          <SolidColorBrush x:Key="Op.AccentHover" Color="#5487F2" />
+          <SolidColorBrush x:Key="Op.AccentSoft" Color="#1E3053" />
+          <SolidColorBrush x:Key="Op.Msi" Color="#F5B461" />
+          <SolidColorBrush x:Key="Op.MsiSoft" Color="#42301A" />
+          <SolidColorBrush x:Key="Op.Msix" Color="#5FD0C4" />
+          <SolidColorBrush x:Key="Op.MsixSoft" Color="#173B39" />
+          <SolidColorBrush x:Key="Op.Error" Color="#F47C7C" />
+          <SolidColorBrush x:Key="Op.Warning" Color="#F5B461" />
+          <SolidColorBrush x:Key="Op.Success" Color="#6BD196" />
+          <SolidColorBrush x:Key="Op.Scrim" Color="#99000000" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="Op.Mono">Cascadia Mono, Consolas, monospace</FontFamily>
+      <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+      <x:Double x:Key="TreeViewItemIndent">14</x:Double>
+
+      <!-- A labelled form row. -->
+      <ControlTheme x:Key="{x:Type c:Field}" TargetType="c:Field">
+        <Setter Property="Template">
+          <ControlTemplate>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{TemplateBinding Label}" FontWeight="Medium" FontSize="13" Foreground="{DynamicResource Op.Text}" IsVisible="{TemplateBinding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <ContentPresenter Content="{TemplateBinding Content}" />
+              <TextBlock Text="{TemplateBinding Hint}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Op.Muted}" IsVisible="{TemplateBinding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
+
+      <!-- Toolbar, list and details side by side, with an explanation when the list is empty. -->
+      <ControlTheme x:Key="{x:Type c:ListDetail}" TargetType="c:ListDetail">
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Panel DataContext="{TemplateBinding Editor}" x:DataType="c:IListEditor">
+              <DockPanel IsVisible="{Binding !IsEmpty}">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+                  <Button Classes="accent" Command="{Binding AddCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="{Binding AddLabel}" /></StackPanel></Button>
+                  <Panel Margin="8,0,0,0" DataContext="{Binding $parent[c:ListDetail].DataContext}"><ContentPresenter Content="{TemplateBinding Tools}" /></Panel>
+                  <Button Classes="quiet icon" DockPanel.Dock="Right" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+                  <Button Classes="quiet icon" DockPanel.Dock="Right" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate" AutomationProperties.Name="Duplicate"><PathIcon Data="{StaticResource Icon.Copy}" /></Button>
+                  <TextBox DockPanel.Dock="Right" Width="200" Margin="0,0,4,0" PlaceholderText="Filter this list" Text="{Binding SearchText}" />
+                </DockPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                  <Border Classes="card flush" ClipToBounds="True"><Panel DataContext="{Binding $parent[c:ListDetail].DataContext}"><ContentPresenter Content="{TemplateBinding List}" /></Panel></Border>
+                  <Border Grid.Column="1" Classes="card flush" Margin="12,0,0,0" Width="{TemplateBinding DetailWidth}" IsVisible="{Binding HasSelection}">
+                    <ScrollViewer><Panel Margin="18" DataContext="{Binding $parent[c:ListDetail].DataContext}"><ContentPresenter Content="{TemplateBinding Detail}" /></Panel></ScrollViewer>
+                  </Border>
+                </Grid>
+              </DockPanel>
+              <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Spacing="10" Margin="0,0,0,60">
+                <Border Width="56" Height="56" CornerRadius="14" Background="{DynamicResource Op.AccentSoft}"><PathIcon Width="26" Height="26" Data="{TemplateBinding Icon}" Foreground="{DynamicResource Op.Accent}" /></Border>
+                <TextBlock Text="{Binding EmptyTitle}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,6,0,0" />
+                <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource Op.Muted}" TextWrapping="Wrap" TextAlignment="Center" LineHeight="20" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,8,0,0">
+                  <Button Classes="accent" Command="{Binding AddCommand}" Content="{Binding AddLabel}" />
+                  <Panel DataContext="{Binding $parent[c:ListDetail].DataContext}"><ContentPresenter Content="{TemplateBinding EmptyTools}" /></Panel>
+                </StackPanel>
+              </StackPanel>
+            </Panel>
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
+
+      <ControlTheme x:Key="{x:Type c:PathBox}" TargetType="c:PathBox">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <DockPanel>
+              <Button x:Name="PART_Browse" DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="Browse" AutomationProperties.Name="Browse"><PathIcon Data="{StaticResource Icon.Open}" /></Button>
+              <TextBox Text="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" PlaceholderText="{TemplateBinding Placeholder}" />
+            </DockPanel>
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
+
+      <!-- MSI / MSIX marker. -->
+      <ControlTheme x:Key="{x:Type c:FormatBadge}" TargetType="c:FormatBadge">
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border x:Name="Pill" CornerRadius="4" Padding="5,1" VerticalAlignment="Center" Background="{DynamicResource Op.MsiSoft}">
+              <TextBlock x:Name="Text" Text="MSI" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Op.Msi}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:msix /template/ Border#Pill"><Setter Property="Background" Value="{DynamicResource Op.MsixSoft}" /></Style>
+        <Style Selector="^:msix /template/ TextBlock#Text"><Setter Property="Text" Value="MSIX" /><Setter Property="Foreground" Value="{DynamicResource Op.Msix}" /></Style>
+        <Style Selector="^:both"><Setter Property="IsVisible" Value="False" /></Style>
+      </ControlTheme>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Window"><Setter Property="Background" Value="{DynamicResource Op.Shell}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /><Setter Property="FontSize" Value="13" /></Style>
+  <Style Selector="PathIcon"><Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /></Style>
+  <Style Selector="TextBox, ComboBox, NumericUpDown, AutoCompleteBox"><Setter Property="FontSize" Value="13" /><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+  <Style Selector="CheckBox, RadioButton, ToggleSwitch"><Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="28" /></Style>
+  <Style Selector="CheckBox TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="LetterSpacing" Value="-0.4" /></Style>
+  <Style Selector="TextBlock.section"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.item"><Setter Property="FontWeight" Value="Medium" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="TextBlock.detail"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="TextBox.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
+
+  <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" /></Style>
+  <Style Selector="Border.card.flush"><Setter Property="Padding" Value="0" /></Style>
+  <Style Selector="Border.note"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="12,10" /></Style>
+
+  <Style Selector="Button, ToggleButton"><Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="12,5" /><Setter Property="BorderThickness" Value="1" /></Style>
+  <Style Selector="SplitButton"><Setter Property="BorderThickness" Value="1" /></Style>
+  <Style Selector="Button.accent /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Accent}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Accent}" /><Setter Property="Foreground" Value="White" /></Style>
+  <Style Selector="Button.accent:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.AccentHover}" /><Setter Property="Foreground" Value="White" /></Style>
+  <Style Selector="Button.accent:disabled /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="Background" Value="{DynamicResource Op.Line}" /><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /></Style>
+  <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style Selector="Button.quiet:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="Opacity" Value="0.45" /></Style>
+  <Style Selector="Button.icon"><Setter Property="Padding" Value="8,5" /></Style>
+  <Style Selector="Button.link"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="MinHeight" Value="20" /><Setter Property="Foreground" Value="{DynamicResource Op.Accent}" /></Style>
+
+
+  <!-- Navigation -->
+  <Style Selector="ListBox"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="Button.nav"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="10,0" /><Setter Property="Height" Value="32" /><Setter Property="Margin" Value="0,1" /><Setter Property="CornerRadius" Value="7" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+  <Style Selector="Button.nav:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Hover}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /></Style>
+  <Style Selector="Button.nav.current /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Selected}" /></Style>
+  <Style Selector="Button.nav.current PathIcon"><Setter Property="Foreground" Value="{DynamicResource Op.Accent}" /></Style>
+  <Style Selector="Button.nav.current TextBlock.navtext"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+
+  <Style Selector="TextBlock.mono, SelectableTextBlock.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
+  <!-- Segmented choice -->
+  <Style Selector="ListBox.segmented"><Setter Property="Background" Value="{DynamicResource Op.Hover}" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="3" /><Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></Setter></Style>
+  <Style Selector="ListBox.segmented > ListBoxItem"><Setter Property="Padding" Value="10,4" /><Setter Property="MinHeight" Value="26" /><Setter Property="CornerRadius" Value="6" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="FontSize" Value="12" /></Style>
+  <Style Selector="ListBox.segmented > ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /></Style>
+  <Style Selector="ListBox.segmented > ListBoxItem:selected"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+
+  <!-- Content lists -->
+  <Style Selector="ListBox.items > ListBoxItem"><Setter Property="Padding" Value="14,9" /><Setter Property="Margin" Value="4,2" /><Setter Property="CornerRadius" Value="7" /></Style>
+  <Style Selector="ListBox.items > ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /></Style>
+  <Style Selector="ListBox.items > ListBoxItem:pointerover:not(:selected) /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Sunken}" /></Style>
+  <Style Selector="ListBox.compact > ListBoxItem"><Setter Property="Padding" Value="10,5" /><Setter Property="Margin" Value="4,0" /></Style>
+  <Style Selector="TreeViewItem"><Setter Property="MinHeight" Value="30" /></Style>
+  <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot"><Setter Property="CornerRadius" Value="6" /><Setter Property="MinHeight" Value="30" /></Style>
+  <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /></Style>
+  <Style Selector="DataGrid"><Setter Property="GridLinesVisibility" Value="Horizontal" /><Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Op.Line}" /><Setter Property="HeadersVisibility" Value="Column" /><Setter Property="CanUserResizeColumns" Value="True" /><Setter Property="IsReadOnly" Value="True" /><Setter Property="FontSize" Value="13" /><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="DataGridColumnHeader"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /><Setter Property="Background" Value="{DynamicResource Op.Sunken}" /></Style>
+  <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle"><Setter Property="Fill" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="Opacity" Value="1" /></Style>
+  <Style Selector="DataGridCell"><Setter Property="MinHeight" Value="32" /></Style>
+  <Style Selector="TabStrip"><Setter Property="Margin" Value="0,0,0,14" /></Style>
+  <Style Selector="TabItem, TabStripItem"><Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="36" /><Setter Property="Padding" Value="0,0" /><Setter Property="Margin" Value="0,0,22,0" /></Style>
+  <Style Selector="TabControl"><Setter Property="Padding" Value="0,14,0,0" /></Style>
+</Styles>

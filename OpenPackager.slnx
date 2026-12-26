@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenPackager.App/OpenPackager.App.csproj" />
+    <Project Path="src/OpenPackager.Cli/OpenPackager.Cli.csproj" />
+    <Project Path="src/OpenPackager.Core/OpenPackager.Core.csproj" />
+    <Project Path="src/OpenPackager.Msi/OpenPackager.Msi.csproj" />
+    <Project Path="src/OpenPackager.Msix/OpenPackager.Msix.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenPackager.Tests/OpenPackager.Tests.csproj" />
+    <Project Path="tests/OpenPackager.App.Tests/OpenPackager.App.Tests.csproj" />
+  </Folder>
+</Solution>

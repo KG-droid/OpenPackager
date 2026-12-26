@@ -1,0 +1,75 @@
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Data.Converters;
+using OpenPackager.Core.Models;
+using OpenPackager.Core.Services;
+
+namespace OpenPackager.App.Services;
+
+/// <summary>Plain-language names for values, and the lists offered in combo boxes.</summary>
+public static class Text
+{
+    private static readonly Dictionary<Enum, string> Names = new()
+    {
+        [PackageArchitecture.X86] = "32-bit (x86)", [PackageArchitecture.X64] = "64-bit (x64)", [PackageArchitecture.Arm64] = "ARM (Arm64)",
+        [InstallScope.PerMachine] = "Everyone on the computer", [InstallScope.PerUser] = "Only the user who installs it",
+        [InstallerUi.None] = "Progress window only", [InstallerUi.Wizard] = "Full setup wizard",
+        [CabCompression.High] = "Smallest file", [CabCompression.MsZip] = "Faster build", [CabCompression.None] = "No compression",
+        [UpgradeBehavior.MajorUpgrade] = "Replace older versions automatically", [UpgradeBehavior.None] = "Do not detect other versions",
+        [RegistryRoot.LocalMachine] = "HKEY_LOCAL_MACHINE", [RegistryRoot.CurrentUser] = "HKEY_CURRENT_USER", [RegistryRoot.ClassesRoot] = "HKEY_CLASSES_ROOT", [RegistryRoot.Users] = "HKEY_USERS", [RegistryRoot.MachineOrUser] = "Machine or user, by install scope",
+        [RegistryValueType.String] = "Text", [RegistryValueType.ExpandString] = "Expandable text", [RegistryValueType.MultiString] = "Multiple lines", [RegistryValueType.DWord] = "Number (DWORD)", [RegistryValueType.Binary] = "Binary (hex)",
+        [EnvironmentAction.Set] = "Set the value", [EnvironmentAction.Append] = "Add to the end", [EnvironmentAction.Prepend] = "Add to the beginning", [EnvironmentAction.Remove] = "Delete the variable",
+        [ServiceStart.Automatic] = "Automatic", [ServiceStart.AutomaticDelayed] = "Automatic, delayed", [ServiceStart.Manual] = "Manual", [ServiceStart.Disabled] = "Disabled",
+        [ServiceAccount.LocalSystem] = "Local System", [ServiceAccount.LocalService] = "Local Service", [ServiceAccount.NetworkService] = "Network Service", [ServiceAccount.Custom] = "Specific account",
+        [TaskTrigger.Daily] = "Daily", [TaskTrigger.Weekly] = "Weekly", [TaskTrigger.Monthly] = "Monthly", [TaskTrigger.Hourly] = "Hourly", [TaskTrigger.Minutes] = "Every few minutes", [TaskTrigger.AtLogon] = "When a user signs in", [TaskTrigger.AtStartup] = "When the computer starts", [TaskTrigger.Once] = "Once",
+        [TaskAccount.System] = "Local System", [TaskAccount.LocalService] = "Local Service", [TaskAccount.NetworkService] = "Network Service", [TaskAccount.InteractiveUser] = "The user who installs it", [TaskAccount.Custom] = "Specific account",
+        [CertificateStore.TrustedRoot] = "Trusted Root Authorities", [CertificateStore.IntermediateAuthorities] = "Intermediate Authorities", [CertificateStore.TrustedPublishers] = "Trusted Publishers", [CertificateStore.TrustedPeople] = "Trusted People", [CertificateStore.Personal] = "Personal",
+        [CustomActionKind.RunCommand] = "Run a command", [CustomActionKind.RunInstalledFile] = "Run an installed program", [CustomActionKind.RunEmbeddedExe] = "Run a program without installing it", [CustomActionKind.CallEmbeddedDll] = "Call a function in a DLL",
+        [CustomActionKind.PowerShell] = "Run a PowerShell script", [CustomActionKind.SetProperty] = "Set a property", [CustomActionKind.SetDirectory] = "Set a folder", [CustomActionKind.ShowError] = "Stop with a message", [CustomActionKind.Other] = "Other type",
+        [CustomActionTiming.Deferred] = "While making changes", [CustomActionTiming.Immediate] = "While preparing", [CustomActionTiming.Rollback] = "Only if setup fails", [CustomActionTiming.Commit] = "After setup succeeds",
+        [CustomActionSequence.Execute] = "Every install", [CustomActionSequence.UserInterface] = "Only when the wizard is shown", [CustomActionSequence.Both] = "Both", [CustomActionSequence.NotScheduled] = "Never (not scheduled)",
+        [ActionPosition.After] = "After", [ActionPosition.Before] = "Before",
+        [SigningSource.None] = "Do not sign", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
+        [PackageFormats.Both] = "Both", [PackageFormats.Msi] = "MSI", [PackageFormats.Msix] = "MSIX"
+    };
+
+    public static string Of(Enum value) => Names.GetValueOrDefault(value, value.ToString());
+
+    public static PackageArchitecture[] Architectures { get; } = [PackageArchitecture.X64, PackageArchitecture.Arm64, PackageArchitecture.X86];
+    public static InstallScope[] Scopes { get; } = System.Enum.GetValues<InstallScope>();
+    public static InstallerUi[] Uis { get; } = System.Enum.GetValues<InstallerUi>();
+    public static CabCompression[] Compressions { get; } = [CabCompression.High, CabCompression.MsZip, CabCompression.None];
+    public static UpgradeBehavior[] Upgrades { get; } = System.Enum.GetValues<UpgradeBehavior>();
+    public static RegistryRoot[] Roots { get; } = [RegistryRoot.LocalMachine, RegistryRoot.CurrentUser, RegistryRoot.ClassesRoot, RegistryRoot.Users, RegistryRoot.MachineOrUser];
+    public static RegistryValueType[] ValueTypes { get; } = System.Enum.GetValues<RegistryValueType>();
+    public static EnvironmentAction[] EnvironmentActions { get; } = System.Enum.GetValues<EnvironmentAction>();
+    public static ServiceStart[] ServiceStarts { get; } = System.Enum.GetValues<ServiceStart>();
+    public static ServiceAccount[] ServiceAccounts { get; } = System.Enum.GetValues<ServiceAccount>();
+    public static TaskTrigger[] Triggers { get; } = System.Enum.GetValues<TaskTrigger>();
+    public static TaskAccount[] TaskAccounts { get; } = System.Enum.GetValues<TaskAccount>();
+    public static CertificateStore[] Stores { get; } = System.Enum.GetValues<CertificateStore>();
+    public static CustomActionKind[] ActionKinds { get; } = [CustomActionKind.RunCommand, CustomActionKind.RunInstalledFile, CustomActionKind.PowerShell, CustomActionKind.RunEmbeddedExe, CustomActionKind.CallEmbeddedDll, CustomActionKind.SetProperty, CustomActionKind.SetDirectory, CustomActionKind.ShowError, CustomActionKind.Other];
+    public static CustomActionTiming[] Timings { get; } = [CustomActionTiming.Deferred, CustomActionTiming.Immediate, CustomActionTiming.Rollback, CustomActionTiming.Commit];
+    public static CustomActionSequence[] Sequences { get; } = System.Enum.GetValues<CustomActionSequence>();
+    public static ActionPosition[] Positions { get; } = System.Enum.GetValues<ActionPosition>();
+    public static SigningSource[] SigningSources { get; } = System.Enum.GetValues<SigningSource>();
+
+    public static IValueConverter Enum { get; } = new FuncValueConverter<Enum?, string>(v => v is null ? "" : Of(v));
+    public static IValueConverter Size { get; } = new FuncValueConverter<long, string>(v => v switch { <= 0 => "", < 1024 => $"{v} B", < 1 << 20 => $"{v / 1024.0:0.#} KB", < 1 << 30 => $"{v / 1048576.0:0.#} MB", _ => $"{v / 1073741824.0:0.##} GB" });
+    public static IValueConverter FileName { get; } = new FuncValueConverter<string?, string>(v => string.IsNullOrEmpty(v) ? "Not chosen" : v[(v.LastIndexOfAny(['\\', '/']) + 1)..]);
+    public static IValueConverter KeyName { get; } = new FuncValueConverter<string?, string>(v => string.IsNullOrEmpty(v) ? "(Default)" : v);
+    public static IValueConverter OneLine { get; } = new FuncValueConverter<string?, string>(v => v is null ? "" : v.ReplaceLineEndings(" | "));
+    public static IValueConverter SeverityIcon { get; } = new FuncValueConverter<Severity, object?>(v => Avalonia.Application.Current!.FindResource(v == Severity.Error ? "Icon.Error" : v == Severity.Warning ? "Icon.Warning" : "Icon.Check"));
+    public static IValueConverter Icon { get; } = new FuncValueConverter<string?, object?>(v => v is null ? null : Avalonia.Application.Current!.FindResource("Icon." + v));
+    /// <summary>Scripts get a taller box than single lines.</summary>
+    public static IValueConverter EditorHeight { get; } = new FuncValueConverter<bool, double>(tall => tall ? 180 : 32);
+    /// <summary>True when the value equals the parameter (compared as text).</summary>
+    public static IValueConverter Is { get; } = new EqualsConverter(false);
+    public static IValueConverter IsNot { get; } = new EqualsConverter(true);
+
+    private sealed class EqualsConverter(bool negate) : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => (parameter?.ToString()?.Split('|').Contains(value?.ToString() ?? "") ?? false) != negate;
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    }
+}
