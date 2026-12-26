@@ -11,6 +11,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
 - **Compare two versions.** See which files, registry values, services and settings were added, removed or changed.
 - **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI.
+- **Distribute.** Create the `.intunewin` file for Intune with the commands and the detection rule to fill in, a winget manifest, or an `.appinstaller` file that keeps an MSIX up to date from a web address or a share.
 - **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards.
 - **Find out why setup failed.** The log viewer finds the step that went wrong in a Windows Installer log, explains it and says what to try.
 - **Scripts that work with setup.** PowerShell custom actions can read and set MSI properties with `Get-MsiProperty` and `Set-MsiProperty`.

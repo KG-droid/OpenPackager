@@ -73,6 +73,29 @@ public sealed partial class SigningSettings : ObservableObject
     public string? PfxPassword { get; set; }
 }
 
+/// <summary>How a finished package reaches people: Intune, winget, or updates from an address.</summary>
+public sealed partial class DistributionSettings : ObservableObject
+{
+    /// <summary>More to put on the install command in Intune, such as NAME=VALUE.</summary>
+    [ObservableProperty] public partial string IntuneArguments { get; set; } = "";
+    /// <summary>Such as Contoso.Notes. Empty to make one from the manufacturer and the name.</summary>
+    [ObservableProperty] public partial string WingetId { get; set; } = "";
+    /// <summary>Where people download the package. ${File} and ${Version} are filled in.</summary>
+    [ObservableProperty] public partial string DownloadUrl { get; set; } = "";
+    [ObservableProperty] public partial string License { get; set; } = "";
+    [ObservableProperty] public partial string LicenseUrl { get; set; } = "";
+    [ObservableProperty] public partial string ShortDescription { get; set; } = "";
+    /// <summary>The web folder or share where Windows looks for new versions of the MSIX.</summary>
+    [ObservableProperty] public partial string UpdateLocation { get; set; } = "";
+    /// <summary>Hours between checks when the app starts. 0 checks every time.</summary>
+    [ObservableProperty] public partial int UpdateCheckHours { get; set; } = 24;
+    [ObservableProperty] public partial bool UpdatePrompt { get; set; }
+    /// <summary>The app does not start until it is up to date.</summary>
+    [ObservableProperty] public partial bool UpdateRequired { get; set; }
+    [ObservableProperty] public partial bool UpdateInBackground { get; set; } = true;
+    [ObservableProperty] public partial bool UpdateAllowsOlder { get; set; }
+}
+
 public sealed partial class OutputSettings : ObservableObject
 {
     [ObservableProperty] public partial string Folder { get; set; } = "output";
@@ -92,6 +115,7 @@ public sealed partial class PackageProject : ObservableObject
     public MsixSettings Msix { get; set; } = new();
     public SigningSettings Signing { get; set; } = new();
     public OutputSettings Output { get; set; } = new();
+    public DistributionSettings Distribution { get; set; } = new();
     public SetupDesign SetupDesign { get; set; } = new();
 
     public ObservableCollection<DirectoryItem> Directories { get; set; } = [];
@@ -165,5 +189,5 @@ public sealed partial class PackageProject : ObservableObject
         Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, Prerequisites
     ];
 
-    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, SetupDesign];
+    public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, Distribution, SetupDesign];
 }

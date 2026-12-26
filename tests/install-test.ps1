@@ -167,6 +167,19 @@ Check 'MSIX logo sizes are indexed' {
 }
 Check 'MSIX uninstalls' { Remove-AppxPackage -Package $package.PackageFullName; -not (Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
 
+Write-Host 'Distributing'
+Opkg intune $msi --out "$work\test.intunewin"
+Check 'Intune file' { (Get-Item "$work\test.intunewin").Length -gt 100kb }
+foreach ($file in $msi, $msix) {
+    $manifest = "$work\winget" + [IO.Path]::GetExtension($file).Trim('.')
+    Opkg winget $file --url 'https://example.com/${Version}/${File}' --license Proprietary --description 'A test' --out $manifest
+    if (Get-Command winget -ErrorAction Ignore) { $said = winget validate $manifest | Out-String; Check "winget accepts $(Split-Path $manifest -Leaf)" { $LASTEXITCODE -eq 0 }; Write-Host $said } else { Write-Host '  winget is not here, so it did not check the manifest.' }
+}
+$place = '\\localhost\' + (Split-Path $msix).Replace(':', '$')
+Opkg appinstaller $msix --location $place
+Check 'app installs through the update file' { Add-AppxPackage -AppInstallerFile (Get-ChildItem out\*.appinstaller).FullName -ErrorAction Stop; [bool](Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso') }
+Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage
+
 Write-Host 'Self-signing'
 $own = "$work\self\own.msix"
 New-Item -ItemType Directory self | Out-Null

@@ -587,6 +587,13 @@ public sealed class UiTests : IDisposable
         Assert.Equal([".msi", ".exe"], build.Results.Select(r => Path.GetExtension(r.Path)));
         var output = build.Results[0];
         await Shoot(window, "51-built");
+        workspace.NavigateTo("distribute");
+        var distribute = workspace.Page<DistributePage>()!;
+        Assert.Equal([".exe", ".msi"], distribute.Packages.Select(p => Path.GetExtension(p.Id)));
+        await distribute.CreateIntuneCommand.ExecuteAsync(null);
+        Assert.True(File.Exists(distribute.Intune!.Path));
+        await Shoot(window, "51-distribute");
+        workspace.NavigateTo("build");
         workspace.IsDirty = false;
 
         await main.OpenAsync(output.Path);

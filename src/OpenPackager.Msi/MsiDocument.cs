@@ -181,6 +181,7 @@ public sealed class MsiDocument : PackageDocument
 
     /// <summary>Adds one of the standard tables to the working copy.</summary>
     /// <summary>The property that is set when an older version is found.</summary>
+    public override string PackageCode => database.GetSummary(SummaryProperty.PackageCode) as string ?? "";
     public string UpgradeProperty => database.ReadTable("Upgrade").FirstOrDefault(r => (r.Int("Attributes") & 2) == 0)?.Text("ActionProperty") ?? "OLDPRODUCTFOUND";
 
     public void CreateTable(string table)

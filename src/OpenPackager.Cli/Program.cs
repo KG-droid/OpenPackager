@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using OpenPackager.Core.Distribution;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
 using OpenPackager.Core.Signing;
@@ -27,6 +28,12 @@ const string help = """
       opkg test <package> [--show] [--args "NAME=VALUE"] [--no-network] [--transform <file.mst>] [--prepare <folder>]
                                                   Install it in Windows Sandbox and explain the result
       opkg log <install.log>                      Explain why an installation failed
+
+    Distribution
+      opkg intune <file.msi|setup.exe> [--args "NAME=VALUE"] [--out <file.intunewin>]
+      opkg winget <package> --url <address> --license <license> [--id Contoso.Notes] [--description <text>] [--out <folder>]
+      opkg appinstaller <file.msix> --location <web folder or share> [--out <file.appinstaller>]
+                                                  Let Windows update the app from there
 
     MSI tables
       opkg tables <file.msi> [table]
@@ -166,6 +173,34 @@ async Task<int> Run(string[] args)
             Console.WriteLine("Windows Sandbox is starting.");
             if (await test.WaitAsync(cancel.Token) is not { } result) throw new BuildException("The sandbox was closed before the installation finished.");
             return PrintLog(File.Exists(result.LogPath) ? InstallLog.Load(result.LogPath, result.ExitCode) : InstallLog.Parse("", result.ExitCode), result.LogPath);
+        }
+
+        case "intune":
+        {
+            var path = line.Next("package");
+            using var document = OpenPackage(ReleasePackage.ContentsOf(path));
+            Console.WriteLine(IntunePackage.Create(new(path, document), Path.GetFullPath(line.Option("out") ?? Path.ChangeExtension(path, ".intunewin")), line.Option("args") ?? "", progress, cancel.Token).ToText());
+            return 0;
+        }
+
+        case "winget":
+        {
+            var path = line.Next("package");
+            using var document = OpenPackage(ReleasePackage.ContentsOf(path));
+            var settings = new DistributionSettings { WingetId = line.Option("id") ?? "", DownloadUrl = line.Option("url") ?? "", License = line.Option("license") ?? "", ShortDescription = line.Option("description") ?? "" };
+            Console.WriteLine($"Created {WingetManifest.Create(new(path, document), settings, Path.GetFullPath(line.Option("out") ?? "winget"))}");
+            return 0;
+        }
+
+        case "appinstaller":
+        {
+            var path = line.Next("package");
+            using var document = OpenPackage(path);
+            var package = new ReleasePackage(path, document);
+            var output = Path.GetFullPath(line.Option("out") ?? Path.Combine(Path.GetDirectoryName(package.Path)!, AppInstallerFile.GetFileName(document.Model)));
+            AppInstallerFile.Create(package, new() { UpdateLocation = line.Option("location") ?? "" }).Save(output);
+            Console.WriteLine($"Created {output}");
+            return 0;
         }
 
         case "log":

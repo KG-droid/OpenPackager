@@ -19,6 +19,8 @@ public abstract class PackageDocument : IDisposable
     /// <summary>The MD5 hash of a file's contents, or null when it is not known without unpacking.</summary>
     public virtual string? GetContentHash(FileItem file) => null;
     /// <summary>Contents that the model does not cover.</summary>
+    /// <summary>The code that is different for every MSI file, even for the same product.</summary>
+    public virtual string PackageCode => "";
     public virtual IEnumerable<TableContent> GetOtherContent() => [];
     public virtual void Dispose() => GC.SuppressFinalize(this);
 }
