@@ -587,6 +587,8 @@ public sealed partial class MsiGenerator
         foreach (var s in project.Searches)
         {
             Rows.Set("AppSearch", s.Property, s.Id);
+            // Setup stops with error 2228 without it, although only searches for files have rows there.
+            Rows.Need("Signature");
             Rows.Set("RegLocator", s.Id, RootNumber(s.Root), s.Key, s.Name, s.LocatorType | (s.Search64Bit ? 0x10 : 0));
             if (!s.IsImported) { secure.Add(s.Property); EnsureStandardAction("AppSearch"); }
         }

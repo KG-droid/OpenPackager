@@ -40,7 +40,9 @@ function Find([string]$name, [scriptblock]$where = { $true }, [int]$seconds = 20
     throw "'$name' is not on the screen."
 }
 function Click([string]$name, [scriptblock]$where = { $true }, [string]$then = '') {
+    # Lists and pages may still be scrolling.
     $r = Find $name $where
+    for ($i = 0; $i -lt 20; $i++) { Start-Sleep -Milliseconds 400; $now = Find $name $where; if ($now -eq $r) { break }; $r = $now }
     [void][Mouse]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
     Start-Sleep -Milliseconds 150
     [Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)

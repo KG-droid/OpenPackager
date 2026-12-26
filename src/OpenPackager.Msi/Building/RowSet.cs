@@ -23,6 +23,9 @@ public sealed class RowSet
         rows[Key(table, row)] = row;
     }
 
+    /// <summary>For tables that Windows Installer reads whether or not they have rows.</summary>
+    public void Need(string table) => tables.TryAdd(table, new(StringComparer.Ordinal));
+
     public object?[]? Find(string table, string key) => tables.TryGetValue(table, out var rows) && rows.TryGetValue(key, out var row) ? row : null;
     public bool Contains(string table, string key) => Find(table, key) is not null;
 

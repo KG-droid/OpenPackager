@@ -599,6 +599,34 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task Everything_has_a_name_for_screen_readers() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var found = new SortedSet<string>();
+        async Task Look(string place)
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+            foreach (var control in window.GetVisualDescendants().OfType<Control>().Where(c => c is Button or ListBoxItem or TreeViewItem or TextBox or ComboBox or CheckBox && c.IsEffectivelyVisible && c.TemplatedParent is not (Avalonia.Controls.Primitives.ScrollBar or TextBox or ComboBox or TreeViewItem or Expander or ButtonSpinner or Slider)))
+            {
+                var name = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(control).GetName();
+                if (string.IsNullOrWhiteSpace(name) || name.Contains("{ ") || name.StartsWith("OpenPackager.") || name.StartsWith("Avalonia.")) found.Add($"{place}: {control.GetType().Name} is called \"{name}\" in {control.FindAncestorOfType<UserControl>()?.GetType().Name} {(control.DataContext)?.GetType().Name}");
+            }
+        }
+        await Look("home");
+        main.Home.StartNewCommand.Execute(null);
+        await Look("new");
+        main.Show(new ProjectDocument(Sample()));
+        foreach (var page in main.Workspace!.Groups.SelectMany(g => g.Pages).ToList())
+        {
+            main.Workspace.NavigateTo(page.Key);
+            await Look(page.Key);
+            if (page.GetType().GetProperty("Editor")?.GetValue(page) is { } editor && editor.GetType().GetProperty("Visible")!.GetValue(editor) is System.Collections.IList { Count: > 0 } items) { editor.GetType().GetProperty("Selected")!.SetValue(editor, items[0]); await Look(page.Key); }
+        }
+        Assert.True(found.Count == 0, string.Join("\n", found));
+    });
+
+    [Fact]
     public Task Nothing_covers_anything_else() => Run(async () =>
     {
         var (window, main) = Open();
@@ -1023,6 +1051,11 @@ public sealed class UiTests : IDisposable
         workspace = main.Workspace!;
         Assert.Equal(DocumentKind.Msi, workspace.Document.Kind);
         Assert.False(workspace.IsDirty);
+        // What only shapes a new MSI is not offered.
+        await Shoot(window, "51-opened-msi");
+        var boxes = window.GetVisualDescendants().OfType<Field>().Where(f => f.IsEffectivelyVisible).Select(f => f.Label).ToList();
+        Assert.Contains("Upgrade code", boxes);
+        Assert.DoesNotContain(boxes, b => b is "Setup window" or "Older versions" or "Compression" or "Language code");
         foreach (var page in workspace.AllPages.Where(p => p.Formats.HasFlag(PackageFormats.Msi)).ToList()) { workspace.CurrentPage = page; await Shoot(window, "52-msi-" + page.Key); }
         Assert.False(workspace.IsDirty, "Showing pages must not change the package.");
 

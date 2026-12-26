@@ -134,6 +134,7 @@ public sealed class MsiDocument : PackageDocument
         payloads = generator.Payloads;
         var changes = RowSet.Compare(synced, generator.Rows).ToList();
         foreach (var change in changes) Apply(change);
+        if (changes.Any(c => c.Table is "AppSearch") && database.HasTable("AppSearch") && !database.HasTable("Signature")) CreateTable("Signature");
         RemoveDependents(changes, generator.Rows);
         RemoveOrphans(changes);
         WritePendingMedia();

@@ -15,6 +15,7 @@ namespace OpenPackager.App;
 public partial class App : Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    static App() => Controls.AccessibleNames.Register();
 
     public override void OnFrameworkInitializationCompleted()
     {

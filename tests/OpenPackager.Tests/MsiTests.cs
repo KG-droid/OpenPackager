@@ -47,6 +47,8 @@ public class MsiTests
     {
         using var sample = new Sample(true);
         using var db = MsiDatabase.Open(await Build(sample));
+        // Without this table Windows stops at the search. Wine does not mind.
+        Assert.True(db.HasTable("AppSearch") && db.HasTable("Signature"));
         var registry = db.ReadTable("Registry").ToDictionary(r => r.Text("Registry"), r => r.TextOrNull("Value"));
         Assert.Equal("#-1", registry["r2"]);
         Assert.Equal("one[~]two[~]three", registry["r3"]);
