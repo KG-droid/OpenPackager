@@ -46,14 +46,17 @@ internal static class Program
     {
         var installation = Installation.Read(Console.OpenStandardInput());
         var settings = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(folder, "settings.json")), Json.Default.WarningSettings)!;
-        var computer = new Computer(folder, new() { Settings = settings, ProductName = installation.ProductName, ProductVersion = installation.ProductVersion }, state => LaterInstallation.WriteState(installation.Key, state));
-        var outcome = Decision.Make(settings, LaterInstallation.ReadState(installation.Key), installation.ProductCode, computer);
+        var known = LaterInstallation.ReadState(installation.Key);
+        if (known is not null) known = known with { IsOpen = false };
+        var computer = new Computer(folder, new() { Settings = settings, ProductName = installation.ProductName, ProductVersion = installation.ProductVersion }, state => LaterInstallation.WriteState(installation.Key, state with { IsOpen = true }));
+        var outcome = Decision.Make(settings, known, installation.ProductCode, computer);
         var resumed = installation[Installation.ResumeProperty].Length > 0;
         if (outcome.Install)
         {
             if (settings.ClosePrograms) computer.Close(settings.ProgramNames);
             // The task that started us still installs from what was kept, and cleans up itself.
             if (!resumed) LaterInstallation.Remove(installation.Key, installation.ProductName);
+            else LaterInstallation.WriteState(installation.Key, outcome.State);
             return 0;
         }
         try
@@ -63,7 +66,7 @@ internal static class Program
         }
         // Whoever started the installation will try again, and the time that was chosen holds for that too.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { computer.Log($"It could not be scheduled: {e.Message}"); }
-        return LaterInstallation.Postponed;
+        return Decision.Postponed;
     }
 
     private static int CheckCall()

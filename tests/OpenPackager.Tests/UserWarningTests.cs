@@ -360,4 +360,21 @@ public class UserWarningTests
         var fields = ProjectValidator.Validate(sample.Project, sample.Paths).Where(d => d.Section == "warning" && d.Severity == Severity.Error).Select(d => d.Field);
         Assert.Equal(["Colour", "Minutes to answer", "On how many days", "Programs", "Text"], fields.Order(StringComparer.Ordinal));
     }
+
+    [Theory]
+    [InlineData(0, true, false)]
+    [InlineData(3010, true, false)]
+    [InlineData(1602, false, true)]
+    [InlineData(1618, false, true)]
+    // The installation has failed.
+    [InlineData(1603, false, false)]
+    // The computer was turned off while the message was open.
+    [InlineData(1603, true, true)]
+    [InlineData(-1, false, true)]
+    [InlineData(0x40010004, false, true)]
+    public void A_delayed_installation_that_is_cut_off_asks_again(int code, bool isOpen, bool asksAgain)
+    {
+        Assert.Equal(asksAgain, Decision.AsksAgain(code, new WarningState { IsOpen = isOpen }));
+        Assert.False(Decision.AsksAgain(code, null));
+    }
 }

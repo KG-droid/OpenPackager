@@ -14,8 +14,6 @@ namespace OpenPackager.Popup;
 /// </summary>
 public static class LaterInstallation
 {
-    public const int Postponed = 1602;
-    private const int AnotherInstallation = 1618, NoRestart = 3010, Restarting = 1641;
     private static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
     private static readonly string Root = Path.Combine(Windows, "OpenPackager");
 
@@ -32,7 +30,7 @@ public static class LaterInstallation
         {
             using var state = Registry.LocalMachine.OpenSubKey(StateKey(key));
             if (state is null) return null;
-            return new() { ProductCode = state.GetValue(nameof(WarningState.ProductCode)) as string ?? "", FirstShown = Time(nameof(WarningState.FirstShown)), NotBefore = Time(nameof(WarningState.NotBefore)), CallSince = Time(nameof(WarningState.CallSince)) };
+            return new() { ProductCode = state.GetValue(nameof(WarningState.ProductCode)) as string ?? "", FirstShown = Time(nameof(WarningState.FirstShown)), NotBefore = Time(nameof(WarningState.NotBefore)), CallSince = Time(nameof(WarningState.CallSince)), IsOpen = state.GetValue(nameof(WarningState.IsOpen)) is 1 };
             DateTime? Time(string name) => DateTime.TryParseExact(state.GetValue(name) as string, "s", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
         }
         catch (Exception e) when (e is IOException or SecurityException or UnauthorizedAccessException) { return null; }
@@ -45,6 +43,7 @@ public static class LaterInstallation
         Set(nameof(state.FirstShown), state.FirstShown);
         Set(nameof(state.NotBefore), state.NotBefore);
         Set(nameof(state.CallSince), state.CallSince);
+        if (state.IsOpen) kept.SetValue(nameof(state.IsOpen), 1); else kept.DeleteValue(nameof(state.IsOpen), false);
         // The computer can be turned off while the message is open.
         kept.Flush();
         void Set(string name, DateTime? time) { if (time is { } t) kept.SetValue(name, t.ToString("s", CultureInfo.InvariantCulture)); else kept.DeleteValue(name, false); }
@@ -142,7 +141,10 @@ public static class LaterInstallation
     {
         var resumption = JsonSerializer.Deserialize(File.ReadAllText(ResumeFile(folder)), Json.Default.Resumption)!;
         // Started by hand before its time.
-        if (ReadState(resumption.Key)?.NotBefore > DateTime.Now.AddSeconds(30)) return 0;
+        var state = ReadState(resumption.Key);
+        if (state?.NotBefore > DateTime.Now.AddSeconds(30)) return 0;
+        // Left from a time when the computer was turned off.
+        if (state is { IsOpen: true }) WriteState(resumption.Key, state with { IsOpen = false });
         var logs = Directory.CreateDirectory(Path.Combine(Windows, "Logs", "OpenPackager")).FullName;
         var arguments = $"/i \"{resumption.Package}\" /qn /norestart /l*v \"{Path.Combine(logs, Safe(resumption.ProductName) + ".log")}\" {Installation.Argument(Installation.ResumeProperty, folder)}"
             + string.Concat(resumption.Properties.Select(p => " " + Installation.Argument(p.Key, p.Value)))
@@ -151,10 +153,10 @@ public static class LaterInstallation
         for (var attempt = 0; ; attempt++)
         {
             code = Run("msiexec.exe", arguments).Code;
-            if (code != AnotherInstallation || attempt == 60) break;
+            if (code != Decision.AnotherInstallation || attempt == 60) break;
             Thread.Sleep(TimeSpan.FromMinutes(1));
         }
-        if (code != Postponed || ReadState(resumption.Key) is null) Remove(resumption.Key, resumption.ProductName);
+        if (!Decision.AsksAgain(code, ReadState(resumption.Key))) Remove(resumption.Key, resumption.ProductName);
         return code;
     }
 

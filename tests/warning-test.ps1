@@ -188,7 +188,7 @@ try {
     Next-Day
     $task | Start-ScheduledTask
     [void](Element 'Continue')
-    # The installer first: when only the message ends, it goes on installing, as it should.
+    # The installer first: when only the message ends, it goes on installing, as it should. What is left of the program then sees it end, and must not take that for the end of the installation.
     Get-Process msiexec -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
     Popups '' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
     for ($i = 0; $i -lt 60 -and (Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore).State -eq 'Running'; $i++) { Start-Sleep 1 }

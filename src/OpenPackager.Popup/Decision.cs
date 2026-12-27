@@ -19,6 +19,8 @@ public sealed record WarningState
     public DateTime? FirstShown { get; init; }
     public DateTime? NotBefore { get; init; }
     public DateTime? CallSince { get; init; }
+    /// <summary>Set from showing the message until there is an answer. When it is still set after the installation has ended, both were stopped, for example by turning the computer off.</summary>
+    public bool IsOpen { get; init; }
 }
 
 /// <summary>What the decision needs to know about the computer. The real one is <see cref="Computer"/>.</summary>
@@ -43,6 +45,8 @@ public sealed record Outcome(bool Install, WarningState State, DateTime? RunAgai
 
 public static class Decision
 {
+    /// <summary>What Windows Installer ends with.</summary>
+    public const int Postponed = 1602, AnotherInstallation = 1618, NoRestart = 3010, Restarting = 1641;
     public static readonly TimeSpan CallCheck = TimeSpan.FromMinutes(5), LongestCall = TimeSpan.FromHours(4);
 
     public static Outcome Make(WarningSettings settings, WarningState? known, string productCode, IComputer computer)
@@ -110,5 +114,14 @@ public static class Decision
             computer.Log(reason + (install ? " The installation goes ahead." : " The installation stops here, to be tried again later."));
             return new(install, state);
         }
+    }
+
+    /// <summary>Whether what was kept is still needed after an attempt: when it was delayed again, never got its turn, or stopped halfway instead of ending by itself. An installation that has failed is over.</summary>
+    public static bool AsksAgain(int code, WarningState? state)
+    {
+        if (state is null || code is 0 or NoRestart or Restarting) return false;
+        // Windows Installer never ends with these by itself, only when something ends it.
+        var wasEnded = code is < 0 or 1 or > ushort.MaxValue;
+        return code is Postponed or AnotherInstallation || wasEnded || state.IsOpen;
     }
 }
