@@ -47,7 +47,7 @@ public sealed class MsixBuilder : IPackageBuilder
 
     private static void Build(PackageProject source, PathResolver paths, string path, ICollection<Diagnostic> diagnostics, IProgress<BuildProgress>? progress, CancellationToken cancellation)
     {
-        progress?.Report(new("Collecting files", 0.02));
+        progress?.Report(new("Collecting files", 0.005));
         var project = ProjectResolver.Resolve(source, paths);
         var targets = FilePaths(project);
         var work = Directory.CreateTempSubdirectory("openpackager-").FullName;

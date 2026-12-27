@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using OpenPackager.Core.Services;
 
 namespace OpenPackager.Msi.Interop;
 
@@ -13,9 +14,9 @@ public static unsafe class Cabinet
     public const ushort CompressNone = 0, CompressMsZip = 1, CompressLzx = 0x1503;
 
     /// <summary>Compresses files, in order, into one cabinet.</summary>
-    public static void Create(string cabinetPath, IReadOnlyList<Entry> files, ushort compression, Action<string>? onFile = null, CancellationToken cancellation = default)
+    public static void Create(string cabinetPath, IReadOnlyList<Entry> files, ushort compression, WorkProgress? meter = null, CancellationToken cancellation = default)
     {
-        using var io = new StreamTable(name => name);
+        using var io = new StreamTable(name => name) { Meter = meter, Measured = "src" };
         var error = new Erf();
         var parameters = new Ccab
         {
@@ -56,7 +57,6 @@ public static unsafe class Cabinet
             for (var i = 0; i < files.Count; i++)
             {
                 cancellation.ThrowIfCancellationRequested();
-                onFile?.Invoke(files[i].Name);
                 var token = "src" + i;
                 io.Map(token, files[i].SourcePath);
                 if (!FCIAddFile(context, token, files[i].Name, false, next, status, info, compression)) Fail($"Could not compress '{files[i].SourcePath}'");
@@ -78,9 +78,9 @@ public static unsafe class Cabinet
     }
 
     /// <summary>Extracts files. <paramref name="selectPath"/> returns where to write an entry, or null to skip it.</summary>
-    public static void Extract(string cabinetPath, Func<string, string?> selectPath, CancellationToken cancellation = default)
+    public static void Extract(string cabinetPath, Func<string, string?> selectPath, CancellationToken cancellation = default, WorkProgress? meter = null)
     {
-        using var io = new StreamTable(name => name);
+        using var io = new StreamTable(name => name) { Meter = meter, Measured = "in.cab" };
         var error = new Erf();
         io.Map("in.cab", cabinetPath);
         Alloc alloc = AllocMemory;
@@ -156,7 +156,12 @@ public static unsafe class Cabinet
         private readonly Dictionary<string, string> paths = [];
         private readonly Dictionary<nint, FileStream> streams = [];
         private readonly List<string> temporary = [];
+        private readonly HashSet<nint> measured = [];
         private nint nextHandle = 1;
+
+        /// <summary>Counts what is read from the files whose token starts with <see cref="Measured"/>.</summary>
+        public WorkProgress? Meter { get; init; }
+        public string Measured { get; init; } = "";
 
         public Exception? LastException { get; private set; }
         public void Map(string token, string path) => paths[token] = path;
@@ -177,6 +182,7 @@ public static unsafe class Cabinet
             {
                 var stream = new FileStream(Resolve(token), write ? FileMode.Create : FileMode.Open, write ? FileAccess.ReadWrite : FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
                 streams[nextHandle] = stream;
+                if (Meter is not null && token.StartsWith(Measured, StringComparison.Ordinal)) measured.Add(nextHandle);
                 return nextHandle++;
             }
             catch (Exception ex) { LastException = ex; *error = 2; return -1; }
@@ -184,7 +190,12 @@ public static unsafe class Cabinet
 
         public uint Read(nint handle, byte* buffer, uint count, int* error)
         {
-            try { return (uint)streams[handle].ReadAtLeast(new Span<byte>(buffer, (int)count), (int)count, false); }
+            try
+            {
+                var read = streams[handle].ReadAtLeast(new Span<byte>(buffer, (int)count), (int)count, false);
+                if (measured.Contains(handle)) Meter!.Add(read);
+                return (uint)read;
+            }
             catch (Exception ex) { LastException = ex; *error = 5; return uint.MaxValue; }
         }
 
@@ -198,6 +209,7 @@ public static unsafe class Cabinet
 
         public int Close(nint handle)
         {
+            measured.Remove(handle);
             if (streams.Remove(handle, out var stream)) stream.Dispose();
             return 0;
         }

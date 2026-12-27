@@ -1,4 +1,5 @@
 using Avalonia;
+using OpenPackager.App.Services;
 using OpenPackager.App.ViewModels;
 using OpenPackager.Core.Capture;
 
@@ -9,7 +10,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args) =>
         // The app copies itself into the sandbox or virtual machine that a capture runs in.
-        args is [CaptureViewModel.GuestArgument, var folder] ? CaptureGuest.Run(folder) : BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        args is [CaptureViewModel.GuestArgument, var folder] ? Errors.Run(() => CaptureGuest.Run(folder), false) : Errors.Run(() => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args));
 
     // The Avalonia designer looks for this method.
     public static AppBuilder BuildAvaloniaApp()

@@ -31,7 +31,7 @@ public sealed class TourLayer : Panel, ICustomHitTest
 
     public TourLayer()
     {
-        timer.Tick += (_, _) => Follow();
+        timer.Tick += Services.Errors.Tick(Follow);
         Children.Add(dim);
     }
 

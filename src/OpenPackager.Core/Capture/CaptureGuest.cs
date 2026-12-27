@@ -12,6 +12,8 @@ public enum CaptureStep { Starting, Looking, Installing, Comparing, Review, Crea
 /// <summary>What the capture in the sandbox or virtual machine is doing. It is passed on as a file.</summary>
 public sealed record CaptureState(CaptureStep Step, string Message = "")
 {
+    /// <summary>How far this step is, from 0 to 1.</summary>
+    public double? Fraction { get; init; }
     /// <summary>The setup's exit code, once it has ended.</summary>
     public int? SetupCode { get; init; }
     public string ProgramName { get; init; } = "";
@@ -74,7 +76,7 @@ public static class CaptureGuest
 
             if (!WaitFor(FinishFile)) return 1;
             Report(new(CaptureStep.Comparing, "Comparing"));
-            var changes = CapturedChanges.Find(before, ComputerSnapshot.Take(scope));
+            var changes = CapturedChanges.Find(before, ComputerSnapshot.Take(scope, new Teller(p => Report(new(CaptureStep.Comparing, "Comparing") { Fraction = p.Fraction })), expected: before.FileCount));
             Report(new(CaptureStep.Review) { ProgramName = changes.Program is { } p ? $"{p.Name} {p.Version}".Trim() : "", Groups = changes.Groups, Notes = changes.Notes });
 
             if (!WaitFor(ChoiceFile)) return 1;
@@ -85,8 +87,9 @@ public static class CaptureGuest
             try
             {
                 var notes = new List<string>();
-                var project = CaptureProject.Save(changes, work, notes);
+                var project = CaptureProject.Save(changes, work, notes, new Teller(p => Report(new(CaptureStep.Creating, p.Message) { Fraction = p.Fraction * 0.6 })));
                 File.Delete(Path.Combine(folder, ArchiveFile));
+                Report(new(CaptureStep.Creating, "Handing over the files") { Fraction = 0.6 });
                 ZipFile.CreateFromDirectory(work, Path.Combine(folder, ArchiveFile), CompressionLevel.Fastest, false);
                 Report(new(CaptureStep.Done) { Project = Path.GetFileName(project), Notes = notes });
             }
@@ -107,6 +110,22 @@ public static class CaptureGuest
         {
             while (!File.Exists(Path.Combine(folder, file))) { if (File.Exists(Path.Combine(folder, StopFile))) return false; Thread.Sleep(300); }
             return true;
+        }
+    }
+
+    /// <summary>Tells the other side now and then. Every message is a file, so not each step is worth one.</summary>
+    private sealed class Teller(Action<BuildProgress> tell) : IProgress<BuildProgress>
+    {
+        private readonly Lock gate = new();
+        private long told = -1000;
+        public void Report(BuildProgress value)
+        {
+            lock (gate)
+            {
+                if (value.Fraction is null || Environment.TickCount64 - told < 300) return;
+                tell(value);
+                told = Environment.TickCount64;
+            }
         }
     }
 }

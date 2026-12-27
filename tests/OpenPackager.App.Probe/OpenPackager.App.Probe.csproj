@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The real app in a real window, with buttons that fail. Windows calls the window in ways that the tests without a window do not have. -->
+  <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\OpenPackager.App\OpenPackager.App.csproj" /></ItemGroup>
+</Project>

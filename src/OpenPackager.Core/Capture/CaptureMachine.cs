@@ -168,7 +168,7 @@ public sealed class CaptureMachine
     /// <summary>Waits until the machine has reached a step.</summary>
     public async Task<CaptureState> WaitAsync(Func<CaptureState, bool> until, IProgress<BuildProgress>? progress, CancellationToken cancellationToken)
     {
-        var said = "";
+        CaptureState? told = null;
         while (true)
         {
             // Looked at first, so the last state is not missed when the machine closes right after it.
@@ -177,7 +177,7 @@ public sealed class CaptureMachine
             if (state.Step == CaptureStep.Failed) throw new BuildException(state.Message);
             if (until(state)) return state;
             if (!alive) throw new BuildException("The machine was closed before the capture was finished.");
-            if (state.Message.Length > 0 && state.Message != said) progress?.Report(new(said = state.Message));
+            if (state.Message.Length > 0 && state != told) progress?.Report(new((told = state).Message, state.Fraction));
             await Task.Delay(400, cancellationToken);
         }
     }

@@ -451,10 +451,10 @@ public sealed partial class FilesPage : PageViewModel
         var targets = files.ToDictionary(f => f.Id, f => keepFolders
             ? Path.Combine([folder, .. Model.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root && !(Workspace.Document is MsixDocument && d.Id == PackageProject.InstallDirId)).Select(d => Names.FileSystemSafe(d.Label())), Names.FileSystemSafe(f.Name)])
             : Path.Combine(folder, Names.FileSystemSafe(f.Name)));
-        return Shell.RunAsync("Extracting files", (_, cancel) => Task.Run(() =>
+        return Shell.RunAsync("Extracting files", (progress, cancel) => Task.Run(() =>
         {
-            if (Workspace.Document is MsiDocument msi) msi.ExtractFiles(f => targets.GetValueOrDefault(f.Id), cancel);
-            else if (Workspace.Document is MsixDocument msix) msix.ExtractFiles(f => targets.GetValueOrDefault(f.Id));
+            if (Workspace.Document is MsiDocument msi) msi.ExtractFiles(f => targets.GetValueOrDefault(f.Id), cancel, progress);
+            else if (Workspace.Document is MsixDocument msix) msix.ExtractFiles(f => targets.GetValueOrDefault(f.Id), cancel, progress);
         }, cancel));
     }
 }

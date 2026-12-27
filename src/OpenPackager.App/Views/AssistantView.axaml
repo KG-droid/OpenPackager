@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.AssistantView"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:OpenPackager.Popup.Ui" x:Class="OpenPackager.App.Views.AssistantView"
              xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" xmlns:v="using:OpenPackager.App.Views" x:DataType="vm:AssistantViewModel">
   <Panel>
     <ScrollViewer IsVisible="{Binding IsStarting}">
@@ -24,7 +24,7 @@
               <SelectableTextBlock IsVisible="{Binding !IsOwn}" Margin="0,4,80,4" TextWrapping="Wrap" Text="{Binding Text}" />
               <Border Classes="note" IsVisible="{Binding IsOwn}" HorizontalAlignment="Right" Margin="80,0,0,0"><SelectableTextBlock TextWrapping="Wrap" Text="{Binding Text}" /></Border>
             </Panel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-          <StackPanel Spacing="8" IsVisible="{Binding Runner.IsThinking}"><TextBlock Classes="muted" Text="Working on it. This can take a minute." /><ProgressBar IsIndeterminate="{Binding Runner.IsThinking}" HorizontalAlignment="Left" Width="160" /></StackPanel>
+          <StackPanel Spacing="8" IsVisible="{Binding Runner.IsThinking}"><TextBlock Classes="muted" Text="Working on it. This can take a minute." /><ui:ShimmerProgress IsIndeterminate="{Binding Runner.IsThinking}" HorizontalAlignment="Left" Width="200" Height="10" /></StackPanel>
         </StackPanel></ScrollViewer>
       </DockPanel></Border>
 

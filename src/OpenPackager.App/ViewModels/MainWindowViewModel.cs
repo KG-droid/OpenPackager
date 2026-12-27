@@ -147,7 +147,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var kind = Path.GetExtension(path).ToLowerInvariant();
         if (kind == ".mst" && (baseMsi = (await Shell.PickFilesAsync($"Choose the MSI that {Path.GetFileName(path)} belongs to", false, FileKind.Msi)).FirstOrDefault()) is null) return;
         PackageDocument? document = null;
-        if (!await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (_, _) => Task.Run(() => document = kind == ".mst" ? MsiDocument.OpenTransform(baseMsi!, path) : PackageFile.Open(path)))) return;
+        if (!await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (progress, _) => Task.Run(() => document = kind == ".mst" ? MsiDocument.OpenTransform(baseMsi!, path, progress: progress) : PackageFile.Open(path, progress)))) return;
         Settings.AddRecent(path);
         Home.Refresh();
         Show(document!);
@@ -158,7 +158,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private async Task Import()
     {
         if ((await Shell.PickFilesAsync("Choose the MSI to import", false, FileKind.Msi)).FirstOrDefault() is not { } path || !await CanLeaveAsync()) return;
-        if (await MsiImport.RunAsync(Shell, () => MsiDocument.Open(path), true) is { } project) await OpenAsync(project);
+        if (await MsiImport.RunAsync(Shell, p => MsiDocument.Open(path, p), true) is { } project) await OpenAsync(project);
     }
 
     [RelayCommand]
@@ -166,7 +166,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if ((await Shell.PickFilesAsync("Choose the MSI to customize", false, FileKind.Msi)).FirstOrDefault() is not { } path || !await CanLeaveAsync()) return;
         MsiDocument? document = null;
-        if (await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (_, _) => Task.Run(() => document = MsiDocument.OpenTransform(path)))) Show(document!);
+        if (await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (progress, _) => Task.Run(() => document = MsiDocument.OpenTransform(path, progress: progress)))) Show(document!);
     }
 }
 

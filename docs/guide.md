@@ -27,6 +27,12 @@ You can change everything later. Nothing is installed on your computer until you
 - A star next to the name means there are changes you have not saved. They are also copied as you work, so a crash does not lose them.
 - Undo with Ctrl+Z, redo with Ctrl+Y, save with Ctrl+S, and press F5 to go to Build.
 
+### When something goes wrong
+
+If an error happens that OpenPackager did not expect, it stays open and tells you. What you did last may be incomplete, so look at it before you save. **Copy details** puts everything about the error on the clipboard. The same details are in `errors.txt` in `%LOCALAPPDATA%\OpenPackager`. That file stays on your computer: OpenPackager never sends it anywhere.
+
+Some errors cannot be survived. OpenPackager then says that it has to close. The start page offers your unsaved work the next time.
+
 ## Updating the app <!-- app-update -->
 
 The start page tells you when there is a new version. **See what's new** opens its page on GitHub, where you download the setup. Run it and it replaces the old version. Your projects and the assistant's model stay.

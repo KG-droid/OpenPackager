@@ -25,7 +25,8 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards, or in your own Hyper-V machine, which goes back to its checkpoint.
 - **Find out why setup failed.** The log viewer finds the step that went wrong in a Windows Installer log, explains it and says what to try.
 - **Scripts that work with setup.** PowerShell custom actions can read and set MSI properties with `Get-MsiProperty` and `Set-MsiProperty`.
-- **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash.
+- **Unsaved work is safe.** Changes are copied to `%LOCALAPPDATA%\OpenPackager\Recovery` as you work, and the start page offers to restore them after a crash. An unexpected error does not close the app: it says what happened and keeps the details in `errors.txt`, on your computer only.
+- **Progress you can trust.** Building, saving, opening, importing and extracting show how many bytes are done, not how many files.
 - **Made for automation too.** The engine is a set of libraries, with a command line on top.
 
 ## Build

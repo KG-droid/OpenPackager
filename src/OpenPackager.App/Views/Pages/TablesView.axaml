@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.TablesView"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:OpenPackager.Popup.Ui" x:Class="OpenPackager.App.Views.Pages.TablesView"
              xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi"
              x:DataType="vm:TablesPage">
   <DockPanel>
@@ -43,7 +43,7 @@
       <Border Classes="card" Padding="0" ClipToBounds="True">
         <Panel>
           <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" />
-          <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+          <ui:ShimmerProgress IsIndeterminate="True" Height="8" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
         </Panel>
       </Border>
     </DockPanel>

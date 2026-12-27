@@ -11,6 +11,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenPackager.Tests/OpenPackager.Tests.csproj" />
+    <Project Path="tests/OpenPackager.App.Probe/OpenPackager.App.Probe.csproj" />
     <Project Path="tests/OpenPackager.App.Tests/OpenPackager.App.Tests.csproj" />
   </Folder>
 </Solution>

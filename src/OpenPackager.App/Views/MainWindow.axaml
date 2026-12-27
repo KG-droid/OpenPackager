@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.MainWindow"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:OpenPackager.Popup.Ui" x:Class="OpenPackager.App.Views.MainWindow"
         xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle, FallbackValue=OpenPackager}" Icon="/Assets/icon.ico" Width="1280" Height="820" MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="48" WindowDrawnDecorations.TitleBarDecorations="MinimizeButton, MaximizeButton, CloseButton">
@@ -76,7 +76,7 @@
           <StackPanel Spacing="14">
           <ScrollViewer MaxHeight="320" IsVisible="{Binding HasText}"><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource Op.Muted}" /></ScrollViewer>
           <StackPanel Spacing="6" IsVisible="{Binding HasInput}"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /><TextBox x:Name="Input" Text="{Binding Input}" /></StackPanel>
-          <StackPanel Spacing="8" IsVisible="{Binding IsProgress}"><ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction}" IsIndeterminate="{Binding IsIndeterminate}" /><TextBlock Classes="detail" Text="{Binding Status}" /></StackPanel>
+          <StackPanel Spacing="8" IsVisible="{Binding IsProgress}"><ui:ShimmerProgress Height="24" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" /><TextBlock Classes="detail" Text="{Binding Status}" /></StackPanel>
           </StackPanel>
           <ScrollViewer IsVisible="{Binding HasContent}" Margin="0,0,-16,0"><ContentControl Content="{Binding Content}" Margin="0,0,16,0" HorizontalContentAlignment="Stretch" /></ScrollViewer>
           </Panel>

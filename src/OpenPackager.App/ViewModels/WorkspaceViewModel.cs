@@ -30,7 +30,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         Document = document;
         Shell = shell;
         settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        settle.Tick += (_, _) => Settle();
+        settle.Tick += Errors.Tick(Settle);
         Filter = document.Kind switch { DocumentKind.Msi or DocumentKind.Transform => PackageFormats.Msi, DocumentKind.Msix => PackageFormats.Msix, _ => PackageFormats.Both };
         origin = Recovery.Describe(document);
         mirrorHistory = MirrorHistory.Load(IsProject ? document.FilePath : null);

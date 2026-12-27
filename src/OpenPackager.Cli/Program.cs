@@ -517,14 +517,17 @@ static void Print(Diagnostic diagnostic) => (diagnostic.Severity == Severity.Err
 sealed class Reporter : IProgress<BuildProgress>
 {
     private int tenth = -1;
+    private string subject = "";
     public void Report(BuildProgress value)
     {
         lock (this)
         {
-            // A download reports every few megabytes. One line for each tenth is enough.
-            var now = value.Fraction is { } f && value.Message.StartsWith("Downloading", StringComparison.Ordinal) ? (int)(f * 10) : -1;
-            if (now < 0 || now != tenth) Console.WriteLine(value.Message);
-            tenth = now;
+            // Long work reports many times a second, as "Compressing files (12.0 of 80.0 MB)". One line for each tenth is enough.
+            var at = value.Message.LastIndexOf(value.Message.StartsWith("Downloading", StringComparison.Ordinal) ? ": " : " (", StringComparison.Ordinal);
+            var (now, about) = (value.Fraction is { } f ? (int)(f * 10) : -1, at > 0 ? value.Message[..at] : value.Message);
+            if (about == subject && (now == tenth || at < 0)) return;
+            Console.WriteLine(value.Message);
+            (tenth, subject) = (now, about);
         }
     }
 }

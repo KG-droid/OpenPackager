@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.Popup.Ui.WarningCard"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:OpenPackager.Popup.Ui" x:Class="OpenPackager.Popup.Ui.WarningCard"
              FontFamily="Segoe UI, Inter" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource CardText}">
   <UserControl.Resources>
     <ResourceDictionary>
@@ -73,7 +73,7 @@
           <ScrollViewer Name="ProgramsBox" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Programs" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" /></ScrollViewer>
           <StackPanel Spacing="7">
             <TextBlock Name="Countdown" FontSize="12" Foreground="{DynamicResource CardMuted}" AutomationProperties.LiveSetting="Polite" />
-            <Border Height="5" CornerRadius="2.5" Background="{DynamicResource CardSoft}" ClipToBounds="True"><Border Name="Bar" CornerRadius="2.5" /></Border>
+            <ui:ShimmerProgress Name="Bar" Height="10" TrackBrush="{DynamicResource CardSoft}" ShowPercentage="False" ShowCompleteEffect="False" Direction="ToStart" />
           </StackPanel>
           <Grid ColumnDefinitions="*,10,*">
             <Button Name="Later" HorizontalAlignment="Stretch" Content="Later" />

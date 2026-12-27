@@ -1,3 +1,4 @@
+using OpenPackager.Core.Services;
 using System.Globalization;
 using System.Runtime.Versioning;
 using System.Text;
@@ -196,7 +197,9 @@ public sealed class MsiDatabase : IDisposable
     }
 
     /// <summary>Copies the first column of the first matching row to a file. Returns false when there is no data.</summary>
-    public unsafe bool ExtractStream(string sql, string path, params object?[] parameters)
+    public bool ExtractStream(string sql, string path, params object?[] parameters) => ExtractStream(sql, path, null, parameters);
+
+    private unsafe bool ExtractStream(string sql, string path, WorkProgress? meter, object?[] parameters)
     {
         using var view = OpenView(sql);
         using var record = CreateRecord(parameters);
@@ -212,10 +215,11 @@ public sealed class MsiDatabase : IDisposable
             fixed (byte* p = buffer) Check(NativeMsi.ReadStream(row, 1, p, ref length), "Could not read binary data");
             if (length == 0) return true;
             file.Write(buffer, 0, (int)length);
+            meter?.Add(length);
         }
     }
 
-    public bool ExtractNamedStream(string name, string path) => ExtractStream("SELECT `Data` FROM `_Streams` WHERE `Name` = ?", path, name);
+    public bool ExtractNamedStream(string name, string path, WorkProgress? meter = null) => ExtractStream("SELECT `Data` FROM `_Streams` WHERE `Name` = ?", path, meter, [name]);
 
     // ---- Transforms and text archives ----------------------------------------------------------------------------
 

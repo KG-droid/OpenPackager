@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -24,7 +25,7 @@ public sealed partial class Dialog : ObservableObject
     public bool IsProgress { get; init; }
     [ObservableProperty] public partial string Input { get; set; } = "";
     [ObservableProperty] public partial string Status { get; set; } = "";
-    [ObservableProperty] public partial double Fraction { get; set; }
+    [ObservableProperty] public partial double Percent { get; set; }
     [ObservableProperty] public partial bool IsIndeterminate { get; set; } = true;
     public IReadOnlyList<DialogButton> Buttons { get; set; } = [];
     public required Action Dismiss { get; init; }
@@ -102,11 +103,17 @@ public sealed partial class WindowShell(Window window) : ObservableObject, IShel
         {
             dialog.Status = p.Message;
             if (p.Fraction is not { } f) return;
-            (dialog.IsIndeterminate, dialog.Fraction) = (false, f);
+            (dialog.IsIndeterminate, dialog.Percent) = (false, f * 100);
         });
         Push(dialog);
         string? error = null;
-        try { await work(progress, cancel.Token); }
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            await work(progress, cancel.Token);
+            // After a longer wait people should see the bar arrive. Something quick must not be held up for that.
+            if (!dialog.IsIndeterminate && clock.Elapsed > TimeSpan.FromSeconds(1.5)) { dialog.Percent = 100; await Task.Delay(500); }
+        }
         catch (OperationCanceledException) { error = ""; }
         // Whatever fails while saving or building must reach the user rather than close the program.
         catch (Exception ex) { error = ex.Message + (ex is BuildException { Diagnostics: { Count: > 0 } list } ? "\n\n" + string.Join('\n', list.Where(d => d.Severity == Severity.Error).Take(8).Select(d => "- " + d.Message)) : ""); }
@@ -123,6 +130,13 @@ public sealed partial class WindowShell(Window window) : ObservableObject, IShel
         timer = new() { Interval = TimeSpan.FromSeconds(5) };
         timer.Tick += (_, _) => { timer.Stop(); HasMessage = false; };
         timer.Start();
+    }
+
+    public async Task CopyAsync(string text)
+    {
+        // Another program can hold the clipboard for a moment.
+        try { if (window.Clipboard is { } clipboard) await clipboard.SetTextAsync(text); Notify("Copied"); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or TimeoutException) { Notify("The clipboard is in use by another program. Try again."); }
     }
 
     public void OpenWebPage(string url)

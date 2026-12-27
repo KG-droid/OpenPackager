@@ -83,16 +83,17 @@ public sealed class ComputerSnapshot
     public TimeSpan FilesTook { get; private set; }
     public TimeSpan KeysTook { get; private set; }
 
-    public static ComputerSnapshot Take(CaptureScope scope, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
+    /// <param name="expected">How many files an earlier look found, which tells how far this one is.</param>
+    public static ComputerSnapshot Take(CaptureScope scope, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default, int expected = 0)
     {
         var (snapshot, clock) = (new ComputerSnapshot(), System.Diagnostics.Stopwatch.StartNew());
         progress?.Report(new("Looking at files and the registry"));
         // Files and registry are independent, and each of them takes a while.
-        Parallel.Invoke(new ParallelOptions { CancellationToken = cancellationToken }, () => { snapshot.ReadFiles(scope, progress, cancellationToken); snapshot.FilesTook = clock.Elapsed; }, () => { snapshot.ReadRegistry(scope, cancellationToken); snapshot.KeysTook = clock.Elapsed; });
+        Parallel.Invoke(new ParallelOptions { CancellationToken = cancellationToken }, () => { snapshot.ReadFiles(scope, progress, expected, cancellationToken); snapshot.FilesTook = clock.Elapsed; }, () => { snapshot.ReadRegistry(scope, cancellationToken); snapshot.KeysTook = clock.Elapsed; });
         return snapshot;
     }
 
-    private void ReadFiles(CaptureScope scope, IProgress<BuildProgress>? progress, CancellationToken cancel)
+    private void ReadFiles(CaptureScope scope, IProgress<BuildProgress>? progress, int expected, CancellationToken cancel)
     {
         var skipped = scope.SkippedFolders.Concat(scope.Folders).Concat(scope.FlatFolders).Select(Path.TrimEndingDirectorySeparator).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Every folder near the top is a piece of work of its own, so several can be read at once.
@@ -120,7 +121,7 @@ public sealed class ComputerSnapshot
                 foreach (var file in files) { batch.Add(file); if (batch.Count % 2048 == 0) cancel.ThrowIfCancellationRequested(); }
             }
             catch (DirectoryNotFoundException) { } // Deleted meanwhile.
-            lock (Files) { foreach (var (path, size, time) in batch) Files[path] = (size, time); if (batch.Count > 500) progress?.Report(new($"{Files.Count:N0} files")); }
+            lock (Files) { foreach (var (path, size, time) in batch) Files[path] = (size, time); if (batch.Count > 500) progress?.Report(new($"{Files.Count:N0} files", expected > 0 ? Math.Min(1, (double)Files.Count / expected) : null)); }
         });
     }
 

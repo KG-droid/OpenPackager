@@ -22,18 +22,18 @@ public sealed class MsixDocument : PackageDocument
     /// <summary>Set when Registry.dat could not be read, in which case it is preserved unchanged.</summary>
     public string? RegistryProblem { get; private set; }
 
-    public static MsixDocument Open(string path)
+    public static MsixDocument Open(string path, IProgress<BuildProgress>? progress = null)
     {
         var document = new MsixDocument();
-        try { document.Load(Path.GetFullPath(path)); return document; }
+        try { document.Load(Path.GetFullPath(path), progress); return document; }
         catch { document.Dispose(); throw; }
     }
 
-    private void Load(string path)
+    private void Load(string path, IProgress<BuildProgress>? progress = null)
     {
         FilePath = path;
         var folder = Path.Combine(work, Guid.NewGuid().ToString("N"));
-        payloads = MsixArchive.Extract(path, folder);
+        payloads = MsixArchive.Extract(path, folder, WorkProgress.Part(progress, 0, 0.95));
         manifest = XDocument.Load(Path.Combine(folder, MsixArchive.ManifestName));
         ReadModel();
     }
@@ -121,9 +121,9 @@ public sealed class MsixDocument : PackageDocument
         var hives = payloads.Where(p => p.PackagePath is MsixRegistry.MachineHive or MsixRegistry.UserHive).ToList();
         if (RegistryProblem is null) files.AddRange(UpdateRegistry(hives));
         var temp = path + ".saving";
-        try { MsixArchive.Write(temp, files, manifest, progress, cancellationToken); File.Move(temp, path, true); }
+        try { MsixArchive.Write(temp, files, manifest, WorkProgress.Part(progress, 0, 0.8), cancellationToken); File.Move(temp, path, true); }
         finally { File.Delete(temp); }
-        Load(path);
+        Load(path, WorkProgress.Part(progress, 0.8, 1));
         progress?.Report(new($"Saved {path}", 1));
     }
 
@@ -161,14 +161,15 @@ public sealed class MsixDocument : PackageDocument
         return File.Exists(path) ? path : null;
     }
 
-    public void ExtractFiles(Func<FileItem, string?> target)
+    public void ExtractFiles(Func<FileItem, string?> target, CancellationToken cancellationToken = default, IProgress<BuildProgress>? progress = null)
     {
         var stored = payloads.ToDictionary(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()), p => p.SourcePath);
-        foreach (var file in Model.Files)
+        var chosen = Model.Files.Select(f => (From: f.SourcePath.Length > 0 ? Path.Combine(BaseFolder, f.SourcePath) : stored[f.Id], To: target(f))).Where(f => f.To is not null).ToList();
+        var meter = new WorkProgress(progress, "Extracting files", progress is null ? 0 : chosen.Sum(f => new FileInfo(f.From) is { Exists: true } i ? i.Length : 0));
+        foreach (var (from, path) in chosen.Select(f => (f.From, f.To!)))
         {
-            if (target(file) is not { } path) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.Copy(file.SourcePath.Length > 0 ? Path.Combine(BaseFolder, file.SourcePath) : stored[file.Id], path, true);
+            meter.Copy(from, path, cancellationToken);
         }
     }
 

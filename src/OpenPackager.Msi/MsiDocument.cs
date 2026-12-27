@@ -32,28 +32,30 @@ public sealed class MsiDocument : PackageDocument
     /// <summary>The working copy, for direct table access. Call <see cref="Synchronize"/> before reading it and <see cref="Reload"/> after changing it.</summary>
     public MsiDatabase Database => database;
 
-    public static MsiDocument Open(string path, params string[] transforms)
+    public static MsiDocument Open(string path, params string[] transforms) => Open(path, null, transforms);
+
+    public static MsiDocument Open(string path, IProgress<BuildProgress>? progress, params string[] transforms)
     {
         var document = new MsiDocument(Path.GetFullPath(path), DocumentKind.Msi) { FilePath = Path.GetFullPath(path) };
-        document.Initialize(transforms);
+        document.Initialize(transforms, progress);
         return document;
     }
 
     /// <summary>Starts a new transform for an MSI, or continues an existing one.</summary>
     /// <param name="savePath">Where to save when that differs from <paramref name="transformPath"/>.</param>
-    public static MsiDocument OpenTransform(string msiPath, string? transformPath = null, string? savePath = null)
+    public static MsiDocument OpenTransform(string msiPath, string? transformPath = null, string? savePath = null, IProgress<BuildProgress>? progress = null)
     {
         var document = new MsiDocument(Path.GetFullPath(msiPath), DocumentKind.Transform) { FilePath = (savePath ?? transformPath) is { } file ? Path.GetFullPath(file) : null };
-        document.Initialize(transformPath is null ? [] : [transformPath]);
+        document.Initialize(transformPath is null ? [] : [transformPath], progress);
         return document;
     }
 
-    private void Initialize(IReadOnlyList<string> transforms)
+    private void Initialize(IReadOnlyList<string> transforms, IProgress<BuildProgress>? progress = null)
     {
         try
         {
             var copy = Path.Combine(work, Guid.NewGuid().ToString("N") + ".msi");
-            File.Copy(BasePath, copy);
+            new WorkProgress(WorkProgress.Part(progress, 0, 0.9), "Reading the package", new FileInfo(BasePath).Length).Copy(BasePath, copy);
             File.SetAttributes(copy, FileAttributes.Normal);
             database = MsiDatabase.Open(copy, MsiOpenMode.Transact);
             foreach (var transform in transforms) database.ApplyTransform(transform);
@@ -242,11 +244,14 @@ public sealed class MsiDocument : PackageDocument
     public void Save(string path, CabCompression compression, IProgress<BuildProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         path = Path.GetFullPath(path);
-        progress?.Report(new("Updating tables", 0.05));
+        progress?.Report(new("Updating tables", 0.01));
         Synchronize();
         var plans = MsiBuilder.PlanCabinets(payloads, compression, existing!.LastFileSequence);
         var folder = Directory.CreateDirectory(Path.Combine(work, "cab")).FullName;
-        MsiBuilder.CreateCabinets(plans, folder, compression, progress, cancellationToken);
+        // Compressing a megabyte takes as long as copying many.
+        var (added, size) = (payloads.Sum(f => new FileInfo(f.SourcePath).Length), Kind == DocumentKind.Transform ? 0 : new FileInfo(database.FilePath).Length);
+        var packed = added == 0 ? 0.01 : 0.01 + 0.98 * added * 12 / (added * 13.0 + size);
+        MsiBuilder.CreateCabinets(plans, folder, compression, WorkProgress.Part(progress, 0.01, packed), cancellationToken);
         if (Kind == DocumentKind.Transform)
         {
             if (string.Equals(path, BasePath, StringComparison.OrdinalIgnoreCase)) throw new BuildException("Choose a different file name for the transform.");
@@ -272,7 +277,7 @@ public sealed class MsiDocument : PackageDocument
         {
             CopyExternalFiles(path);
             var temp = path + ".saving";
-            File.Copy(copy, temp, true);
+            new WorkProgress(WorkProgress.Part(progress, packed, 0.99), "Writing the MSI", new FileInfo(copy).Length).Copy(copy, temp, cancellationToken);
             File.Move(temp, path, true);
         }
         finally { database = MsiDatabase.Open(copy, MsiOpenMode.Transact); }
@@ -297,18 +302,24 @@ public sealed class MsiDocument : PackageDocument
     // ---- Extracting -----------------------------------------------------------------------------------------------------
 
     /// <summary>Extracts files from the package. <paramref name="target"/> returns the path for a file, or null to skip it.</summary>
-    public void ExtractFiles(Func<FileItem, string?> target, CancellationToken cancellationToken = default)
+    public void ExtractFiles(Func<FileItem, string?> target, CancellationToken cancellationToken = default, IProgress<BuildProgress>? progress = null)
     {
+        var chosen = Model.Files.Select(f => (File: f, Path: target(f))).Where(f => f.Path is not null).ToList();
+        var from = Path.GetDirectoryName(BasePath)!;
+        // Files in a cabinet are counted by how much of the cabinet has been read. One inside the MSI is taken out first.
+        var cabinets = chosen.Any(f => f.File.SourcePath.Length == 0) ? database.ReadTable("Media").Where(r => r.Int("DiskId") < existing!.NextDiskId).Select(r => r.Text("Cabinet")).Where(c => c.Length > 0).ToList() : [];
+        var packed = cabinets.Where(c => c[0] != '#').Select(c => new FileInfo(Path.Combine(from, c))).Where(f => f.Exists).Sum(f => f.Length) + (cabinets.Any(c => c[0] == '#') ? 2 * new FileInfo(BasePath).Length : 0);
+        var loose = chosen.Where(f => cabinets.Count == 0 && f.File.SourcePath.Length == 0).Sum(f => f.File.Size);
+        var meter = new WorkProgress(progress, "Extracting files", packed + loose + chosen.Where(f => f.File.SourcePath.Length > 0).Sum(f => new FileInfo(Path.Combine(BaseFolder, f.File.SourcePath)) is { Exists: true } i ? i.Length : 0));
+        meter.Add(0);
         var wanted = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in Model.Files)
+        foreach (var (file, path) in chosen.Select(f => (f.File, f.Path!)))
         {
-            if (target(file) is not { } path) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (file.SourcePath.Length > 0) File.Copy(Path.Combine(BaseFolder, file.SourcePath), path, true);
+            if (file.SourcePath.Length > 0) meter.Copy(Path.Combine(BaseFolder, file.SourcePath), path, cancellationToken);
             else wanted[file.Id] = path;
         }
         if (wanted.Count == 0) return;
-        var from = Path.GetDirectoryName(BasePath)!;
         // A file belongs to the first cabinet whose LastSequence covers it. Older copies in other cabinets are ignored.
         var sequences = Model.Files.ToDictionary(f => f.Id, f => f.Sequence);
         var previous = 0;
@@ -319,9 +330,9 @@ public sealed class MsiDocument : PackageDocument
             var name = media.Text("Cabinet");
             if (name.Length == 0) continue;
             var cabinet = name[0] == '#' ? Path.Combine(work, "extract.cab") : Path.Combine(from, name);
-            if (name[0] == '#' && !database.ExtractNamedStream(name[1..], cabinet)) continue;
+            if (name[0] == '#' && !database.ExtractNamedStream(name[1..], cabinet, meter)) continue;
             if (!File.Exists(cabinet)) throw new FileNotFoundException($"The cabinet '{name}' is missing. It must be next to the MSI.", cabinet);
-            Cabinet.Extract(cabinet, id => sequences.TryGetValue(id, out var number) && number > first && number <= last && wanted.Remove(id, out var path) ? path : null, cancellationToken);
+            Cabinet.Extract(cabinet, id => sequences.TryGetValue(id, out var number) && number > first && number <= last && wanted.Remove(id, out var path) ? path : null, cancellationToken, meter);
         }
         // Whatever is left is stored uncompressed next to the MSI, in the package's folder structure.
         foreach (var (id, path) in wanted)
@@ -329,7 +340,7 @@ public sealed class MsiDocument : PackageDocument
             var file = Model.Files.First(f => f.Id == id);
             var source = Path.Combine([from, .. SourceFolders(file.DirectoryId), file.Name]);
             if (!File.Exists(source)) throw new FileNotFoundException($"'{file.Name}' is not in the package's cabinets or next to the MSI.", source);
-            File.Copy(source, path, true);
+            meter.Copy(source, path, cancellationToken);
         }
     }
 
@@ -360,7 +371,7 @@ public sealed class MsiDocument : PackageDocument
     /// editable from scratch. The original's own dialogs and unusual tables are not carried over.
     /// </summary>
     /// <param name="notes">Receives a sentence for everything that was left out or changed.</param>
-    public PackageProject ConvertToProject(string folder, CancellationToken cancellationToken = default, ICollection<string>? notes = null)
+    public PackageProject ConvertToProject(string folder, CancellationToken cancellationToken = default, ICollection<string>? notes = null, IProgress<BuildProgress>? progress = null)
     {
         var project = ProjectSerializer.Clone(Model);
         var componentFlags = database.ReadTable("Component").ToDictionary(r => r.Text("Component"), r => r.Int("Attributes"));
@@ -375,7 +386,8 @@ public sealed class MsiDocument : PackageDocument
         foreach (var value in project.Registry) value.KeepOnUninstall = (componentFlags.GetValueOrDefault(value.ComponentId ?? "") & 0x10) != 0;
         MergeDuplicateFiles(project, notes);
         var paths = project.Files.ToDictionary(f => f.Id, f => Path.Combine("files", Path.Combine([.. project.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])));
-        ExtractFiles(f => paths.TryGetValue(f.Id, out var path) ? Path.Combine(folder, path) : null, cancellationToken);
+        ExtractFiles(f => paths.TryGetValue(f.Id, out var path) ? Path.Combine(folder, path) : null, cancellationToken, WorkProgress.Part(progress, 0, 0.97));
+        progress?.Report(new("Creating the project", 0.97));
         foreach (var file in project.Files) (file.SourcePath, file.ExtraAttributes, file.Version) = (paths[file.Id], 0, null);
         if (ExtractIcon() is { } icon)
         {

@@ -12,7 +12,6 @@ namespace OpenPackager.Popup.Ui;
 /// <summary>Warns that an installation is about to start, and lets people put it off until a time they choose.</summary>
 public sealed partial class WarningCard : UserControl
 {
-    private const double InnerWidth = 304;
     private static readonly Color DefaultAccent = Color.Parse("#255FD9");
 
     private WarningContent content = new();
@@ -50,7 +49,7 @@ public sealed partial class WarningCard : UserControl
         var accent = Color.TryParse(content.Accent, out var parsed) ? parsed : DefaultAccent;
         var brush = new SolidColorBrush(accent);
         var onAccent = Luminance(accent) > 0.4 ? Brushes.Black : Brushes.White;
-        (TabShape.Fill, Bar.Background, Continue.Background, Delay.Background) = (brush, brush, brush, brush);
+        (TabShape.Fill, Bar.Accent, Continue.Background, Delay.Background) = (brush, brush, brush, brush);
         (Continue.Foreground, Delay.Foreground) = (onAccent, onAccent);
         (CompanyLogo.Source, Tab.IsVisible) = (content.CompanyLogo, content.CompanyLogo is not null);
         (ProductIcon.Source, ProductIcon.IsVisible) = (content.ProductIcon, content.ProductIcon is not null);
@@ -90,8 +89,7 @@ public sealed partial class WarningCard : UserControl
         var action = content.Action.ToLower(CultureInfo.CurrentCulture);
         Countdown.Text = !content.ContinuesByItself ? $"If you do not choose within {time}, you will be asked again another time."
             : $"The {action} starts by itself in {time}.";
-        Bar.Width = InnerWidth * Math.Clamp(left.TotalMinutes / Math.Max(1, content.Minutes), 0, 1);
-        Bar.HorizontalAlignment = HorizontalAlignment.Left;
+        Bar.Value = 100 * Math.Clamp(left.TotalMinutes / Math.Max(1, content.Minutes), 0, 1);
         if (Picker.IsVisible) RefreshPicker();
     }
 

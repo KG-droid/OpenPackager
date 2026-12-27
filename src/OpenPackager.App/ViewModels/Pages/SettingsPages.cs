@@ -208,8 +208,9 @@ public sealed partial class BuildPage : PageViewModel
         var mirrored = Workspace.MirrorChanges;
         var ok = await Shell.RunAsync("Building", (progress, cancel) => Task.Run(async () =>
         {
-            foreach (var builder in new IPackageBuilder[] { new MsiBuilder(), new MsixBuilder() }.Where(b => copy.Formats.HasFlag(b.Format)))
-                done.Add(await builder.BuildAsync(copy, paths, new BuildOptions(), progress, cancel));
+            var builders = new IPackageBuilder[] { new MsiBuilder(), new MsixBuilder() }.Where(b => copy.Formats.HasFlag(b.Format)).ToList();
+            foreach (var (i, builder) in builders.Index())
+                done.Add(await builder.BuildAsync(copy, paths, new BuildOptions(), WorkProgress.Part(progress, (double)i / builders.Count, (i + 1.0) / builders.Count), cancel));
         }, cancel));
         foreach (var result in done) foreach (var path in (string[])[result.Path, .. result.AlsoCreated]) Results.Add(new(path, result.Format, new FileInfo(path).Length, result.Duration));
         OnPropertyChanged(nameof(HasResults));
@@ -246,7 +247,7 @@ public sealed partial class BuildPage : PageViewModel
     private async Task Convert()
     {
         if (Workspace.Document is not MsiDocument msi) return;
-        if (await MsiImport.RunAsync(Shell, () => msi, false) is { } path) Workspace.RequestOpen(path);
+        if (await MsiImport.RunAsync(Shell, _ => msi, false) is { } path) Workspace.RequestOpen(path);
     }
 
     [RelayCommand]

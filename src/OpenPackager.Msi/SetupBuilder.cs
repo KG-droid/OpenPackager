@@ -23,7 +23,7 @@ public static partial class SetupBuilder
     ];
 
     /// <param name="project">A resolved project.</param>
-    public static void Build(PackageProject project, string msiPath, string output)
+    public static void Build(PackageProject project, string msiPath, string output, IProgress<BuildProgress>? progress = null)
     {
         using (var template = typeof(SetupBuilder).Assembly.GetManifestResourceStream("Setup.exe")!)
         using (var file = File.Create(output)) template.CopyTo(file);
@@ -67,11 +67,12 @@ public static partial class SetupBuilder
             writer.Write(instructions.Length);
             writer.Write(instructions);
             writer.Write(files.Count);
+            var meter = new WorkProgress(progress, "Creating the setup program", files.Sum(f => new FileInfo(f.Path).Length));
             foreach (var (name, path) in files)
             {
                 writer.Write((ushort)name.Length);
                 writer.Write(Encoding.Unicode.GetBytes(name));
-                using var source = File.OpenRead(path);
+                using var source = meter.OpenRead(path);
                 writer.Write(source.Length);
                 writer.Flush();
                 source.CopyTo(exe);
@@ -99,7 +100,7 @@ public static partial class SetupBuilder
     }
 
     /// <summary>Copies the prerequisites that belong next to the setup program, with the cabinets of an MSI. Returns the copies.</summary>
-    public static List<string> CopyBeside(PackageProject project, string folder)
+    public static List<string> CopyBeside(PackageProject project, string folder, IProgress<BuildProgress>? progress = null)
     {
         var copies = new List<string>();
         foreach (var path in project.Prerequisites.Where(p => p.Source == PrerequisiteSource.Beside).Select(p => Path.GetFullPath(p.SourcePath)))
@@ -115,7 +116,7 @@ public static partial class SetupBuilder
             foreach (var name in names)
             {
                 var copy = Path.Combine(folder, Path.GetFileName(name));
-                File.Copy(Path.Combine(from, name), copy, true);
+                new WorkProgress(progress, $"Copying {Path.GetFileName(name)}", new FileInfo(Path.Combine(from, name)).Length).Copy(Path.Combine(from, name), copy);
                 copies.Add(copy);
             }
         }

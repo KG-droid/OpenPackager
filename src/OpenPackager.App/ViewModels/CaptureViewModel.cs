@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenPackager.App.Services;
 using OpenPackager.Core.Capture;
+using OpenPackager.Core.Services;
 using OpenPackager.Core.Testing;
 
 namespace OpenPackager.App.ViewModels;
@@ -152,8 +153,8 @@ public sealed partial class CaptureViewModel : ToolViewModel
         if (!await Shell.RunAsync("Comparing", (progress, cancel) => Task.Run(() =>
         {
             before ??= ComputerSnapshot.Load(snapshotPath);
-            var after = ComputerSnapshot.Take(scope, progress, cancel);
-            progress.Report(new("Finding the differences"));
+            var after = ComputerSnapshot.Take(scope, WorkProgress.Part(progress, 0, 0.9), cancel, before.FileCount);
+            progress.Report(new("Finding the differences", 0.9));
             changes = CapturedChanges.Find(before, after);
         }, cancel))) return;
         Review(changes!.Groups, changes.Notes, changes.Program is { } p ? $"{p.Name} {p.Version}".Trim() : "");

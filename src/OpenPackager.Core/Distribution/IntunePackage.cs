@@ -45,21 +45,23 @@ public static class IntunePackage
         var work = Directory.CreateTempSubdirectory("opkg-intune-").FullName;
         try
         {
-            progress?.Report(new("Compressing"));
             var (zip, encrypted) = (Path.Combine(work, "contents.zip"), Path.Combine(work, "encrypted"));
             using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
             {
-                archive.CreateEntryFromFile(package.Path, package.FileName);
+                var parts = new List<string> { package.Path };
                 // An MSI can keep its files in cabinets next to it.
-                if (package is { IsMsi: true, Model.Msi.EmbedCabinets: false }) foreach (var cabinet in Directory.EnumerateFiles(Path.GetDirectoryName(package.Path)!, "*.cab")) archive.CreateEntryFromFile(cabinet, Path.GetFileName(cabinet));
+                if (package is { IsMsi: true, Model.Msi.EmbedCabinets: false }) parts.AddRange(Directory.EnumerateFiles(Path.GetDirectoryName(package.Path)!, "*.cab"));
+                var compressing = new WorkProgress(WorkProgress.Part(progress, 0, 0.6), "Compressing", parts.Sum(p => new FileInfo(p).Length));
+                foreach (var part in parts) Store(archive, part, Path.GetFileName(part), compressing);
             }
             cancellationToken.ThrowIfCancellationRequested();
 
-            progress?.Report(new("Encrypting"));
+            // It is read twice: once for its hash and once to encrypt it. The result is then read for its own hash.
+            var encrypting = new WorkProgress(WorkProgress.Part(progress, 0.6, 0.9), "Encrypting", 3 * new FileInfo(zip).Length);
             using var aes = Aes.Create();
             var macKey = RandomNumberGenerator.GetBytes(32);
             byte[] digest, mac;
-            using (var source = File.OpenRead(zip))
+            using (var source = encrypting.OpenRead(zip))
             {
                 digest = SHA256.HashData(source);
                 source.Position = 0;
@@ -71,12 +73,12 @@ public static class IntunePackage
                 target.Flush();
                 target.Position = 32;
                 mac = HMACSHA256.HashData(macKey, target);
+                encrypting.Add(target.Length);
                 target.Position = 0;
                 target.Write(mac);
             }
             cancellationToken.ThrowIfCancellationRequested();
 
-            progress?.Report(new("Writing the file"));
             XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance", xsd = "http://www.w3.org/2001/XMLSchema";
             var info = new XElement("ApplicationInfo", new XAttribute(XNamespace.Xmlns + "xsd", xsd), new XAttribute(XNamespace.Xmlns + "xsi", xsi), new XAttribute("ToolVersion", "1.8.6.0"),
                 new XElement("Name", package.FileName), new XElement("UnencryptedContentSize", new FileInfo(zip).Length), new XElement("FileName", Contents), new XElement("SetupFile", package.FileName),
@@ -94,7 +96,7 @@ public static class IntunePackage
             var file = Path.Combine(work, "result");
             using (var archive = ZipFile.Open(file, ZipArchiveMode.Create))
             {
-                archive.CreateEntryFromFile(encrypted, "IntuneWinPackage/Contents/" + Contents, CompressionLevel.NoCompression);
+                Store(archive, encrypted, "IntuneWinPackage/Contents/" + Contents, new WorkProgress(WorkProgress.Part(progress, 0.9, 1), "Writing the file", new FileInfo(encrypted).Length), CompressionLevel.NoCompression);
                 using var stream = archive.CreateEntry("IntuneWinPackage/Metadata/Detection.xml").Open();
                 using var writer = XmlWriter.Create(stream, new() { Encoding = new UTF8Encoding(false), Indent = true });
                 info.Save(writer);
@@ -103,6 +105,14 @@ public static class IntunePackage
         }
         finally { Directory.Delete(work, true); }
         return Describe(package, output, arguments);
+
+        void Store(ZipArchive archive, string path, string name, WorkProgress meter, CompressionLevel level = CompressionLevel.Optimal)
+        {
+            using var source = meter.OpenRead(path);
+            using var target = archive.CreateEntry(name, level).Open();
+            var buffer = new byte[1 << 17];
+            for (int read; (read = source.Read(buffer)) > 0; target.Write(buffer, 0, read)) cancellationToken.ThrowIfCancellationRequested();
+        }
     }
 
     public static IntuneInstructions Describe(ReleasePackage package, string output, string arguments = "")

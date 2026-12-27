@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.PackageAssistantView"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:OpenPackager.Popup.Ui" x:Class="OpenPackager.App.Views.PackageAssistantView"
              xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:v="using:OpenPackager.App.Views" xmlns:sys="using:System" x:DataType="vm:PackageAssistantViewModel" x:Name="Root">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="18,10,8,4">
@@ -45,7 +45,7 @@
                 </StackPanel>
               </StackPanel>
             </Panel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-          <StackPanel Spacing="8" IsVisible="{Binding Runner.IsThinking}"><TextBlock Classes="muted" TextWrapping="Wrap" Text="Reading the package. This can take a minute." /><ProgressBar IsIndeterminate="{Binding Runner.IsThinking}" HorizontalAlignment="Left" Width="160" /></StackPanel>
+          <StackPanel Spacing="8" IsVisible="{Binding Runner.IsThinking}"><TextBlock Classes="muted" TextWrapping="Wrap" Text="Reading the package. This can take a minute." /><ui:ShimmerProgress IsIndeterminate="{Binding Runner.IsThinking}" HorizontalAlignment="Left" Width="200" Height="10" /></StackPanel>
         </StackPanel></ScrollViewer>
       </DockPanel>
     </Panel>

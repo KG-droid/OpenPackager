@@ -76,14 +76,15 @@ public static class CaptureProject
         var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var taken = new HashSet<string>();
         var unread = new List<string>();
-        foreach (var (index, file) in files.Index())
+        static long SizeOf(string path) { try { return new FileInfo(path).Length; } catch (IOException) { return 0; } }
+        var meter = new WorkProgress(WorkProgress.Part(progress, 0, 0.95), "Copying files", progress is null ? 0 : files.Sum(SizeOf));
+        foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (index % 25 == 0) progress?.Report(new($"Copying files ({index + 1} of {files.Count})", (double)index / files.Count));
             var relative = home is not null && file.StartsWith(home + "\\", StringComparison.OrdinalIgnoreCase) ? Path.Combine("App", file[(home.Length + 1)..])
                 : FindRoot(file) is { } root ? Path.Combine("Other", WellKnownFolders.Find(root.Id)!.DisplayName, Path.GetRelativePath(root.Path, file)) : Path.Combine("Other", "Drive", file[Path.GetPathRoot(file)!.Length..]);
             var copy = Path.Combine(folder, relative);
-            try { System.IO.Directory.CreateDirectory(Path.GetDirectoryName(copy)!); File.Copy(file, copy, true); File.SetAttributes(copy, FileAttributes.Normal); }
+            try { System.IO.Directory.CreateDirectory(Path.GetDirectoryName(copy)!); meter.Copy(file, copy, cancellationToken); File.SetAttributes(copy, FileAttributes.Normal); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unread.Add(file); continue; }
             var id = Names.UniqueId(Names.MsiIdentifier($"{Path.GetFileName(file)}_{Names.Hash(relative.ToLowerInvariant())[..8]}"), taken);
             taken.Add(id);
@@ -92,7 +93,7 @@ public static class CaptureProject
         }
         if (unread.Count > 0) notes.Add($"{(unread.Count == 1 ? "This file" : $"These {unread.Count} files")} could not be read, so close the program and capture again if it matters: {string.Join(", ", unread.Take(5))}{(unread.Count > 5 ? " and others" : "")}");
 
-        progress?.Report(new("Adding settings"));
+        progress?.Report(new("Adding settings", 0.95));
         AddRegistry();
         AddServices();
         AddVariables();

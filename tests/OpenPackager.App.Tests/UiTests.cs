@@ -75,6 +75,70 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public Task Long_work_shows_how_far_it_is() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var (reported, go) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var work = main.Shell.RunAsync("Building", async (progress, _) =>
+        {
+            progress.Report(new("Collecting files"));
+            await reported.Task;
+            progress.Report(new("Compressing files (31.0 of 50.0 MB)", 0.62));
+            await go.Task;
+        });
+        var bar = window.GetVisualDescendants().OfType<ShimmerProgress>().First(b => b.DataContext is Dialog);
+        await Shoot(window, "progress-unknown");
+        Assert.True(bar.IsEffectivelyVisible && bar.IsIndeterminate);
+        reported.SetResult();
+        for (var i = 0; i < 40 && bar.IsIndeterminate; i++) await Task.Delay(25);
+        Assert.Equal((false, 62), (bar.IsIndeterminate, Math.Round(bar.Value)));
+        // Halfway through its glide, and then there.
+        for (var i = 0; i < 12; i++) { await Task.Delay(100); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        await Shoot(window, "progress");
+        window.RequestedThemeVariant = window.RequestedThemeVariant == ThemeVariant.Dark ? ThemeVariant.Default : ThemeVariant.Dark;
+        await Shoot(window, "progress-other-theme");
+        window.RequestedThemeVariant = window.RequestedThemeVariant == ThemeVariant.Dark ? ThemeVariant.Default : ThemeVariant.Dark;
+        go.SetResult();
+        Assert.True(await work);
+        Assert.False(window.Shell.HasDialog);
+    });
+
+    [Fact]
+    public Task An_unexpected_error_leaves_the_window_open() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var places = 0;
+        var guard = new ErrorGuard(window.Shell, () => window.IsVisible, () => { if (++places == 1) throw new InvalidOperationException("still broken"); window.UpdateLayout(); });
+        Assert.True(guard.Handle(new InvalidOperationException("The list has no row 7.")));
+        for (var i = 0; i < 20 && places < 2; i++) { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+        // The window is put right even when that fails the first time.
+        Assert.Equal(2, places);
+        await Shoot(window, "error-guard");
+        Assert.Equal("Something went wrong", window.Shell.Current!.Title);
+        Assert.StartsWith("The list has no row 7.", window.Shell.Current.Text);
+        // One message at a time, and somebody who cancels needs none.
+        Assert.True(guard.Handle(new InvalidOperationException("Another one")));
+        Assert.StartsWith("The list has no row 7.", window.Shell.Current.Text);
+        window.Shell.Current.Buttons[0].Command.Execute(null);
+        await Task.Delay(50);
+        Assert.False(window.Shell.HasDialog);
+        Assert.True(guard.Handle(new OperationCanceledException()));
+        Assert.False(window.Shell.HasDialog);
+        var log = File.ReadAllText(Errors.LogPath);
+        Assert.Contains("The list has no row 7.", log);
+        Assert.Contains("still broken", log);
+
+        // A window that fails all the time is no use to anybody.
+        var stays = true;
+        for (var i = 0; i < 250 && stays; i++) stays = guard.Handle(new InvalidOperationException("again"));
+        Assert.False(stays);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Errors.LogPath), "InvalidOperationException: again").Count);
+        Assert.False(new ErrorGuard(window.Shell, () => false, () => { }).Handle(new InvalidOperationException("no window")));
+        window.Shell.Current?.Dismiss();
+        await Task.Delay(50);
+    });
+
+    [Fact]
     public Task The_tour_makes_a_package() => Run(async () =>
     {
         var (window, main) = Open();
@@ -1081,7 +1145,7 @@ public sealed class UiTests : IDisposable
         await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = msi, Sign = false });
         var target = Directory.CreateDirectory(Path.Combine(folder, "imported")).FullName;
         var shell = new PickingShell(target, _ => 0);
-        var path = await MsiImport.RunAsync(shell, () => MsiDocument.Open(msi), true);
+        var path = await MsiImport.RunAsync(shell, _ => MsiDocument.Open(msi), true);
         Assert.NotNull(path);
         Assert.Contains("setup windows were left out", Assert.Single(shell.Asked));
         Assert.True(File.Exists(Path.Combine(target, "Import notes.txt")));
@@ -1091,7 +1155,7 @@ public sealed class UiTests : IDisposable
         Assert.DoesNotContain(ProjectValidator.Validate(main.Workspace.Model, main.Workspace.Paths, PackageFormats.Msi), d => d.Severity == Severity.Error);
 
         // Importing again into the same folder asks first, and does nothing without a yes.
-        Assert.Null(await MsiImport.RunAsync(new PickingShell(target, _ => 1), () => throw new InvalidOperationException(), true));
+        Assert.Null(await MsiImport.RunAsync(new PickingShell(target, _ => 1), _ => throw new InvalidOperationException(), true));
         await window.Shell.RunAsync("Nothing", (_, _) => Task.CompletedTask);
         _ = window.Shell.AskAsync("Project created", shell.Asked[0].Split('\n', 2)[1], "Open the project", "Not now");
         await Shoot(window, "02-import-result");

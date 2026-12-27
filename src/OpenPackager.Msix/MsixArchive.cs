@@ -39,11 +39,11 @@ public static class MsixArchive
         var directory = new List<CentralEntry>();
         var blockMap = new XElement(BlockMapNs + "BlockMap", new XAttribute("HashMethod", "http://www.w3.org/2001/04/xmlenc#sha256"));
 
-        foreach (var (index, file) in files.OrderBy(f => f.PackagePath, StringComparer.OrdinalIgnoreCase).Index())
+        var meter = new WorkProgress(WorkProgress.Part(progress, 0.02, 0.98), "Packing files", files.Sum(f => new FileInfo(f.SourcePath).Length));
+        foreach (var file in files.OrderBy(f => f.PackagePath, StringComparer.OrdinalIgnoreCase))
         {
             cancellation.ThrowIfCancellationRequested();
-            if (index % 20 == 0) progress?.Report(new($"Packing files ({index + 1} of {files.Count})", 0.1 + 0.8 * index / files.Count));
-            using var source = File.OpenRead(file.SourcePath);
+            using var source = meter.OpenRead(file.SourcePath);
             Add(file.PackagePath, source, !AlreadyCompressed.Contains(Path.GetExtension(file.PackagePath)), true);
         }
         AddXml(ManifestName, manifest, true);
@@ -72,6 +72,7 @@ public static class MsixArchive
             int read;
             while ((read = source.ReadAtLeast(buffer, BlockSize, false)) > 0)
             {
+                cancellation.ThrowIfCancellationRequested();
                 var block = buffer.AsSpan(0, read);
                 crc.Append(block);
                 var blockElement = new XElement(BlockMapNs + "Block", new XAttribute("Hash", Convert.ToBase64String(SHA256.HashData(block))));
@@ -162,12 +163,13 @@ public static class MsixArchive
     }
 
     /// <summary>Extracts a package and returns its payload files, without the generated ones.</summary>
-    public static List<MsixPayload> Extract(string packagePath, string folder)
+    public static List<MsixPayload> Extract(string packagePath, string folder, IProgress<BuildProgress>? progress = null)
     {
         using var zip = ZipFile.OpenRead(packagePath);
         if (zip.Entries.Any(e => e.FullName.Equals("AppxMetadata/AppxBundleManifest.xml", StringComparison.OrdinalIgnoreCase)))
             throw new BuildException("This is an app bundle, which holds several packages. Extract the MSIX you want from it with any ZIP tool and open that.");
         if (zip.GetEntry(ManifestName) is null) throw new BuildException("The file is not an MSIX: it has no AppxManifest.xml.");
+        var meter = new WorkProgress(progress, "Reading the package", zip.Entries.Sum(e => e.Length));
         var files = new List<MsixPayload>();
         var root = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
         foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith('/')))
@@ -178,7 +180,14 @@ public static class MsixArchive
             // Never let a crafted package write outside the working folder.
             if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new BuildException($"The package contains an unsafe path: {name}");
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            entry.ExtractToFile(target, true);
+            // Reading in pieces keeps a single large file from standing still.
+            using (var from = entry.Open())
+            using (var to = File.Create(target))
+            {
+                var buffer = new byte[1 << 17];
+                for (int read; (read = from.Read(buffer)) > 0; meter.Add(read)) to.Write(buffer, 0, read);
+            }
+            File.SetLastWriteTime(target, entry.LastWriteTime.DateTime);
             if (name != ManifestName) files.Add(new(name, target));
         }
         return files;

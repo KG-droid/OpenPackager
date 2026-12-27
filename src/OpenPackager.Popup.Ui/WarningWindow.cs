@@ -27,7 +27,8 @@ public sealed class WarningWindow : Window
         var limit = TimeSpan.FromMinutes(content.Minutes);
         timer = new(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) =>
         {
-            Card.SetRemaining(limit - clock.Elapsed);
+            // Errors in a timer are dropped without a word. This way they end the program, and the installer knows.
+            Dispatcher.UIThread.Post(() => Card.SetRemaining(limit - clock.Elapsed));
             if (clock.Elapsed >= limit) Finish(new(WarningAnswer.TimeIsUp, null));
         });
         Opened += (_, _) => { Place(); timer.Start(); };
