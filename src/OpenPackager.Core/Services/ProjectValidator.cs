@@ -175,6 +175,19 @@ public static class ProjectValidator
         if (perUser && project.Certificates.Count + project.Drivers.Count + project.Users.Count + project.Groups.Count + project.ScheduledTasks.Count + project.FirewallRules.Count + project.BrowserExtensions.Count + project.Closing.Count > 0)
             Error("Certificates, drivers, accounts, firewall rules, scheduled tasks, browser extensions and closing programs need a per-machine install.", "general", null, msi, field: "Install for");
 
+        if (project.Msi.Scope == InstallScope.Choice)
+        {
+            if (project.Msi.Ui == InstallerUi.None || !SetupLayout.Steps(project).Any(p => p.Kind == SetupPageKind.Scope))
+                Warn("Nobody is asked who to install for, because setup does not show that page. Only a command with ALLUSERS=1 or MSIINSTALLPERUSER=1 can choose.", project.Msi.Ui == InstallerUi.None ? "general" : "setup-ui", null, msi, field: project.Msi.Ui == InstallerUi.None ? "Setup window" : "");
+            var left = new (bool Has, string Name)[]
+            {
+                (project.Services.Count > 0, "services"), (project.Registry.Any(r => r.Root == RegistryRoot.LocalMachine), "values under HKEY_LOCAL_MACHINE"), (project.ScheduledTasks.Count > 0, "scheduled tasks"), (project.FirewallRules.Count > 0, "firewall rules"),
+                (project.Certificates.Count > 0, "certificates"), (project.Drivers.Count > 0, "drivers"), (project.Users.Count + project.Groups.Count > 0, "accounts"), (project.BrowserExtensions.Count > 0, "browser extensions"), (project.Closing.Count > 0, "closing programs"),
+                (project.Files.Any(f => project.GetDirectoryChain(f.DirectoryId).Any(d => d.Id is "WindowsFolder" or "SystemFolder" or "System64Folder" or "FontsFolder")), "files in the Windows folder, such as fonts")
+            }.Where(l => l.Has).Select(l => l.Name).ToList();
+            if (left.Count > 0) Warn($"Someone who installs this only for themselves does not get these parts, because they need an administrator: {string.Join(", ", left)}.", "general", null, msi, field: "Install for");
+        }
+
         CheckExtensions();
         CheckComLibraries();
         CheckLinks();

@@ -162,7 +162,10 @@ public static partial class MsiReader
         p.HelpUrl = Get("ARPHELPLINK"); p.SupportPhone = Get("ARPHELPTELEPHONE"); p.AboutUrl = Get("ARPURLINFOABOUT"); p.UpdateUrl = Get("ARPURLUPDATEINFO");
         m.ProductCode = Get("ProductCode"); m.UpgradeCode = Get("UpgradeCode");
         m.DisableRemove = Get("ARPNOREMOVE").Length > 0; m.DisableModify = Get("ARPNOMODIFY").Length > 0; m.DisableRepair = Get("ARPNOREPAIR").Length > 0; m.HideFromInstalledApps = Get("ARPSYSTEMCOMPONENT").Length > 0;
-        m.Scope = Get("ALLUSERS") is "1" or "2" ? InstallScope.PerMachine : InstallScope.PerUser;
+        m.SuggestPerUser = Get("ALLUSERS") == "2" && Get("MSIINSTALLPERUSER") == "1";
+        // The windows of a package with a choice set one of these.
+        var asks = database.HasTable("ControlEvent") && database.ReadTable("ControlEvent").Any(e => e.Text("Event") is "[MSIINSTALLPERUSER]" or "[ALLUSERS]");
+        m.Scope = asks || m.SuggestPerUser ? InstallScope.Choice : Get("ALLUSERS") is "1" or "2" ? InstallScope.PerMachine : InstallScope.PerUser;
         m.Language = int.TryParse(Get("ProductLanguage"), out var language) ? language : 1033;
         // Any other value stays an ordinary property.
         if (Get("REINSTALLMODE") == MsiGenerator.AlwaysReplaceMode) { m.FileReplacement = FileReplacement.Always; values.Remove("REINSTALLMODE"); }

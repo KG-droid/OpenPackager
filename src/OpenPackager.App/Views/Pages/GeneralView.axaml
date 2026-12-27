@@ -15,6 +15,10 @@
       <Border Classes="card" IsVisible="{Binding Workspace.ShowMsi}"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="MSI" />
         <Grid ColumnDefinitions="*,14,*"><c:Field Label="Install for"><ComboBox IsEnabled="{Binding Workspace.IsProject}" ItemsSource="{x:Static s:Text.Scopes}" SelectedItem="{Binding Msi.Scope}" /></c:Field><c:Field Grid.Column="2" Label="Setup window" IsVisible="{Binding Workspace.IsProject}"><ComboBox ItemsSource="{x:Static s:Text.Uis}" SelectedItem="{Binding Msi.Ui}" /></c:Field></Grid>
+        <StackPanel Spacing="6" IsVisible="{Binding CanChoose}">
+          <CheckBox Content="Suggest installing it only for the person" IsChecked="{Binding Msi.SuggestPerUser}" IsEnabled="{Binding Workspace.IsProject}" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="For everyone, it goes to Program Files and needs an administrator. For one person, it goes to their own folder and does not. A silent installation follows this suggestion, unless its command has ALLUSERS=1 or MSIINSTALLPERUSER=1." />
+        </StackPanel>
         <Button Content="Design the setup wizard" Command="{Binding DesignWizardCommand}" IsVisible="{Binding Msi.Ui, Converter={x:Static s:Text.Is}, ConverterParameter=Wizard}" />
         <!-- These only shape a new MSI. An opened one keeps what it has. -->
         <StackPanel Spacing="16" IsVisible="{Binding Workspace.IsProject}">

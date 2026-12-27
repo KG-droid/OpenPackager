@@ -36,6 +36,12 @@ public sealed class SequenceBuilder
 
     public void AddLast(string action, string? condition) => entries.Add(new Entry { Action = action, Condition = condition });
 
+    /// <summary>Adds something that must also hold for the action to run.</summary>
+    public void Limit(string action, string condition)
+    {
+        foreach (var e in entries.Where(e => e.Action == action)) e.Condition = string.IsNullOrEmpty(e.Condition) ? condition : $"({e.Condition}) AND {condition}";
+    }
+
     public IReadOnlyList<string> Actions => [.. entries.Select(e => e.Action)];
 
     /// <summary>Assigns numbers. Existing numbers only move when there is no room left between two neighbours.</summary>

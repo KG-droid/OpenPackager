@@ -89,6 +89,12 @@ Setup was cancelled.
 {0} is missing or not the expected file. Keep all files of this setup in one folder.
 Choose what else to install:
 {0} (adds {1})
+Choose who to install for
+Decide who can use [ProductName] on this computer.
+Everyone who uses this computer (needs administrator rights)
+Only me
+It is already installed for everyone. Keep this choice to update it.
+It is already installed for you. Keep this choice to update it.
 [1031]
 [ProductName] Setup
 Weiter
@@ -179,6 +185,12 @@ Das Setup wurde abgebrochen.
 {0} fehlt oder ist nicht die erwartete Datei. Lassen Sie alle Dateien dieses Setups in einem Ordner.
 Wählen Sie aus, was zusätzlich installiert wird:
 {0} (zusätzlich {1})
+Für wen installieren?
+Legen Sie fest, wer [ProductName] auf diesem Computer verwenden kann.
+Alle Benutzer dieses Computers (erfordert Administratorrechte)
+Nur für mich
+Es ist bereits für alle installiert. Behalten Sie diese Auswahl bei, um es zu aktualisieren.
+Es ist bereits für Sie installiert. Behalten Sie diese Auswahl bei, um es zu aktualisieren.
 [1036]
 Installation de [ProductName]
 Suivant
@@ -269,6 +281,12 @@ L'installation a été annulée.
 {0} est absent ou n’est pas le fichier attendu. Gardez tous les fichiers de cette installation dans un même dossier.
 Choisissez ce qu’il faut installer en plus :
 {0} (ajoute {1})
+Pour qui installer ?
+Choisissez qui peut utiliser [ProductName] sur cet ordinateur.
+Tous les utilisateurs de cet ordinateur (droits d'administrateur requis)
+Moi uniquement
+Déjà installé pour tous les utilisateurs. Conservez ce choix pour le mettre à jour.
+Déjà installé pour vous. Conservez ce choix pour le mettre à jour.
 [3082]
 Instalación de [ProductName]
 Siguiente
@@ -359,6 +377,12 @@ Se canceló la instalación.
 Falta {0} o no es el archivo esperado. Mantenga todos los archivos de esta instalación en una misma carpeta.
 Elija qué más desea instalar:
 {0} (añade {1})
+Elija para quién instalar
+Decida quién puede usar [ProductName] en este equipo.
+Todos los usuarios de este equipo (requiere permisos de administrador)
+Solo para mí
+Ya está instalado para todos. Mantenga esta opción para actualizarlo.
+Ya está instalado para usted. Mantenga esta opción para actualizarlo.
 [1040]
 Installazione di [ProductName]
 Avanti
@@ -449,6 +473,12 @@ L'installazione è stata annullata.
 {0} manca o non è il file previsto. Tenere tutti i file di questa installazione in un’unica cartella.
 Scegliere cos’altro installare:
 {0} (aggiunge {1})
+Scegliere per chi installare
+Decidere chi può usare [ProductName] in questo computer.
+Tutti gli utenti di questo computer (richiede diritti di amministratore)
+Solo per me
+È già installato per tutti. Mantenere questa scelta per aggiornarlo.
+È già installato per l'utente corrente. Mantenere questa scelta per aggiornarlo.
 [1043]
 [ProductName] installeren
 Volgende
@@ -539,6 +569,12 @@ De installatie is geannuleerd.
 {0} ontbreekt of is niet het verwachte bestand. Houd alle bestanden van deze installatie in één map.
 Kies wat u nog meer wilt installeren:
 {0} (voegt {1} toe)
+Kies voor wie u installeert
+Bepaal wie [ProductName] op deze computer kan gebruiken.
+Iedereen die deze computer gebruikt (vereist beheerdersrechten)
+Alleen voor mij
+Het is al geïnstalleerd voor iedereen. Behoud deze keuze om het bij te werken.
+Het is al geïnstalleerd voor u. Behoud deze keuze om het bij te werken.
 [1046]
 Instalação do [ProductName]
 Avançar
@@ -629,6 +665,12 @@ A instalação foi cancelada.
 {0} está ausente ou não é o arquivo esperado. Mantenha todos os arquivos desta instalação em uma só pasta.
 Escolha o que mais instalar:
 {0} (adiciona {1})
+Escolha para quem instalar
+Decida quem pode usar [ProductName] neste computador.
+Todos os usuários deste computador (requer direitos de administrador)
+Somente para mim
+Já está instalado para todos. Mantenha esta opção para atualizá-lo.
+Já está instalado para você. Mantenha esta opção para atualizá-lo.
 [1045]
 Instalator [ProductName]
 Dalej
@@ -719,6 +761,12 @@ Instalacja została anulowana.
 Brak pliku {0} lub nie jest to oczekiwany plik. Przechowuj wszystkie pliki tego instalatora w jednym folderze.
 Wybierz, co jeszcze zainstalować:
 {0} (dodatkowo {1})
+Wybierz, dla kogo zainstalować
+Określ, kto może używać [ProductName] na tym komputerze.
+Wszyscy użytkownicy tego komputera (wymaga uprawnień administratora)
+Tylko dla mnie
+Program jest już zainstalowany dla wszystkich. Pozostaw ten wybór, aby go zaktualizować.
+Program jest już zainstalowany dla Ciebie. Pozostaw ten wybór, aby go zaktualizować.
 [1053]
 Installation av [ProductName]
 Nästa
@@ -809,6 +857,12 @@ Installationen avbröts.
 {0} saknas eller är inte den förväntade filen. Behåll alla installationsfiler i samma mapp.
 Välj vad mer som ska installeras:
 {0} (lägger till {1})
+Välj vem du installerar för
+Bestäm vem som kan använda [ProductName] på den här datorn.
+Alla som använder den här datorn (kräver administratörsbehörighet)
+Bara för mig
+Det är redan installerat för alla. Behåll det här valet för att uppdatera.
+Det är redan installerat för dig. Behåll det här valet för att uppdatera.
 [1041]
 [ProductName] セットアップ
 次へ
@@ -899,6 +953,12 @@ OK
 {0} が見つからないか、想定されたファイルではありません。このセットアップのファイルはすべて同じフォルダーに置いてください。
 追加でインストールするものを選択してください:
 {0} ({1} 追加)
+インストール対象の選択
+このコンピューターで [ProductName] を使用できるユーザーを選択してください。
+このコンピューターのすべてのユーザー (管理者権限が必要)
+自分のみ
+既にすべてのユーザー用にインストールされています。更新するには、この選択のままにしてください。
+既に自分用にインストールされています。更新するには、この選択のままにしてください。
 [2052]
 [ProductName] 安装程序
 下一步
@@ -989,3 +1049,9 @@ OK
 {0} 缺失或不是预期的文件。请将此安装程序的所有文件放在同一个文件夹中。
 选择还要安装的内容:
 {0} (增加 {1})
+选择为谁安装
+决定谁可以在此计算机上使用 [ProductName]。
+使用此计算机的所有用户(需要管理员权限)
+仅限我自己
+已为所有用户安装。保留此选择即可更新。
+已为您安装。保留此选择即可更新。

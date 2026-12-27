@@ -12,7 +12,7 @@ public static class Text
     private static readonly Dictionary<Enum, string> Names = new()
     {
         [PackageArchitecture.X86] = "32-bit (x86)", [PackageArchitecture.X64] = "64-bit (x64)", [PackageArchitecture.Arm64] = "ARM (Arm64)",
-        [InstallScope.PerMachine] = "Everyone on the computer", [InstallScope.PerUser] = "Only the user who installs it",
+        [InstallScope.PerMachine] = "Everyone on the computer", [InstallScope.PerUser] = "Only the user who installs it", [InstallScope.Choice] = "Whoever installs it chooses",
         [InstallerUi.None] = "Progress window only", [InstallerUi.Wizard] = "Full setup wizard",
         [CabCompression.High] = "Smallest file", [CabCompression.MsZip] = "Faster build", [CabCompression.None] = "No compression",
         [UpgradeBehavior.MajorUpgrade] = "Replace older versions automatically", [UpgradeBehavior.None] = "Do not detect other versions",

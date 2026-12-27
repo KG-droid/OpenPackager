@@ -39,7 +39,7 @@ public sealed partial class PackageFacts
         Say("Made for", product.Architecture.ToString().ToLowerInvariant()); Say("Website", product.AboutUrl); Say("Support", string.Join(", ", ((string[])[product.HelpUrl, product.SupportPhone]).Where(t => t.Length > 0)));
         if (kind != DocumentKind.Msix)
         {
-            Say("Installs for", msi.Scope == InstallScope.PerUser ? "one person, without administrator rights" : "everyone on the computer, which needs administrator rights");
+            Say("Installs for", msi.Scope == InstallScope.Choice ? "everyone or one person, as whoever installs it chooses. Only everyone needs administrator rights" : msi.Scope == InstallScope.PerUser ? "one person, without administrator rights" : "everyone on the computer, which needs administrator rights");
             Say("Product code", msi.ProductCode); Say("Upgrade code", msi.UpgradeCode);
             var off = ((bool Is, string Name)[])[(msi.DisableRemove, "Uninstall"), (msi.DisableModify, "Change"), (msi.DisableRepair, "Repair")];
             Say("Installed apps", msi.HideFromInstalledApps ? "the program is not in the list" : off.Any(o => o.Is) ? "disabled buttons: " + string.Join(", ", off.Where(o => o.Is).Select(o => o.Name)) : "all buttons work");
@@ -116,7 +116,7 @@ public sealed partial class PackageFacts
         if (Kind != DocumentKind.Msix)
         {
             var folder = Project.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? $" into {Project.GetDisplayPath(PackageProject.InstallDirId)}" : "";
-            text.AppendLine($"It installs{folder} for {(Project.Msi.Scope == InstallScope.PerUser ? "one person, without administrator rights" : "everyone, with administrator rights")}.");
+            text.AppendLine($"It installs{folder} for {(Project.Msi.Scope == InstallScope.Choice ? "everyone or one person, as whoever installs it chooses" : Project.Msi.Scope == InstallScope.PerUser ? "one person, without administrator rights" : "everyone, with administrator rights")}.");
         }
         foreach (var s in Sections.Where(s => s.Lines.Count > 0 && s.Title != "Features"))
         {
@@ -135,7 +135,7 @@ public sealed partial class PackageFacts
         var own = Project.Properties.Where(p => p.Secure && !p.Hidden && p.Name.All(c => !char.IsAsciiLetterLower(c))).Select(p => p.Name).Take(5).ToList();
         return "Install: msiexec /i \"name.msi\" /qn /norestart\nRemove: msiexec /x \"name.msi\" /qn /norestart\nAdd /l*v \"install.log\" to get a log."
             + (Kind == DocumentKind.Transform ? "\nAdd TRANSFORMS=\"name.mst\" to use this transform." : "") + (own.Count > 0 ? $"\nYou can set these on the same line, as in {own[0]}=value: {string.Join(", ", own)}." : "")
-            + (Project.Msi.Scope == InstallScope.PerUser ? "" : "\nIt needs administrator rights.");
+            + (Project.Msi.Scope == InstallScope.PerUser ? "" : Project.Msi.Scope == InstallScope.Choice ? "\nIt needs administrator rights only when it is installed for everyone, with ALLUSERS=1. For one person, add MSIINSTALLPERUSER=1." : "\nIt needs administrator rights.");
     }
 
     /// <summary>The entries that a question is about, and a few of the others.</summary>

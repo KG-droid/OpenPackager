@@ -26,6 +26,8 @@ public sealed partial class MsiSettings : ObservableObject
     [ObservableProperty] public partial string ProductCode { get; set; } = "";
     [ObservableProperty] public partial string UpgradeCode { get; set; } = "";
     [ObservableProperty] public partial InstallScope Scope { get; set; } = InstallScope.PerMachine;
+    /// <summary>What is chosen at first when people can choose, and what an installation without windows does.</summary>
+    [ObservableProperty] public partial bool SuggestPerUser { get; set; }
     [ObservableProperty] public partial InstallerUi Ui { get; set; } = InstallerUi.None;
     [ObservableProperty] public partial string LicensePath { get; set; } = "";
     [ObservableProperty] public partial UpgradeBehavior Upgrade { get; set; } = UpgradeBehavior.MajorUpgrade;

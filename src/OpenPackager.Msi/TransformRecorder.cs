@@ -136,6 +136,7 @@ public sealed partial class TransformRecorder : IDisposable
     /// <summary>Always different, or only about the windows and this computer.</summary>
     private static readonly HashSet<string> Ignored = new(StringComparer.Ordinal)
     {
+        SetupLayout.ScopeProperty, ScopeNames.Current, ScopeNames.FoundForEveryone, ScopeNames.FoundForMe,
         "ACTION", "EXECUTEACTION", "SOURCEDIR", "SourceDir", "OUTOFDISKSPACE", "OUTOFNORBDISKSPACE", "OutOfDiskSpace", "OutOfNoRbDiskSpace", "COSTINGCOMPLETE", "CostingComplete", "PRIMARYFOLDER", "PRIMARYVOLUMEPATH", "PRIMARYVOLUMESPACEAVAILABLE",
         "PRIMARYVOLUMESPACEREMAINING", "PRIMARYVOLUMESPACEREQUIRED", "PrimaryFolder", "PrimaryVolumePath", "PrimaryVolumeSpaceAvailable", "PrimaryVolumeSpaceRemaining", "PrimaryVolumeSpaceRequired", "ROOTDRIVE", "CLIENTPROCESSID", "CLIENTUILEVEL",
         "ADDLOCAL", "ADDSOURCE", "ADDDEFAULT", "ADVERTISE", "REMOVE", "REINSTALL", "INSTALLLEVEL", "Preselected", "ProgressTime", "Time", "Date", "UILevel", "ReplacedInUseFiles", "AFTERREBOOT", "WIXUI_INSTALLDIR_VALID", "ErrorDialog", "Installed", File_
@@ -165,6 +166,8 @@ public sealed partial class TransformRecorder : IDisposable
             var (was, now) = (before.Properties.GetValueOrDefault(name), after.Properties.GetValueOrDefault(name));
             if ((was ?? "") == (now ?? "") || Ignored.Contains(name) || now?.StartsWith(work, StringComparison.OrdinalIgnoreCase) == true) continue;
             var isFolder = folders.ContainsKey(name);
+            // The folder that comes with installing for everyone or for one person. Windows finds it by itself, and the one here belongs to whoever is recording.
+            if (isFolder && before.Properties.GetValueOrDefault(ScopeNames.Current) != after.Properties.GetValueOrDefault(ScopeNames.Current) && IsUsualFolder(now ?? "")) continue;
             // Folders below the chosen one move along with it.
             if (isFolder && MovedAlong(name)) continue;
             var isOwn = entered.Contains(name) || isFolder;
@@ -178,6 +181,9 @@ public sealed partial class TransformRecorder : IDisposable
             if (was != now) list.Add(new(true, feature, was ? "Installed" : "Not installed", now ? "Installed" : "Not installed", false, true, titles.GetValueOrDefault(feature) is { Length: > 0 } title ? title : feature));
         }
         return list;
+
+        static bool IsUsualFolder(string path) => new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
+            .Any(f => path.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase));
 
         static bool IsOn(int state) => state is 1 or 3 or 4;
 

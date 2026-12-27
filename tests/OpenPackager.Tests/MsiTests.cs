@@ -212,8 +212,8 @@ public class MsiTests
         var p = sample.Project;
         p.Msi.Ui = InstallerUi.Wizard;
         p.SetupDesign.RunFileId = "NotesExe";
-        p.SetupPages.Insert(3, new() { Id = "Server", Title = "Server", Text = "Where is it?" });
-        p.SetupPages.Insert(4, new() { Id = "More", Title = "More", Condition = "EDITION=\"pro\"" });
+        p.SetupPages.Insert(4, new() { Id = "Server", Title = "Server", Text = "Where is it?" });
+        p.SetupPages.Insert(5, new() { Id = "More", Title = "More", Condition = "EDITION=\"pro\"" });
         p.SetupQuestions.Add(new() { Id = "q1", PageId = "Server", Label = "R&D server", Property = "SERVER", IsRequired = true });
         p.SetupQuestions.Add(new() { Id = "q2", PageId = "Server", Label = "Edition", Property = "EDITION", Kind = SetupQuestionKind.RadioButtons, Choices = "Standard | std\nProfessional | pro" });
         p.SetupQuestions.Add(new() { Id = "q3", PageId = "More", Label = "Updates", Property = "UPDATES", Kind = SetupQuestionKind.CheckBox, IsChecked = true, CheckedValue = "yes" });

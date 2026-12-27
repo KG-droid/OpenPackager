@@ -53,6 +53,9 @@ public sealed partial class MsiGenerator
     private int BitnessFlag => project.Product.Architecture == PackageArchitecture.X86 ? 0 : 0x100;
     private string DefaultFeature => project.Features.FirstOrDefault()?.Id ?? throw new BuildException("The package has no features.");
 
+    /// <summary>One package for everyone or for one person, as whoever installs it decides.</summary>
+    private bool IsDual => project.Msi.Scope == InstallScope.Choice;
+
     private void Run()
     {
         PrepareSequences();
@@ -84,7 +87,9 @@ public sealed partial class MsiGenerator
         {
             WriteUpgrades();
             if (project.Msi.Ui == InstallerUi.Wizard) WizardUi.Write(Rows, project, ui);
+            if (IsDual) WriteScopeChoice();
         }
+        if (IsDual) LimitToEveryone();
         WriteProperties();
         WriteSequence("InstallExecuteSequence", execute);
         WriteSequence("InstallUISequence", ui);
@@ -317,7 +322,9 @@ public sealed partial class MsiGenerator
     private void RemoveEmptyKeys()
     {
         var isPerUser = project.Msi.Scope == InstallScope.PerUser;
-        foreach (var group in project.Registry.Where(r => r.KeyAction == "+" && !r.KeepOnUninstall && !r.IsImported).Concat(comKeys).GroupBy(r => r.Root == RegistryRoot.MachineOrUser ? isPerUser ? RegistryRoot.CurrentUser : RegistryRoot.LocalMachine : r.Root))
+        // Where these go is only known during the installation, so there is a command for either place. LimitToEveryone keeps them apart.
+        IEnumerable<RegistryRoot> Places(RegistryItem r) => r.Root != RegistryRoot.MachineOrUser ? [r.Root] : IsDual ? [RegistryRoot.CurrentUser, RegistryRoot.LocalMachine] : [isPerUser ? RegistryRoot.CurrentUser : RegistryRoot.LocalMachine];
+        foreach (var group in project.Registry.Where(r => r.KeyAction == "+" && !r.KeepOnUninstall && !r.IsImported).Concat(comKeys).SelectMany(r => Places(r).Select(p => (r.Key, Root: p))).GroupBy(r => r.Root))
         {
             // A command has a limited length.
             var (keys, length, number) = (new List<string>(), 0, 0);
@@ -398,6 +405,14 @@ public sealed partial class MsiGenerator
                 : UserProfileComponent(e, RegistryDirectory(), $"env:{e.Name}:{e.Value}");
             var (name, value) = MsiEncoding.EncodeEnvironment(e);
             Rows.Set("Environment", e.Id, name, value, component);
+            if (!IsDual || !e.IsSystem || e.IsImported) continue;
+            // Whoever installs it only for themselves gets the variable too, as one of their own.
+            var own = ProjectSerializer.CloneItem(e);
+            (own.Id, own.IsSystem) = (Names.MsiIdentifier(e.Id + ScopeNames.OwnVariable), false);
+            (name, value) = MsiEncoding.EncodeEnvironment(own);
+            var ownComponent = UserProfileComponent(own, RegistryDirectory(), $"env:{e.Name}:{e.Value}");
+            Rows.Set("Environment", own.Id, name, value, ownComponent);
+            Limit(ownComponent, "NOT " + ScopeNames.IsForEveryone);
         }
         if (project.Environment.Any(e => !e.IsImported)) { EnsureStandardAction("WriteEnvironmentStrings"); EnsureStandardAction("RemoveEnvironmentStrings"); }
     }
@@ -445,6 +460,7 @@ public sealed partial class MsiGenerator
     {
         id = Names.MsiIdentifier(id);
         Rows.Set("CustomAction", id, 34 | 0x400 | (asUser ? 0 : 0x800) | (ignoreExitCode ? 0x40 : 0) | (hide ? 0x2000 : 0) | extraType, DirectoryExtensions.Root, command);
+        if (!asUser) forEveryone.Add(id);
         if (!execute.Add(id, condition, anchor, before)) Diagnostics.Add(new(Severity.Warning, $"'{id}' could not be scheduled because the package has no {anchor} action.", "actions", null, PackageFormats.Msi));
     }
 
@@ -647,7 +663,7 @@ public sealed partial class MsiGenerator
             var from = item.Imported?.Rows.Where(r => r.Table == "Registry").ToList() ?? [];
             var row = from.FirstOrDefault(r => (r["Name"] ?? "").Equals(name ?? "", StringComparison.OrdinalIgnoreCase) && (r["Key"]!.Equals(key, StringComparison.OrdinalIgnoreCase) || r["Key"]!.EndsWith("\\" + key, StringComparison.OrdinalIgnoreCase)));
             if (optional && row is null && from.Count > 0) return;
-            var root = from.Count > 0 ? int.Parse(from[0]["Root"]!) : project.Msi.Scope == InstallScope.PerUser ? 1 : 2;
+            var root = from.Count > 0 ? int.Parse(from[0]["Root"]!) : project.Msi.Scope switch { InstallScope.PerUser => 1, InstallScope.Choice => -1, _ => 2 };
             Rows.Set("Registry", row?["Registry"] ?? Names.MsiIdentifier(item.Id + suffix), root, (root == 0 ? "" : "Software\\Classes\\") + key, name, value, row?["Component_"] ?? from.FirstOrDefault()?["Component_"] ?? FileComponent(fileId, "An association"));
         }
 
@@ -891,6 +907,8 @@ public sealed partial class MsiGenerator
         {
             Set("ProductLanguage", msi.Language.ToString());
             if (msi.Scope == InstallScope.PerMachine) Set("ALLUSERS", "1");
+            // Windows turns these two into the final answer when the installation starts.
+            if (IsDual) { Set("ALLUSERS", "2"); if (msi.SuggestPerUser) Set("MSIINSTALLPERUSER", "1"); secure.Add("MSIINSTALLPERUSER"); }
             Rows.Set("CustomAction", "SetArpInstallLocation", 51, "ARPINSTALLLOCATION", $"[{PackageProject.InstallDirId}]");
             Rows.Set("InstallExecuteSequence", "SetArpInstallLocation", null, 1001);
             secure.Add(PackageProject.InstallDirId);

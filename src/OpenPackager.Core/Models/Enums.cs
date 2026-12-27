@@ -5,7 +5,8 @@ namespace OpenPackager.Core.Models;
 public enum PackageFormats { None = 0, Msi = 1, Msix = 2, Both = Msi | Msix }
 
 public enum PackageArchitecture { X86, X64, Arm64 }
-public enum InstallScope { PerMachine, PerUser }
+/// <summary>With Choice, whoever installs the package decides. Windows calls that a dual-purpose package.</summary>
+public enum InstallScope { PerMachine, PerUser, Choice }
 public enum InstallerUi { None, Wizard }
 public enum CabCompression { None, MsZip, High }
 public enum UpgradeBehavior { MajorUpgrade, None }

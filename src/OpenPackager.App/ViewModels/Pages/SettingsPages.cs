@@ -21,13 +21,14 @@ public sealed partial class GeneralPage : PageViewModel
         Product.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProductInfo.Description)) OnPropertyChanged(nameof(CommentsPlaceholder)); };
         if (!workspace.IsProject) return;
         Product.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProductInfo.Architecture)) MoveInstallFolder(); };
-        Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.Scope)) MoveInstallFolder(); };
+        Msi.PropertyChanged += (_, e) => { if (e.PropertyName != nameof(MsiSettings.Scope)) return; MoveInstallFolder(); OnPropertyChanged(nameof(CanChoose)); if (CanChoose) Msi.Ui = InstallerUi.Wizard; };
     }
 
     /// <summary>An MSI has only one text for this, its comments.</summary>
     public bool HasDescription => Workspace.IsProject || Workspace.ShowMsix;
     public string CommentsPlaceholder => Workspace.IsProject ? Product.Description.Length > 0 ? Product.Description : "Same as the description" : "";
 
+    public bool CanChoose => Msi.Scope == InstallScope.Choice;
     public bool HasFixedProductCode => Workspace.IsProject && Msi.ProductCode.Length > 0;
     public string ProductCodePlaceholder => Workspace.IsProject ? "A new one for every build" : "";
     public string ProductCodeHint => !Workspace.IsProject ? "Identifies exactly this version. A new version that replaces this one needs a new code."

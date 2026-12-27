@@ -108,10 +108,40 @@ static const WCHAR *Text(int number, const WCHAR *first, const WCHAR *second)
 }
 enum { T_TITLE, T_NEEDED, T_INSTALL, T_CANCEL, T_CLOSE, T_DOWNLOADING, T_INSTALLING, T_DONE, T_RESTART, T_FAILED, T_DOWNLOADFAILED, T_UNTRUSTED, T_DAMAGED, T_ARCHITECTURE, T_REMOVING, T_REMOVED, T_CANCELLED, T_NOTBESIDE, T_OPTIONAL, T_ADDS };
 
+static BOOL IsElevated(void)
+{
+    HANDLE token;
+    TOKEN_ELEVATION elevation = { 0 };
+    DWORD size;
+    BOOL ok = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token);
+    if (ok) { ok = GetTokenInformation(token, TokenElevation, &elevation, sizeof elevation, &size); CloseHandle(token); }
+    return ok && elevation.TokenIsElevated;
+}
+
+/* A package for everyone or for one person, as whoever installs it decides. */
+static BOOL HasChoice(void) { return package[4][0] == '2' || package[4][0] == '3'; }
+
+/* Whether it goes to everyone when no window asks. */
+static BOOL IsForEveryone(void)
+{
+    if (uninstall)
+    {
+        WCHAR path[256];
+        HKEY key;
+        swprintf(path, COUNT(path), L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\%ls", package[3]);
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ | KEY_WOW64_64KEY, &key)) return TRUE;
+        RegCloseKey(key);
+        return FALSE;
+    }
+    if (wcsstr(properties, L" ALLUSERS=\"1\"")) return TRUE;
+    if (wcsstr(properties, L" MSIINSTALLPERUSER=\"1\"")) return FALSE;
+    return package[4][0] != '3';
+}
+
 /* A folder that only administrators can write to. The user's own Temp folder is not safe for that: its owner can swap the folder. */
 static BOOL MakeFolder(void)
 {
-    BOOL perUser = package[4][0] == '1';
+    BOOL perUser = package[4][0] == '1' || (HasChoice() && !IsElevated());
     SECURITY_ATTRIBUTES security = { sizeof security, NULL, FALSE };
     WCHAR root[MAX_PATH];
     GUID id;
@@ -695,7 +725,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int sho
 {
     BOOL (WINAPI *directories)(DWORD) = (void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetDefaultDllDirectories");
     int i;
-    (void)instance; (void)previous; (void)line; (void)show;
+    (void)instance; (void)previous; (void)show;
     if (directories) directories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!Load()) { MessageBoxW(NULL, L"This setup file is damaged. Download or copy it again.", L"Setup", MB_ICONERROR); return 1620; }
     ReadArguments();
@@ -708,6 +738,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *line, int sho
         swprintf(logPath, COUNT(logPath), L"%lsSetup %ls.log", temp, name);
     }
     if (!IsRightArchitecture()) { if (!quiet) MessageBoxW(NULL, Text(T_ARCHITECTURE, package[1], package[5]), Text(T_TITLE, package[1], L""), MB_ICONERROR); return 1633; }
+    /* The wizard asks and lets Windows ask for an administrator. Without it, that is up to this program. */
+    if (HasChoice() && !quiet && (passive || uninstall || package[2][0] != '1') && IsForEveryone() && !IsElevated())
+    {
+        WCHAR program[MAX_PATH * 2];
+        DWORD code = 1602;
+        SHELLEXECUTEINFOW again = { .cbSize = sizeof again, .fMask = SEE_MASK_NOCLOSEPROCESS, .lpVerb = L"runas", .lpFile = program, .lpParameters = line, .nShow = SW_SHOWNORMAL };
+        GetModuleFileNameW(NULL, program, COUNT(program));
+        if (!ShellExecuteExW(&again) || !again.hProcess) return 1602;
+        WaitForSingleObject(again.hProcess, INFINITE);
+        GetExitCodeProcess(again.hProcess, &code);
+        CloseHandle(again.hProcess);
+        return (int)code;
+    }
     for (i = 0; i < itemCount && !uninstall; i++)
     {
         WCHAR path[MAX_PATH * 2];

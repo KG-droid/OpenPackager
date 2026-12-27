@@ -99,7 +99,7 @@ public sealed partial class MsiGenerator
             if (ComLibraries.FindProblem(c, file.Name, file.SourcePath, project.Product.Architecture) is { } problem) throw new BuildException(problem);
             var read = ComReader.Read(file.SourcePath, project.Product.Architecture);
             foreach (var note in read.Notes) Diagnostics.Add(new(Severity.Warning, $"{file.Name}: {note}", "com", c.Id, PackageFormats.Msi));
-            foreach (var r in ComRows.Place(read, file.SourcePath, c.FileId, file.DirectoryId, project.Msi.Scope == InstallScope.PerUser, BitnessFlag != 0 && architecture == PackageArchitecture.X86))
+            foreach (var r in ComRows.Place(read, file.SourcePath, c.FileId, file.DirectoryId, project.Msi.Scope switch { InstallScope.PerUser => RegistryRoot.CurrentUser, InstallScope.Choice => RegistryRoot.MachineOrUser, _ => RegistryRoot.LocalMachine }, BitnessFlag != 0 && architecture == PackageArchitecture.X86))
             {
                 Rows.Set("Registry", Names.MsiIdentifier($"com_{Names.Hash($"{c.FileId}|{r.Root}|{r.Key.ToLowerInvariant()}|{r.Name.ToLowerInvariant()}|{r.KeyAction}")}"), RootNumber(r.Root), r.Key, r.KeyAction ?? (r.Name.Length > 0 ? r.Name : null), r.KeyAction is null ? MsiEncoding.EncodeRegistry(r) : null, component);
                 if (r.KeyAction == "+") comKeys.Add(r);
@@ -184,6 +184,7 @@ public sealed partial class MsiGenerator
         {
             // Something that stays open is no reason to stop, because Windows can replace files after a restart.
             Rows.Set("CustomAction", ClosingName + name, 2 | 0x40 | 0x400 | 0x800 | extraType, ClosingName, arguments);
+            forEveryone.Add(ClosingName + name);
             if (!execute.Add(ClosingName + name, condition, at, first)) throw new BuildException($"Programs cannot be closed by this package, because it has no {at} action.");
         }
     }

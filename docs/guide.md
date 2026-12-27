@@ -127,6 +127,9 @@ A setup .exe takes `/quiet`, `/passive`, `/uninstall`, `/log install.log` and pr
 The basics: name, manufacturer, version and how the package installs.
 
 - **Install for** decides whether everyone on the computer gets the program, which needs an administrator, or only the person who installs it.
+- **Whoever installs it chooses** makes one MSI that does both. The setup wizard asks, right after its welcome page. For everyone, the program goes to Program Files and Windows asks for an administrator. For one person, it goes to their own folder and nobody is asked. An installed older version decides what is chosen at first, so that an update replaces it.
+  - Services, values under HKEY_LOCAL_MACHINE, scheduled tasks and other things that need an administrator are left out when it is only for one person. A system variable becomes one of that person's own.
+  - A silent installation cannot ask. Add `ALLUSERS=1` for everyone or `ALLUSERS=2 MSIINSTALLPERUSER=1` for one person. Without either, it follows the suggestion on this page. Use the same one for every update, or people end up with two copies.
 - **Setup window** is either a plain progress window or the full wizard. **Design the setup wizard** takes you to its pages.
 - **When a file is already installed** normally follows version numbers: a newer file replaces an older one. If your files' versions do not always go up, choose **Always replace**.
 - **Upgrade code** and **Package identity** must stay the same for the life of the product. If they change, Windows installs a second copy instead of upgrading.

@@ -460,6 +460,16 @@ public sealed partial class MsiDocument : PackageDocument
 
         string[] generated = ["ALLUSERS", "ProductLanguage", "ARPPRODUCTICON", "DefaultUIFont", "ErrorDialog", "WIXUI_INSTALLDIR"];
         foreach (var property in project.Properties.Where(p => generated.Contains(p.Name) || p.Name.StartsWith("WixUI", StringComparison.OrdinalIgnoreCase)).ToList()) project.Properties.Remove(property);
+        // Our own page for this comes with everything it needs.
+        foreach (var property in project.Properties.Where(p => ScopeNames.Properties.Contains(p.Name)).ToList()) project.Properties.Remove(property);
+        foreach (var search in project.Searches.Where(s => ScopeNames.Properties.Contains(s.Property)).ToList()) project.Searches.Remove(search);
+        foreach (var value in project.Registry.Where(r => r.Id == ScopeNames.Memory).ToList()) project.Registry.Remove(value);
+        foreach (var action in project.CustomActions.Where(a => a.Name.StartsWith(ScopeNames.Prefix, StringComparison.Ordinal)).ToList()) project.CustomActions.Remove(action);
+        foreach (var own in project.Environment.Where(e => e.Id.EndsWith(ScopeNames.OwnVariable, StringComparison.Ordinal) && project.Environment.Any(x => x.Id == e.Id[..^ScopeNames.OwnVariable.Length] && x.IsSystem)).ToList())
+        {
+            project.Environment.Remove(own);
+            foreach (var value in project.Registry.Where(r => r.Id == Names.MsiIdentifier("reg_" + own.Id)).ToList()) project.Registry.Remove(value);
+        }
         project.Msi.ExtraSecureProperties = project.Msi.ExtraHiddenProperties = "";
 
         var known = new HashSet<string>(project.CustomActions.Select(a => a.Name)) { "SetArpInstallLocation" };

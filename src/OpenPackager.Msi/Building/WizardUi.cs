@@ -90,7 +90,7 @@ internal static class WizardUi
                         break;
                     case SetupElementKind.RadioButtons:
                         Put("RadioButtonGroup", null, Visible | Enabled, e.Property);
-                        foreach (var (i, choice) in question!.ParseChoices().Index()) rows.Set("RadioButton", e.Property, i + 1, choice.Value, 0, i * SetupLayout.RadioHeight, e.Width, SetupLayout.RadioHeight, Plain(choice.Text), null);
+                        foreach (var (i, choice) in (e.Choices ?? question!.ParseChoices()).Index()) rows.Set("RadioButton", e.Property, i + 1, choice.Value, 0, i * SetupLayout.RadioHeight, e.Width, SetupLayout.RadioHeight, Plain(choice.Text), null);
                         break;
                     case SetupElementKind.DropDown:
                         // A fixed list in the given order. The height covers the opened list.
@@ -128,6 +128,25 @@ internal static class WizardUi
             }
         }
 
+        void AddScope(Dialog d)
+        {
+            const string answer = SetupLayout.ScopeProperty, everyone = $"{answer}=\"{SetupLayout.ForEveryone}\"", me = $"{answer}=\"{SetupLayout.ForMe}\"", changed = $"{answer}<>{ScopeNames.Current}";
+            foreach (var (name, text, found, other) in new[]
+            {
+                ("FoundAll", T("It is already installed for everyone. Keep this choice to update it."), ScopeNames.FoundForEveryone, ScopeNames.FoundForMe),
+                ("FoundMe", T("It is already installed for you. Keep this choice to update it."), ScopeNames.FoundForMe, ScopeNames.FoundForEveryone)
+            })
+                d.Add("Text", name, 20, 116, 330, 24, text, Enabled | Transparent | NoPrefix).When(name, "Show", $"{found} AND NOT {other}");
+            // Without ALLUSERS, Windows looks for the older versions of the person. The 2 in the package then counts again when the installation starts.
+            d.On("Next", "[ALLUSERS]", "1", everyone).On("Next", "[MSIINSTALLPERUSER]", "{}", everyone).On("Next", "[ALLUSERS]", "{}", me).On("Next", "[MSIINSTALLPERUSER]", "1", me);
+            if (MsiGenerator.InstallFolders(project) is not null)
+                d.On("Next", "DoAction", ScopeNames.FolderForEveryone, $"{everyone} AND {changed}").On("Next", "DoAction", ScopeNames.FolderForMe, $"{me} AND {changed}").On("Next", "SetTargetPath", PackageProject.InstallDirId, changed);
+            // Windows looks for older versions only where this one goes.
+            if (project.Msi.Upgrade != UpgradeBehavior.None)
+                d.On("Next", "[OLDPRODUCTFOUND]", "{}", changed).On("Next", "[NEWERPRODUCTFOUND]", "{}", changed).On("Next", "DoAction", "FindRelatedProducts", changed);
+            d.On("Next", $"[{ScopeNames.Current}]", $"[{answer}]", changed);
+        }
+
         var needsMissing = false;
         foreach (var (index, page) in steps.Index())
         {
@@ -137,6 +156,10 @@ internal static class WizardUi
             var first = "Next";
             switch (page.Kind)
             {
+                case SetupPageKind.Scope:
+                    first = "Choice";
+                    AddScope(d);
+                    break;
                 case SetupPageKind.License:
                     required = "LicenseAccepted = \"1\"";
                     d.When("Next", "Disable", "LicenseAccepted <> \"1\"").When("Next", "Enable", required);

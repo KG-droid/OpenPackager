@@ -32,11 +32,13 @@ public static partial class WingetManifest
         try { locale = CultureInfo.GetCultureInfo(package.Model.Msix.Language).Name; } catch (CultureNotFoundException) { locale = ""; }
         if (locale.Length == 0) locale = "en-US";
 
+        // One file for either choice is listed once for each, with what it has to be told.
+        var both = !package.IsMsix && package.Model.Msi.Scope == InstallScope.Choice;
         var installer = Header("installer");
         Add(installer, 0, "InstallerType", package.IsMsix ? "msix" : package.IsMsi ? "msi" : "exe");
         if (!package.IsMsix)
         {
-            Add(installer, 0, "Scope", package.Model.Msi.Scope == InstallScope.PerUser ? "user" : "machine");
+            if (!both) Add(installer, 0, "Scope", package.Model.Msi.Scope == InstallScope.PerUser ? "user" : "machine");
             Add(installer, 0, "UpgradeBehavior", "install");
         }
         if (package.IsSetup)
@@ -46,26 +48,37 @@ public static partial class WingetManifest
             Add(installer, 1, "SilentWithProgress", "/passive /norestart");
             Add(installer, 1, "Log", "/log \"<LOGPATH>\"");
         }
-        installer.Append("Installers:\n- ");
-        installer.Append($"Architecture: {product.Architecture.ToString().ToLowerInvariant()}\n");
-        Add(installer, 1, "InstallerUrl", address.AbsoluteUri);
-        Add(installer, 1, "InstallerSha256", package.ComputeHash());
-        if (package.IsMsix)
+        var hash = package.ComputeHash();
+        installer.Append("Installers:\n");
+        foreach (var scope in both ? new[] { "machine", "user" } : [""])
         {
-            var msix = package.Model.Msix;
-            if (SignatureHash(package.Path) is { } hash) Add(installer, 1, "SignatureSha256", hash);
-            Add(installer, 1, "PackageFamilyName", ReleasePackage.GetFamilyName(msix.IdentityName, msix.Publisher));
-            Add(installer, 1, "MinimumOSVersion", msix.MinVersion);
-        }
-        else
-        {
-            Add(installer, 1, "ProductCode", package.Model.Msi.ProductCode);
-            installer.Append("  AppsAndFeaturesEntries:\n  - ");
-            installer.Append($"DisplayName: {Quote(product.Name)}\n");
-            Add(installer, 2, "Publisher", product.Manufacturer);
-            Add(installer, 2, "DisplayVersion", product.Version);
-            Add(installer, 2, "ProductCode", package.Model.Msi.ProductCode);
-            Add(installer, 2, "UpgradeCode", package.Model.Msi.UpgradeCode);
+            installer.Append("- ");
+            installer.Append($"Architecture: {product.Architecture.ToString().ToLowerInvariant()}\n");
+            Add(installer, 1, "InstallerUrl", address.AbsoluteUri);
+            Add(installer, 1, "InstallerSha256", hash);
+            if (scope.Length > 0)
+            {
+                Add(installer, 1, "Scope", scope);
+                installer.Append("  InstallerSwitches:\n");
+                Add(installer, 2, "Custom", scope == "user" ? "ALLUSERS=2 MSIINSTALLPERUSER=1" : "ALLUSERS=1");
+            }
+            if (package.IsMsix)
+            {
+                var msix = package.Model.Msix;
+                if (SignatureHash(package.Path) is { } signature) Add(installer, 1, "SignatureSha256", signature);
+                Add(installer, 1, "PackageFamilyName", ReleasePackage.GetFamilyName(msix.IdentityName, msix.Publisher));
+                Add(installer, 1, "MinimumOSVersion", msix.MinVersion);
+            }
+            else
+            {
+                Add(installer, 1, "ProductCode", package.Model.Msi.ProductCode);
+                installer.Append("  AppsAndFeaturesEntries:\n  - ");
+                installer.Append($"DisplayName: {Quote(product.Name)}\n");
+                Add(installer, 2, "Publisher", product.Manufacturer);
+                Add(installer, 2, "DisplayVersion", product.Version);
+                Add(installer, 2, "ProductCode", package.Model.Msi.ProductCode);
+                Add(installer, 2, "UpgradeCode", package.Model.Msi.UpgradeCode);
+            }
         }
         Footer(installer, "installer");
 

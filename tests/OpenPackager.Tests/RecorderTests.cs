@@ -71,6 +71,22 @@ public class RecorderTests
     }
 
     [Fact]
+    public async Task Installing_for_one_person_is_noted_without_the_folder_of_whoever_records()
+    {
+        using var sample = new Sample();
+        sample.Project.Msi.Scope = InstallScope.Choice;
+        sample.Project.SetupPages.Single(p => p.Kind == SetupPageKind.Folder).IsShown = false;
+        var path = await Build(sample);
+        using var recorder = new TransformRecorder(path);
+        using var windows = new Windows(sample.Project.Product.Name);
+        var recording = await recorder.RunAsync(cancellationToken: Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.True(recording.Finished);
+        var seen = string.Join("\n", recording.Changes) + "\n" + string.Join("\n", windows.Log);
+        Assert.True(recording.Changes.Any(c => c is { Name: "MSIINSTALLPERUSER", After: "1" }), seen);
+        Assert.True(!recording.Changes.Any(c => c.Name is "INSTALLDIR" or "INSTALLFOR" || c.Name.StartsWith("SCOPE")), seen);
+    }
+
+    [Fact]
     public async Task Cancelling_the_windows_leaves_nothing()
     {
         using var sample = new Sample();
@@ -147,6 +163,7 @@ public class RecorderTests
                 SendMessage(c.Handle, 0x0008 /* WM_KILLFOCUS */, 0, 0);
             }
             foreach (var c in controls.Where(c => (c.Text.Contains("Send reports", StringComparison.Ordinal) || c.Text.Replace("&", "").Contains("I accept", StringComparison.OrdinalIgnoreCase)) && c.Kind.Contains("Button", StringComparison.OrdinalIgnoreCase) && filled.Add(c.Handle))) { Press(c.Handle); Thread.Sleep(200); }
+            if (Button("Only me") is not 0 and var me && filled.Add(me)) { Press(me); return; }
             Press(Button("Next", "Install", "OK"));
         }
 

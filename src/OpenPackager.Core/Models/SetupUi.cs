@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace OpenPackager.Core.Models;
 
-public enum SetupPageKind { Welcome, License, Features, Folder, Questions, Ready, Progress, Finish }
+public enum SetupPageKind { Welcome, Scope, License, Features, Folder, Questions, Ready, Progress, Finish }
 
 public enum SetupQuestionKind { TextBox, Password, CheckBox, RadioButtons, DropDown, Text }
 
@@ -43,6 +43,7 @@ public sealed partial class SetupPage : PackageItem
     public static ObservableCollection<SetupPage> CreateDefaults() =>
     [
         new() { Id = "Welcome", Kind = SetupPageKind.Welcome, Title = "Welcome to [ProductName]", Text = "This wizard installs [ProductName] [ProductVersion] on your computer. Select Next to continue, or Cancel to leave." },
+        new() { Id = "Scope", Kind = SetupPageKind.Scope, Title = "Choose who to install for", Text = "Decide who can use [ProductName] on this computer." },
         new() { Id = "License", Kind = SetupPageKind.License, Title = "Licence agreement", Text = "Please read the agreement below before you continue." },
         new() { Id = "Features", Kind = SetupPageKind.Features, Title = "Choose features", Text = "Select the icons to change what is installed." },
         new() { Id = "Folder", Kind = SetupPageKind.Folder, Title = "Choose where to install", Text = "Use this folder, or change it to a different one." },

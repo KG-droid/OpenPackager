@@ -180,7 +180,7 @@ public sealed partial class EnvironmentPage : PageViewModel
     [RelayCommand]
     private void AddToPath()
     {
-        var item = new EnvironmentItem { Id = Names.UniqueId("env_path", Model.Environment.Select(e => e.Id)), Name = "PATH", Value = $"[{PackageProject.InstallDirId}]", Action = EnvironmentAction.Append, IsSystem = Model.Msi.Scope == InstallScope.PerMachine };
+        var item = new EnvironmentItem { Id = Names.UniqueId("env_path", Model.Environment.Select(e => e.Id)), Name = "PATH", Value = $"[{PackageProject.InstallDirId}]", Action = EnvironmentAction.Append, IsSystem = Model.Msi.Scope != InstallScope.PerUser };
         Model.Environment.Add(item);
         Editor.Selected = item;
     }

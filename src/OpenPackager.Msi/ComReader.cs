@@ -130,7 +130,7 @@ internal static partial class ComRows
 
     /// <param name="fileId">The library in the package.</param>
     /// <param name="is32BitIn64Bit">A 32-bit library in a 64-bit package, whose rows would otherwise go where only 64-bit programs look.</param>
-    public static IEnumerable<RegistryItem> Place(ComContent content, string path, string fileId, string directoryId, bool perUser, bool is32BitIn64Bit)
+    public static IEnumerable<RegistryItem> Place(ComContent content, string path, string fileId, string directoryId, RegistryRoot classesRoot, bool is32BitIn64Bit)
     {
         (string From, string To)[] names = [.. Names(path).SelectMany(p => new[] { (p.File, $"[#{fileId}]"), (p.File.Replace('\\', '/'), $"[#{fileId}]"), (p.Folder + "\\", $"[{directoryId}]"), (p.Folder, $"[{directoryId}]") }).Select(n => (MsiText.Escape(n.Item1), n.Item2)).Distinct().OrderByDescending(n => n.Item1.Length)];
         foreach (var value in content.Values)
@@ -141,7 +141,7 @@ internal static partial class ComRows
             if (!isClass && root != RegistryRoot.Users && key.StartsWith(classes, StringComparison.OrdinalIgnoreCase)) (isClass, key) = (true, key[classes.Length..]);
             if (isClass)
             {
-                (root, var first) = (perUser ? RegistryRoot.CurrentUser : RegistryRoot.LocalMachine, key.Split('\\')[0]);
+                (root, var first) = (classesRoot, key.Split('\\')[0]);
                 key = classes + (is32BitIn64Bit && SplitClasses.Contains(first, StringComparer.OrdinalIgnoreCase) ? "WOW6432Node\\" : "") + key;
             }
             else if (is32BitIn64Bit && root == RegistryRoot.LocalMachine && key.StartsWith(@"Software\", StringComparison.OrdinalIgnoreCase)) key = @"Software\WOW6432Node\" + key[9..];

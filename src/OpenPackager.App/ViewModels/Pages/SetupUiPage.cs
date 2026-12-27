@@ -57,7 +57,7 @@ public sealed partial class SetupUiPage : PageViewModel
 
     public bool IsPage => !IsLook && Page is not null && SelectedQuestion is null;
     public bool IsQuestionPage => Page?.Kind == SetupPageKind.Questions;
-    public bool CanHide => Page?.Kind is SetupPageKind.Welcome or SetupPageKind.License or SetupPageKind.Features or SetupPageKind.Folder or SetupPageKind.Ready or SetupPageKind.Questions;
+    public bool CanHide => Page?.Kind is SetupPageKind.Welcome or SetupPageKind.Scope or SetupPageKind.License or SetupPageKind.Features or SetupPageKind.Folder or SetupPageKind.Ready or SetupPageKind.Questions;
     public bool CanMove => Page?.Kind is SetupPageKind.License or SetupPageKind.Features or SetupPageKind.Folder or SetupPageKind.Questions;
     public bool IsLicense => Page?.Kind == SetupPageKind.License;
     public bool IsFeatures => Page?.Kind == SetupPageKind.Features;
@@ -93,7 +93,7 @@ public sealed partial class SetupUiPage : PageViewModel
         if (!CanMove) return;
         var page = Page!;
         var target = Steps.IndexOf(SelectedStep!) + by;
-        if (target < 0 || target >= Steps.Count || Steps[target].Page.Kind is SetupPageKind.Welcome or SetupPageKind.Ready) return;
+        if (target < 0 || target >= Steps.Count || Steps[target].Page.Kind is SetupPageKind.Welcome or SetupPageKind.Scope or SetupPageKind.Ready) return;
         Model.SetupPages.Move(Model.SetupPages.IndexOf(page), Model.SetupPages.IndexOf(Steps[target].Page));
         RefreshSteps();
         SelectedStep = Steps.First(s => s.Page == page);
@@ -112,9 +112,9 @@ public sealed partial class SetupUiPage : PageViewModel
         foreach (var step in Steps)
         {
             var p = step.Page;
-            step.Name = p.Kind switch { SetupPageKind.Welcome => "Welcome", SetupPageKind.License => "Licence", SetupPageKind.Features => "Features", SetupPageKind.Folder => "Folder", SetupPageKind.Ready => "Ready", SetupPageKind.Progress => "Progress", SetupPageKind.Finish => "Finish", _ => p.Title.Length > 0 ? p.Title : "Questions" };
+            step.Name = p.Kind switch { SetupPageKind.Welcome => "Welcome", SetupPageKind.Scope => "Who it is for", SetupPageKind.License => "Licence", SetupPageKind.Features => "Features", SetupPageKind.Folder => "Folder", SetupPageKind.Ready => "Ready", SetupPageKind.Progress => "Progress", SetupPageKind.Finish => "Finish", _ => p.Title.Length > 0 ? p.Title : "Questions" };
             step.IsUsed = SetupLayout.IsUsed(Model, p) || steps.Contains(p);
-            step.Note = step.IsUsed ? p.Condition.Length > 0 ? "Sometimes shown" : "" : !p.IsShown ? "Hidden" : p.Kind switch { SetupPageKind.License => "Needs a licence file", SetupPageKind.Features => "Needs two features", SetupPageKind.Questions => "No questions yet", _ => "" };
+            step.Note = step.IsUsed ? p.Condition.Length > 0 ? "Sometimes shown" : "" : !p.IsShown ? "Hidden" : p.Kind switch { SetupPageKind.Scope => "Set it on the General page", SetupPageKind.License => "Needs a licence file", SetupPageKind.Features => "Needs two features", SetupPageKind.Questions => "No questions yet", _ => "" };
         }
     }
 

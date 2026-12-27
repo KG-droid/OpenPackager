@@ -28,6 +28,9 @@ public static class ProjectSerializer
     {
         var project = JsonSerializer.Deserialize<PackageProject>(json, Options) ?? throw new InvalidDataException("The project file is empty.");
         if (project.FormatVersion > 1) throw new InvalidDataException("This project was saved by a newer version of OpenPackager.");
+        // Projects from before this page existed.
+        if (project.SetupPages.Count > 0 && project.SetupPages.All(p => p.Kind != SetupPageKind.Scope))
+            project.SetupPages.Insert(project.SetupPages.Index().FirstOrDefault(p => p.Item.Kind == SetupPageKind.Welcome, (-1, null!)).Item1 + 1, SetupPage.CreateDefaults().First(p => p.Kind == SetupPageKind.Scope));
         return project;
     }
 

@@ -31,7 +31,7 @@ public static partial class SetupBuilder
         {
             var properties = database.ReadTable("Property").ToDictionary(r => r.Text("Property"), r => r.Text("Value"));
             var perUser = project.Msi.Scope == InstallScope.PerUser;
-            WriteResources(output, project, perUser);
+            WriteResources(output, project, project.Msi.Scope != InstallScope.PerMachine);
 
             var files = new List<(string Name, string Path)> { ("package.msi", msiPath) };
             var cabinets = database.ExternalCabinets();
@@ -51,7 +51,7 @@ public static partial class SetupBuilder
                 Line("T", i.ToString(), SetupTexts.Get(project, project.Msi.Language, t));
                 foreach (var language in project.SetupLanguages) Line("L", i.ToString(), language.Code.ToString(), SetupTexts.Get(project, language.Code, t));
             }
-            Line("M", "package.msi", project.Product.Name, project.Msi.Ui == InstallerUi.Wizard ? "1" : "0", properties["ProductCode"], perUser ? "1" : "0", project.Product.Architecture.ToString(), string.Concat(cabinets.Select(c => c + "|")), "");
+            Line("M", "package.msi", project.Product.Name, project.Msi.Ui == InstallerUi.Wizard ? "1" : "0", properties["ProductCode"], project.Msi.Scope == InstallScope.Choice ? project.Msi.SuggestPerUser ? "3" : "2" : perUser ? "1" : "0", project.Product.Architecture.ToString(), string.Concat(cabinets.Select(c => c + "|")), "");
             void Line(params string[] fields) => text.Append(string.Join(Separator, fields.Select(f => f.Replace('\n', ' ').Replace(Separator, ' ')))).Append('\n');
 
             if (files.Sum(f => new FileInfo(f.Path).Length) > MaximumSize) throw new BuildException("The setup .exe would be larger than 4 GB, and Windows cannot start such a file. Give people the MSI with its .cab files, or move large parts to a prerequisite next to the setup .exe.");

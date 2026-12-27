@@ -2736,4 +2736,34 @@ public sealed class UiTests : IDisposable
             }
         }
     });
+
+    [Fact]
+    public Task Whoever_installs_it_can_choose() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(PackageProject.CreateNew("Notes", "Contoso")));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("general");
+        var general = (GeneralPage)workspace.CurrentPage!;
+        Assert.False(general.CanChoose);
+        general.Msi.Scope = InstallScope.Choice;
+        // Without the wizard, nobody would be asked.
+        Assert.Equal(InstallerUi.Wizard, general.Msi.Ui);
+        Assert.True(general.CanChoose);
+        await Settled();
+        var box = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content is string text && text.StartsWith("Suggest installing"));
+        Assert.True(box.IsEffectivelyVisible);
+        box.BringIntoView();
+        await Shoot(window, "80-choice");
+        workspace.NavigateTo("setup-ui");
+        var wizard = (SetupUiPage)workspace.CurrentPage!;
+        wizard.SelectedStep = wizard.Steps.Single(s => s.Page.Kind == SetupPageKind.Scope);
+        Assert.True(wizard.SelectedStep.IsUsed);
+        Assert.False(wizard.CanMove);
+        await Shoot(window, "81-choice-page");
+        general.Msi.Scope = InstallScope.PerMachine;
+        workspace.NavigateTo("general");
+        workspace.NavigateTo("setup-ui");
+        Assert.False(wizard.Steps.Single(s => s.Page.Kind == SetupPageKind.Scope).IsUsed);
+    });
 }

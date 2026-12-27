@@ -120,6 +120,8 @@ public static class IntunePackage
     {
         var model = package.Model;
         var more = arguments.Trim() is { Length: > 0 } text ? " " + text : "";
+        // Intune installs as the system, so it says that everyone is meant.
+        if (model.Msi.Scope == InstallScope.Choice && !more.Contains("ALLUSERS=", StringComparison.OrdinalIgnoreCase) && !more.Contains("MSIINSTALLPERUSER=", StringComparison.OrdinalIgnoreCase)) more += " ALLUSERS=1";
         return new(output,
             package.IsMsi ? $"msiexec /i \"{package.FileName}\" /qn /norestart{more}" : $"\"{package.FileName}\" /quiet /norestart{more}",
             $"msiexec /x \"{model.Msi.ProductCode}\" /qn /norestart",

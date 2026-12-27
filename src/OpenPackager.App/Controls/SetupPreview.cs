@@ -77,7 +77,7 @@ public sealed class SetupPreview : Canvas
                 SetupElementKind.Password => Box(Middle(new string('●', initial.Length))),
                 SetupElementKind.CheckBox => Tick(e.Text, question?.IsChecked ?? (page.IsFinish && design.RunByDefault), false),
                 SetupElementKind.DropDown => Box(new DockPanel { Children = { Chevron(), Middle(question!.ParseChoices().FirstOrDefault(c => c.Value == initial).Text ?? "") } }),
-                SetupElementKind.RadioButtons => Radios(question!.ParseChoices().Select(c => Tick(c.Text, c.Value == initial, true))),
+                SetupElementKind.RadioButtons => Radios((e.Choices ?? question!.ParseChoices()).Select(c => Tick(c.Text, c.Value == (e.Choices is null ? initial : e.Initial), true))),
                 SetupElementKind.License => Box(Label(LicenseText(), 12)),
                 SetupElementKind.FeatureTree => Box(Tree(Label)),
                 SetupElementKind.FeatureText => Label(e.Name == "Description" ? page.Project.Features.FirstOrDefault()?.Description ?? "" : "Needs 24 MB on your drive."),

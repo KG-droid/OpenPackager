@@ -6,7 +6,7 @@ public enum SetupElementKind { Panel, Accent, SideImage, Logo, Heading, Text, Li
 
 /// <summary>One control of a wizard page. Positions are in Windows Installer's dialog units.</summary>
 /// <param name="ItemId">The question it belongs to, if any.</param>
-public sealed record SetupElement(string Name, SetupElementKind Kind, int X, int Y, int Width, int Height, string Text = "", string Property = "", string? ItemId = null, bool IsEnabled = true, bool IsDefault = false);
+public sealed record SetupElement(string Name, SetupElementKind Kind, int X, int Y, int Width, int Height, string Text = "", string Property = "", string? ItemId = null, bool IsEnabled = true, bool IsDefault = false, IReadOnlyList<(string Text, string Value)>? Choices = null, string Initial = "");
 
 public sealed record SetupScreen(SetupPage Page, IReadOnlyList<SetupElement> Elements, bool Overflows);
 
@@ -16,15 +16,20 @@ public static class SetupLayout
     public const int Width = 370, Height = 270, FooterTop = 234, HeaderHeight = 48, SideWidth = 123, RadioHeight = 14;
     private const int Left = 20, Wide = 330, BodyTop = 56, BodyBottom = 230;
 
+    /// <summary>The property and the answers of the page that asks who the package is for.</summary>
+    public const string ScopeProperty = "INSTALLFOR", ForEveryone = "everyone", ForMe = "me";
+    private const int ScopeHeight = 14;
+
     public static bool IsFull(SetupPageKind kind) => kind is SetupPageKind.Welcome or SetupPageKind.Finish;
 
     /// <summary>All pages in the order they appear. Only the middle ones can be reordered.</summary>
-    public static IReadOnlyList<SetupPage> Order(PackageProject project) => [.. project.SetupPages.OrderBy(p => p.Kind switch { SetupPageKind.Welcome => 0, SetupPageKind.Ready => 2, SetupPageKind.Progress => 3, SetupPageKind.Finish => 4, _ => 1 })];
+    public static IReadOnlyList<SetupPage> Order(PackageProject project) => [.. project.SetupPages.OrderBy(p => p.Kind switch { SetupPageKind.Welcome => 0, SetupPageKind.Scope => 1, SetupPageKind.Ready => 3, SetupPageKind.Progress => 4, SetupPageKind.Finish => 5, _ => 2 })];
 
     /// <summary>Whether the page takes part in the wizard at all.</summary>
     public static bool IsUsed(PackageProject project, SetupPage page) => page.Kind switch
     {
         SetupPageKind.Progress or SetupPageKind.Finish => true,
+        SetupPageKind.Scope => page.IsShown && project.Msi.Scope == InstallScope.Choice,
         SetupPageKind.License => page.IsShown && project.Msi.LicensePath.Length > 0,
         SetupPageKind.Features => page.IsShown && project.Features.Count > 1,
         SetupPageKind.Questions => page.IsShown && project.SetupQuestions.Any(q => q.PageId == page.Id),
@@ -54,6 +59,10 @@ public static class SetupLayout
         var overflows = false;
         switch (page.Kind)
         {
+            case SetupPageKind.Scope:
+                e.Add(new("Choice", SetupElementKind.RadioButtons, Left, 72, Wide, 2 * ScopeHeight, Property: ScopeProperty, Initial: project.Msi.SuggestPerUser ? ForMe : ForEveryone,
+                    Choices: [(T("Everyone who uses this computer (needs administrator rights)"), ForEveryone), (T("Only me"), ForMe)]));
+                break;
             case SetupPageKind.License:
                 e.Add(new("Agreement", SetupElementKind.License, Left, BodyTop, Wide, 146));
                 e.Add(new("Accept", SetupElementKind.CheckBox, Left, 210, Wide, 16, T("I accept the terms of the licence agreement"), "LicenseAccepted"));
