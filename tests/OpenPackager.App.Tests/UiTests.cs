@@ -2380,7 +2380,7 @@ public sealed class UiTests : IDisposable
         box.FocusAll();
         await Type(window, "setup-$");
         Assert.True(box.List.IsOpen);
-        Assert.Equal(["ProductName", "Version", "Architecture"], box.List.Shown.Select(v => v.Name));
+        Assert.Equal(["ProductName", "Version", "Architecture", "Manufacturer"], box.List.Shown.Select(v => v.Name));
         Assert.Equal(workspace.Model.Product.Name, box.List.Shown[0].Value);
         await Shoot(window, "v02-list");
         await Type(window, "{product n");

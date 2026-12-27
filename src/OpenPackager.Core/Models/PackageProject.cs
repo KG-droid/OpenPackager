@@ -106,7 +106,7 @@ public sealed partial class DistributionSettings : ObservableObject
 public sealed partial class OutputSettings : ObservableObject
 {
     [ObservableProperty] public partial string Folder { get; set; } = "output";
-    /// <summary>File name without extension. Here and in the folder, ${Name}, ${Version} and ${Architecture} are replaced.</summary>
+    /// <summary>File name without extension. Here and in the folder, ${Name}, ${Manufacturer}, ${Version} and ${Architecture} are replaced.</summary>
     [ObservableProperty] public partial string FileName { get; set; } = "${Name}-${Version}-${Architecture}";
 }
 

@@ -49,6 +49,7 @@ public static class ProjectVariables
         yield return new("${Name}", "ProductName", "Name on the General page", model.Product.Name);
         yield return new("${Version}", "Version", "Product version on the General page", workspace.Paths.Expand(model.Product.Version, model));
         yield return new("${Architecture}", "Architecture", "Processor the package is for", model.Product.Architecture.ToString().ToLowerInvariant());
+        yield return new("${Manufacturer}", "Manufacturer", "Manufacturer on the General page", model.Product.Manufacturer);
     }
 
     private static IEnumerable<Variable> Installing(WorkspaceViewModel workspace, VariableUse use)

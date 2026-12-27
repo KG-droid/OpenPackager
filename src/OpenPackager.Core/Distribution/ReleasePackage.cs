@@ -34,7 +34,7 @@ public sealed partial class ReleasePackage(string path, PackageDocument document
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    /// <summary>Fills in ${File}, ${Name}, ${Version} and ${Architecture}.</summary>
+    /// <summary>Fills in ${File}, ${Name}, ${Manufacturer}, ${Version} and ${Architecture}.</summary>
     public string Expand(string text) => new PathResolver(System.IO.Path.GetDirectoryName(Path)!).Expand(text.Replace("${File}", Uri.EscapeDataString(FileName)), Model);
 
     /// <summary>The name Windows gives an app: its identity name and a hash of its publisher.</summary>

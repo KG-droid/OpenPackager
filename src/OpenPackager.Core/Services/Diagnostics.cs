@@ -42,6 +42,6 @@ public static class OutputPaths
     public static string For(PackageProject project, PathResolver paths, PackageFormats format)
     {
         var name = Names.FileSystemSafe(paths.Expand(project.Output.FileName, project));
-        return Path.Combine(paths.Resolve(project.Output.Folder.Length == 0 ? "." : paths.Expand(project.Output.Folder, project)), name + (format == PackageFormats.Msi ? ".msi" : ".msix"));
+        return Path.Combine(paths.Resolve(project.Output.Folder.Length == 0 ? "." : paths.Expand(project.Output.Folder, project, inPath: true)), name + (format == PackageFormats.Msi ? ".msi" : ".msix"));
     }
 }

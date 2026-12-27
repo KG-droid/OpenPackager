@@ -70,6 +70,9 @@ public class MsiTests
         using var sample = new Sample();
         (sample.Project.Output.Folder, sample.Project.Output.FileName) = (@"dist\${Name}\${Version}", "${Name}");
         Assert.Equal(Path.Combine(sample.Folder, @"dist\Contoso Notes\1.2.3\Contoso Notes.msi"), OutputPaths.For(sample.Project, sample.Paths, PackageFormats.Msi));
+        sample.Project.Product.Manufacturer = "Contoso A/S";
+        (sample.Project.Output.Folder, sample.Project.Output.FileName) = (@"dist\${Manufacturer}", "${Manufacturer} ${Name}");
+        Assert.Equal(Path.Combine(sample.Folder, @"dist\Contoso A_S\Contoso A_S Contoso Notes.msi"), OutputPaths.For(sample.Project, sample.Paths, PackageFormats.Msi));
     }
 
     [Fact]

@@ -32,7 +32,7 @@ You can change everything later. Nothing is installed on your computer until you
 Boxes with **{x}** at the end can hold text that is filled in later, such as the product name. Press **{x}** or Ctrl+Space, or type `[`. On the Build and Distribute pages, type `$` instead. A list opens with what works in that box. Keep typing to search it, choose with the arrow keys, and press Enter.
 
 - The variable then stands in the text as one piece. Backspace removes all of it. Hold the mouse over it to see what it is.
-- You can also type or paste one as it is saved: `[ProductName]`, or `${Name}` on the Build page. Text that OpenPackager does not know stays as you typed it.
+- You can also type or paste one as it is saved: `[ProductName]`, or `${Name}` and `${Manufacturer}` on the Build page. Text that OpenPackager does not know stays as you typed it.
 - Setup fills in `[...]` on the computer where it runs. `[%NAME]` is an environment variable there. To write a square bracket itself, type `[\[]` or `[\]]`.
 - `${...}` is filled in while building. There, `${NAME}` can also be an environment variable, for example the number of a build on a server.
 - An MSIX has no setup that could fill anything in. Only `[INSTALLDIR]` in a registry value works there.

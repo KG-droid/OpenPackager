@@ -10,17 +10,20 @@ public sealed partial class PathResolver(string baseFolder, IReadOnlyDictionary<
 
     public string BaseFolder { get; } = baseFolder;
 
-    public string Expand(string text, PackageProject? project = null) => Variable().Replace(text, m =>
+    /// <param name="inPath">Whether names become part of a path. A company such as "Contoso A/S" would otherwise make two folders.</param>
+    public string Expand(string text, PackageProject? project = null, bool inPath = false) => Variable().Replace(text, m =>
     {
         var name = m.Groups[1].Value;
         if (variables?.TryGetValue(name, out var value) == true) return value;
         return name switch
         {
-            "Name" when project is not null => project.Product.Name,
+            "Name" when project is not null => Safe(project.Product.Name),
+            "Manufacturer" when project is not null => Safe(project.Product.Manufacturer),
             "Version" when project is not null => project.Product.Version,
             "Architecture" when project is not null => project.Product.Architecture.ToString().ToLowerInvariant(),
             _ => Environment.GetEnvironmentVariable(name) ?? m.Value
         };
+        string Safe(string value) => inPath ? Names.FileSystemSafe(value) : value;
     });
 
     public string Resolve(string path) => path.Length == 0 ? "" : Path.GetFullPath(Path.Combine(BaseFolder, Expand(path)));
