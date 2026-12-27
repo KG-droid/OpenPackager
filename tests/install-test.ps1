@@ -265,6 +265,25 @@ Check 'property reached the MSI' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup
 Check 'setup wrote a log' { (Get-Item "$work\setup.log").Length -gt 1000 }
 $code = Start-Setup $setup '/uninstall /quiet'
 Check "setup removed the program ($code)" { $code -in 0, 3010 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
+# A virus scanner can hold the unpacked MSI for a while after setup is done with it.
+$scanner = Start-Job {
+    $file = $null
+    for ($end = (Get-Date).AddMinutes(2); -not $file -and (Get-Date) -lt $end; Start-Sleep -Milliseconds 20) {
+        $msi = Get-ChildItem "$env:SystemRoot\Temp\opkg-*\*.msi" -ErrorAction Ignore | Select-Object -First 1
+        if ($msi) { try { $file = [IO.File]::Open($msi.FullName, 'Open', 'Read', 'Read') } catch { } }
+    }
+    if (-not $file) { return 'nothing to hold' }
+    while (-not (Test-Path HKLM:\SOFTWARE\ContosoSetup) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    Start-Sleep 5
+    $file.Dispose()
+    'held'
+}
+Start-Sleep 3
+$code = Start-Setup $setup '/quiet'
+$held = Receive-Job $scanner -Wait -AutoRemoveJob
+$rest = @(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*' | ForEach-Object { $_; Get-ChildItem $_ -Force } | ForEach-Object FullName)
+Check "setup cleans up after a scanner ($code, $held) $rest" { $code -in 0, 3010 -and $held -eq 'held' -and -not $rest }
+Start-Setup $setup '/uninstall /quiet' | Out-Null
 
 Write-Host 'Capturing a setup program'
 # The build server has hundreds of thousands of files of development tools.
@@ -332,7 +351,8 @@ Check 'download with another signature is refused' { (Start-Setup $setup '/quiet
 $download.Signer = ''; $download.Sha256 = '0' * 64
 $setup = Setup 'changed' $download
 Check 'download with other contents is refused' { (Start-Setup $setup '/quiet') -eq 1603 }
-Check 'setup cleans up' { -not (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*') }
+$rest = @(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*' | ForEach-Object { $_; Get-ChildItem $_ -Force } | ForEach-Object FullName)
+Check "setup cleans up $rest" { -not $rest }
 $p1 = Start-Process $setup -PassThru; Start-Sleep 3; Picture 'setup-exe'; Stop-Process $p1 -ErrorAction Ignore
 Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse -ErrorAction Ignore
 

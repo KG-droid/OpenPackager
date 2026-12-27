@@ -72,6 +72,7 @@ Check 'opkg is off the path' { [Environment]::GetEnvironmentVariable('PATH', 'Ma
 Check 'the model stays for the next version' { (Get-ChildItem "$app\Assistant\granite-*.gguf").Count -eq 3 }
 $code = (Start-Process msiexec "/x `"$msi`" /qn" -PassThru -Wait).ExitCode
 Check "the model can be removed too ($code)" { -not (Test-Path $app) }
-Check 'setup cleans up' { -not (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*') }
+$rest = @(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*' | ForEach-Object { $_; Get-ChildItem $_ -Force } | ForEach-Object FullName)
+Check "setup cleans up $rest" { -not $rest }
 
 if ($failures) { throw "$failures check(s) failed." }

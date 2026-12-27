@@ -129,22 +129,39 @@ static BOOL MakeFolder(void)
     return CreateDirectoryW(folder, perUser ? NULL : &security); /* Fails when it exists, so it is always our own. */
 }
 
-static void RemoveFolder(void)
+/* Deletes what is in the folder, or leaves that to the next start of Windows. */
+static void EmptyFolder(BOOL later)
 {
     WCHAR path[MAX_PATH * 2];
     WIN32_FIND_DATAW found;
     HANDLE search;
-    int tries;
-    if (!folder[0]) return;
     swprintf(path, COUNT(path), L"%ls\\*", folder);
     search = FindFirstFileW(path, &found);
-    if (search != INVALID_HANDLE_VALUE)
+    if (search == INVALID_HANDLE_VALUE) return;
+    do if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
     {
-        do if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { swprintf(path, COUNT(path), L"%ls\\%ls", folder, found.cFileName); DeleteFileW(path); } while (FindNextFileW(search, &found));
-        FindClose(search);
+        swprintf(path, COUNT(path), L"%ls\\%ls", folder, found.cFileName);
+        if (!DeleteFileW(path) && later) MoveFileExW(path, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
     }
-    /* What ran in it a moment ago can still hold it. */
-    for (tries = 0; !RemoveDirectoryW(folder) && tries < 20; tries++) Sleep(100);
+    while (FindNextFileW(search, &found));
+    FindClose(search);
+}
+
+static void RemoveFolder(void)
+{
+    int tries;
+    if (!folder[0]) return;
+    /* What ran in it a moment ago can still hold it, and so can a virus scanner. */
+    for (tries = 0; tries < 50; tries++)
+    {
+        EmptyFolder(FALSE);
+        if (RemoveDirectoryW(folder) || GetLastError() == ERROR_PATH_NOT_FOUND || GetLastError() == ERROR_FILE_NOT_FOUND) return;
+        Sleep(200);
+    }
+    /* Only administrators may ask for this, and only their folder is safe from being swapped until then. */
+    if (package[4][0] == '1') return;
+    EmptyFolder(TRUE);
+    MoveFileExW(folder, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
 }
 
 /* Unpacks one of the files. */
