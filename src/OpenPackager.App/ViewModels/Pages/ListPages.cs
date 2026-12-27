@@ -588,6 +588,7 @@ public sealed partial class ApplicationsPage : PageViewModel
     {
         Editor = new(Model.Applications, () => new() { Id = Names.UniqueId("App", Model.Applications.Select(a => a.Id)), DisplayName = Model.Product.Name, FileId = Workspace.ProgramChoices.FirstOrDefault()?.Id ?? "" }, a => a.DisplayName)
         { AddLabel = "Add application", EmptyTitle = "No applications", EmptyText = "An MSIX needs at least one application: the program that appears in the Start menu." };
+        Editor.SelectionChanged += ReadLauncher;
     }
 
     public override string Key => "applications";
@@ -600,6 +601,22 @@ public sealed partial class ApplicationsPage : PageViewModel
     public ListEditor<MsixApplication> Editor { get; }
     public MsixSettings Msix => Model.Msix;
     public override void Reveal(string itemId) => Editor.SelectById(itemId);
+    public override void Activated() => ReadLauncher();
+
+    /// <summary>What the launcher of Advanced Installer in an opened package does before the real program starts.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LauncherHasNothing)), NotifyCanExecuteChangedFor(nameof(ChangeLauncherCommand))]
+    public partial IReadOnlyList<StubSetting> Launcher { get; private set; } = [];
+    [ObservableProperty] public partial bool HasLauncher { get; private set; }
+    public bool LauncherHasNothing => Launcher.Count == 0;
+    private void ReadLauncher()
+    {
+        var selected = Editor.Selected;
+        HasLauncher = selected is not null && Workspace.Document is MsixDocument document && document.HasLauncher(selected);
+        Launcher = HasLauncher ? ((MsixDocument)Workspace.Document).GetLauncherSettings(selected!) : [];
+    }
+    private bool CanChangeLauncher() => Launcher.Any(l => l.ItemId is not null);
+    [RelayCommand(CanExecute = nameof(CanChangeLauncher))]
+    private void ChangeLauncher() => Workspace.NavigateTo("registry", Launcher.First(l => l.ItemId is not null).ItemId);
 
     [RelayCommand]
     private void FromShortcuts()

@@ -18,6 +18,7 @@ public sealed class MsixDocument : PackageDocument
     /// <summary>The fixups the file has, and how they looked when it was opened.</summary>
     private OpenedSupport? support;
     private string supportBefore = "";
+    private string? configText;
 
     public override DocumentKind Kind => DocumentKind.Msix;
     public override PackageFormats SupportedFormats => PackageFormats.Msix;
@@ -42,6 +43,7 @@ public sealed class MsixDocument : PackageDocument
         payloads = MsixArchive.Extract(path, folder, WorkProgress.Part(progress, 0, 0.95));
         manifest = XDocument.Load(Path.Combine(folder, MsixArchive.ManifestName));
         var config = payloads.FirstOrDefault(p => p.PackagePath.Equals(PackageSupport.ConfigName, StringComparison.OrdinalIgnoreCase));
+        configText = config is null ? null : File.ReadAllText(config.SourcePath);
         string? problem = null;
         support = config is null ? null : PackageSupport.Read(config.SourcePath, manifest, out problem);
         SupportProblem = problem;
@@ -146,6 +148,16 @@ public sealed class MsixDocument : PackageDocument
         baseline.Files = original.Files;
         baseline.Registry = original.Registry;
         original = baseline;
+    }
+
+    public bool HasLauncher(MsixApplication application) => LauncherStub.IsStub(PathOf(application.FileId) ?? application.ExecutablePath);
+
+    /// <summary>What the launcher of Advanced Installer does for an application. Empty when the program starts directly.</summary>
+    public IReadOnlyList<StubSetting> GetLauncherSettings(MsixApplication application)
+    {
+        if ((PathOf(application.FileId) ?? application.ExecutablePath) is not { } program || !LauncherStub.IsStub(program)) return [];
+        var paths = Model.Files.Select(f => PathOf(f.Id)).OfType<string>().ToList();
+        return LauncherStub.Read(Model, application.Id, program, configText, p => paths.Any(f => f.Equals(p, StringComparison.OrdinalIgnoreCase) || f.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase)));
     }
 
     private string? PathOf(string fileId)

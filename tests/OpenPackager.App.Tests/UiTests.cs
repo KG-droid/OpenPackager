@@ -1622,6 +1622,35 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task The_launcher_of_Advanced_Installer_shows_what_it_does() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+        var (window, main) = Open();
+        var path = Path.Combine(folder, "stub.msix");
+        var project = Sample();
+        project.Registry.Clear(); // Wine does not implement private registry hives.
+        File.WriteAllText(Path.Combine(folder, "stub.txt"), "stands in for the launcher");
+        project.Files.Add(new() { Id = "Stub", Name = "AiStubX64.exe", DirectoryId = project.GetOrAddDirectory(@"INSTALLDIR\AI_STUBS").Id, SourcePath = "stub.txt" });
+        project.Applications[0].FileId = "Stub";
+        await new MsixBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = path, Sign = false });
+        main.Show(MsixDocument.Open(path));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("applications");
+        var page = Assert.IsType<ApplicationsPage>(workspace.CurrentPage);
+        page.Editor.Selected = page.Editor.Visible[0];
+        Assert.True(page is { HasLauncher: true, LauncherHasNothing: true });
+        Assert.False(page.ChangeLauncherCommand.CanExecute(null));
+        foreach (var (name, value) in new[] { ("PathAI", @"[{AppVPackageRoot}]\VFS\ProgramFilesX64\Contoso\Notes.exe"), ("Args", "/profile default"), ("WorkingDirectoryAI", @"[{AppVPackageRoot}]\VFS\ProgramFilesX64\Contoso") })
+            workspace.Model.Registry.Add(new() { Id = name, Root = RegistryRoot.LocalMachine, Key = @"Software\Caphyon\Advanced Installer\" + page.Editor.Selected!.Id, Name = name, Value = value });
+        page.Activated();
+        Assert.Equal([@"VFS\ProgramFilesX64\Contoso\Notes.exe", "/profile default", @"VFS\ProgramFilesX64\Contoso"], page.Launcher.Select(l => l.Value));
+        await Shoot(window, "msix-launcher");
+        page.ChangeLauncherCommand.Execute(null);
+        Assert.Equal("PathAI", Assert.IsType<RegistryPage>(workspace.CurrentPage).Selected?.Name);
+        workspace.IsDirty = false;
+    });
+
+    [Fact]
     public Task An_existing_msix_shows_its_logos_and_takes_a_new_one() => Run(async () =>
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");

@@ -163,6 +163,12 @@ async Task<int> Run(string[] args)
                 ("Identity", m.Msix.IdentityName), ("Publisher", document is MsixDocument ? m.Msix.Publisher : ""), ("Files", m.Files.Count.ToString()), ("Registry values", m.Registry.Count.ToString()), ("Shortcuts", m.Shortcuts.Count.ToString()),
                 ("Services", string.Join(", ", m.Services.Select(s => s.Name))), ("Custom actions", m.CustomActions.Count.ToString()), ("Applications", string.Join(", ", m.Applications.Select(a => a.DisplayName)))
             }) if (value is not ("" or "0")) Console.WriteLine($"{name + ":",-18}{value}");
+            if (document is MsixDocument opened)
+                foreach (var application in m.Applications.Where(opened.HasLauncher))
+                {
+                    Console.WriteLine($"\n{application.DisplayName} starts through Advanced Installer's launcher:");
+                    foreach (var setting in opened.GetLauncherSettings(application)) Console.WriteLine($"  {setting.Label + ":",-26}{setting.Value}");
+                }
             return 0;
         }
 

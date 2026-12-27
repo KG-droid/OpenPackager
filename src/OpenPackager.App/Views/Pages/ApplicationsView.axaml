@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ApplicationsView"
-             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:msix="using:OpenPackager.Msix" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
              x:DataType="vm:ApplicationsPage">
   <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Applications}">
     <c:ListDetail.Tools><Button Content="Add from shortcuts" Command="{Binding FromShortcutsCommand}" /></c:ListDetail.Tools>
@@ -13,6 +13,17 @@
       <StackPanel Spacing="16">
         <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.DisplayName}" /></c:Field>
         <c:Field Label="Program"><c:ChoiceBox ItemsSource="{Binding Workspace.ProgramChoices}" Value="{Binding Editor.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
+        <Border Classes="note" IsVisible="{Binding HasLauncher}">
+          <StackPanel Spacing="10">
+            <TextBlock FontWeight="SemiBold" Text="Starts through Advanced Installer's launcher" />
+            <TextBlock TextWrapping="Wrap" FontSize="12" LineHeight="19" Text="The launcher starts the real program with these settings from the package." IsVisible="{Binding !LauncherHasNothing}" />
+            <TextBlock TextWrapping="Wrap" FontSize="12" LineHeight="19" Text="The package has no readable settings for it." IsVisible="{Binding LauncherHasNothing}" />
+            <ItemsControl ItemsSource="{Binding Launcher}">
+              <ItemsControl.ItemTemplate><DataTemplate DataType="msix:StubSetting"><StackPanel Margin="0,0,0,8" Spacing="1"><TextBlock Classes="muted" FontSize="12" Text="{Binding Label}" TextWrapping="Wrap" /><SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" /></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Content="Change in the registry" ToolTip.Tip="The launcher keeps its settings as registry values" Command="{Binding ChangeLauncherCommand}" />
+          </StackPanel>
+        </Border>
         <c:Field Label="Arguments"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
         <c:Field Label="Description"><TextBox Text="{Binding Editor.Selected.Description}" /></c:Field>
         <c:Field Label="Command name" Hint="Starts the program from a terminal."><TextBox Text="{Binding Editor.Selected.ExecutionAlias}" PlaceholderText="contoso.exe" /></c:Field>

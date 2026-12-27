@@ -160,7 +160,7 @@ These work with MSI and MSIX files and do not change them.
 
 ### info
 
-Shows the name, version, identifiers and how much is in the package.
+Shows the name, version, identifiers and how much is in the package. When a program in an MSIX starts through Advanced Installer's launcher, it also shows what the launcher is set to do.
 
 ```
 opkg info Contoso.msi
