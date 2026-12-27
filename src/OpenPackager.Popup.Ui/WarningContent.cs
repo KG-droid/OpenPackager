@@ -15,7 +15,7 @@ public sealed record WarningContent
     public Bitmap? CompanyLogo { get; init; }
     /// <summary>Color of the tab and the buttons, such as #255FD9.</summary>
     public string Accent { get; init; } = "";
-    /// <summary>May contain **bold** and *italic* text.</summary>
+    /// <summary>With the marks of <see cref="RichText"/>, [ProductName] and [ProductVersion].</summary>
     public string Message { get; init; } = "";
     /// <summary>What is about to happen in one word, such as Update.</summary>
     public string Action { get; init; } = "Update";
@@ -23,7 +23,7 @@ public sealed record WarningContent
     public int Minutes { get; init; } = 15;
     /// <summary>Whether the installation goes ahead when nobody answers. Otherwise it stops and asks again another time.</summary>
     public bool ContinuesByItself { get; init; } = true;
-    /// <summary>How many days after today can still be chosen, or null when it cannot be delayed any more.</summary>
-    public int? DaysLeft { get; init; }
+    /// <summary>Whether a later time on the same day can be chosen.</summary>
+    public bool CanDelay { get; init; }
     public IReadOnlyList<AffectedProgram> Programs { get; init; } = [];
 }

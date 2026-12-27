@@ -262,13 +262,13 @@ Together with the **User warning**, people are asked first: the message appears 
 
 Tools such as Intune install an MSI in the background, as SYSTEM. If that would cut off a call or close a program, warn the person at the computer first. The message appears before anything changes, and they can go ahead or delay it.
 
-1. Press **Warn people first** and write the message. Select some text and press **Bold** or **Italic**.
-2. Set how many **minutes** there are to answer, and for how many **days** it can be delayed. With 0 days there is only the countdown.
+1. Press **Warn people first** and write the message. Select some text to make it bold or italic, or to give it another size or colour. You see it as it will look.
+2. Set how many **minutes** there are to answer, and whether people can **delay it until later the same day**. Otherwise there is only the countdown.
 3. Under **Programs it affects**, name programs such as `teams.exe`. The message shows the ones that are running. It can stay away when none is, and close them when the installation starts.
 4. Under **Look**, choose your logo and a colour. **Company look** remembers them for the next warning.
 5. Look at the preview, or press **Try it** to see the real message in the corner of your screen.
 
-**Later** lets people choose a day and a time. The MSI then ends with exit code 1602 and keeps a copy of itself on the computer. A scheduled task named `OpenPackager\` and the product starts it again at that time, and the message comes back. Days are counted from the first message. On the last one, only the countdown is left.
+**Later** lets people choose a later time on the same day. The MSI then ends with exit code 1602 and keeps a copy of itself on the computer. A scheduled task named `OpenPackager\` and the product starts it again at that time, and the message comes back. From the day after the first message on, only the countdown is left. The installation then also goes ahead when nobody can answer, whatever you chose for that.
 
 **When nobody can answer** says what to do when nobody is signed in, the screen is locked or Windows is still being set up. **Stop, and try again later** also ends with 1602, and leaves the next try to the tool that started the MSI.
 
@@ -281,6 +281,7 @@ With Intune:
 Good to know:
 
 - The message only appears when the MSI runs as SYSTEM and without its own windows. To test it for real, use Intune or a scheduled task that runs as SYSTEM.
+- Colours that cannot be read on both a light and a dark message are changed to the nearest one that can.
 - It needs 64-bit Windows. On 32-bit Windows the installation starts without a message.
 - Your own text can be in any language. The buttons and the countdown are in English.
 - Windows installs one MSI at a time, so others wait while the message is open. Keep the time short.

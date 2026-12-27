@@ -12,7 +12,7 @@ public sealed record WarningSettings
     public string Icon { get; init; } = "";
     public string Accent { get; init; } = "";
     public int Minutes { get; init; } = 15;
-    public int DelayDays { get; init; }
+    public bool CanDelay { get; init; }
     public WarningFallback WhenTimeIsUp { get; init; }
     public WarningFallback WhenNobodyIsSignedIn { get; init; }
     public WarningFallback WhenLocked { get; init; }
@@ -38,7 +38,7 @@ public sealed record Question
     public WarningSettings Settings { get; init; } = new();
     public string ProductName { get; init; } = "";
     public string ProductVersion { get; init; } = "";
-    public int? DaysLeft { get; init; }
+    public bool CanDelay { get; init; }
 }
 
 /// <summary>How to start the installation again.</summary>

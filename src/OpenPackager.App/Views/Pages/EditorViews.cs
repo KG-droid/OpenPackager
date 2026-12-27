@@ -141,14 +141,6 @@ public partial class UserWarningView : UserControl
     public UserWarningView()
     {
         InitializeComponent();
-        Bold.Click += (_, _) => Mark("**");
-        Italic.Click += (_, _) => Mark("*");
-        MessageBox.KeyDown += (_, e) =>
-        {
-            if (e.KeyModifiers != KeyModifiers.Control || e.Key is not (Key.B or Key.I)) return;
-            Mark(e.Key == Key.B ? "**" : "*");
-            e.Handled = true;
-        };
         Card.Decided += until =>
         {
             page?.Answered(new(until is null ? OpenPackager.Popup.Ui.WarningAnswer.Continue : OpenPackager.Popup.Ui.WarningAnswer.Later, until));
@@ -195,22 +187,6 @@ public partial class UserWarningView : UserControl
         // The scope only looks its colours up when its theme changes while it is shown, and light is what it starts with.
         if (again) Scope.RequestedThemeVariant = page.OnDark ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
         Scope.RequestedThemeVariant = wanted;
-    }
-
-    /// <summary>Puts the marks around the selected text, or takes them away again.</summary>
-    private void Mark(string mark)
-    {
-        var text = MessageBox.Text ?? "";
-        var (start, end) = (Math.Min(MessageBox.SelectionStart, MessageBox.SelectionEnd), Math.Max(MessageBox.SelectionStart, MessageBox.SelectionEnd));
-        // Marks around spaces are hard to see and to get right.
-        while (end > start && char.IsWhiteSpace(text[end - 1])) end--;
-        while (start < end && char.IsWhiteSpace(text[start])) start++;
-        int Stars(int at, int step) { var n = 0; while (at >= 0 && at < text.Length && text[at] == '*') { n++; at += step; } return n; }
-        var marked = end > start && Math.Min(Stars(start - 1, -1), Stars(end, 1)) is var stars && (mark.Length == 2 ? stars >= 2 : stars is 1 or 3);
-        var by = marked ? -mark.Length : mark.Length;
-        MessageBox.Text = marked ? text[..(start + by)] + text[start..end] + text[(end - by)..] : text[..start] + mark + text[start..end] + mark + text[end..];
-        MessageBox.Focus();
-        (MessageBox.SelectionStart, MessageBox.SelectionEnd) = (start + by, end + by);
     }
 
     private void TryIt()

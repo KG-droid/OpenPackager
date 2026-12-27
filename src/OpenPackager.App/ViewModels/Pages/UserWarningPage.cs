@@ -25,7 +25,6 @@ public sealed partial class UserWarningPage : PageViewModel
 
     public UserWarning Settings => Model.Warning;
     public decimal MaxMinutes => UserWarning.MaxMinutes;
-    public decimal MaxDays => UserWarning.MaxDays;
     /// <summary>What the administrator chose for everyone.</summary>
     private CompanySettings shared = ReadShared();
     private static CompanySettings ReadShared() { try { return CompanySettings.Shared; } catch (BuildException) { return new(); } }
@@ -77,9 +76,9 @@ public sealed partial class UserWarningPage : PageViewModel
     /// <summary>What the card shows. Replaced when anything it shows changes.</summary>
     [ObservableProperty] public partial WarningContent Content { get; private set; }
     [ObservableProperty] public partial bool OnDark { get; set; }
-    /// <summary>Shows the message as it is once the delays are used up.</summary>
+    /// <summary>Shows the message as it is on the next day.</summary>
     [ObservableProperty] public partial bool LastTime { get; set; }
-    public bool CanDelay => Settings.DelayDays > 0;
+    public bool CanDelay => Settings.CanDelay;
 
     partial void OnLastTimeChanged(bool value) => Refresh();
     public override void Activated() { pictures.Clear(); shared = ReadShared(); Refresh(); }
@@ -101,11 +100,11 @@ public sealed partial class UserWarningPage : PageViewModel
     private WarningContent MakeContent() => new()
     {
         ProductName = Model.Product.Name, Version = Model.Product.Version, Accent = TakesShared && shared.HasAccent ? shared.Accent : Settings.Accent, Action = Settings.Action, Icon = Settings.Icon, Minutes = Settings.Minutes,
-        Message = Settings.Message.Replace("[ProductName]", Model.Product.Name).Replace("[ProductVersion]", Model.Product.Version),
+        Message = Settings.Message,
         ProductIcon = Picture(Model.Product.IconPath) ?? Picture(Model.Msix.LogoPath) ?? (Workspace.Document is MsiDocument msi && Model.Product.IconPath.Length == 0 ? Picture(msi.ExtractIcon() ?? "") : null),
         CompanyLogo = Picture(SharedLogo() is { Length: > 0 } logo ? logo : Settings.LogoPath),
-        ContinuesByItself = Settings.WhenTimeIsUp == WarningFallback.Continue,
-        DaysLeft = CanDelay && !LastTime ? Settings.DelayDays : null,
+        ContinuesByItself = Settings.WhenTimeIsUp == WarningFallback.Continue || (CanDelay && LastTime),
+        CanDelay = CanDelay && !LastTime,
         Programs = [.. ProjectResolver.Split(Settings.Programs).Concat(Closing).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => new AffectedProgram(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p, null))]
     };
 
@@ -126,7 +125,7 @@ public sealed partial class UserWarningPage : PageViewModel
     /// <summary>Says what an answer in the preview would do.</summary>
     public void Answered(WarningResult result) => Shell.Notify(result switch
     {
-        { Answer: WarningAnswer.Later, Until: { } until } => $"The installation would start {(until.Date == DateTime.Today ? "today" : until.ToString("dddd"))} at {until:t}, with this message again.",
+        { Answer: WarningAnswer.Later, Until: { } until } => $"This message would come back today at {until:t}.",
         { Answer: WarningAnswer.TimeIsUp } when Settings.WhenTimeIsUp == WarningFallback.Stop => "The time is up. The installation would stop with exit code 1602.",
         { Answer: WarningAnswer.TimeIsUp } => "The time is up. The installation would start now.",
         _ => "The installation would start now."

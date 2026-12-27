@@ -1613,27 +1613,68 @@ public sealed class UiTests : IDisposable
         Assert.NotNull(Find<Avalonia.Controls.Shapes.Path>("ActionIcon").Stroke);
         Assert.StartsWith(workspace.Model.Product.Name + " is about to be updated", string.Concat(Find<TextBlock>("Message").Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)));
 
-        // The buttons mark what is selected, and take the mark away again.
-        var box = Find<TextBox>("MessageBox");
+        // The marks of the popup's text.
+        Assert.Equal("[color=#D13438][size=20][b]Now[/b][/size][/color] [[b] [ProductName]", RichText.Serialize(RichText.Parse("[size=20][b][color=#D13438]Now[/color][/b][/size] [[b] [ProductName]")));
+        Assert.Equal([new("A ", default), new("[b]&Co 1.0", new(true, false, null, null)), new("!", default)], RichText.Fill("A [b][ProductName] [ProductVersion][/b]!", "[b]&Co", "1.0"));
+        Assert.Equal("[/b] a [size=x] [b", string.Concat(RichText.Parse("[/b] a [size=x] [b").Select(r => r.Text)));
+        foreach (var color in new[] { Avalonia.Media.Colors.White, Avalonia.Media.Colors.Black, Avalonia.Media.Colors.Yellow, Avalonia.Media.Colors.Navy })
+            Assert.InRange(ReadableColors.Luminance(ReadableColors.Clamp(color)), 0.13, 0.30);
+
+        // The editor shows the text as it will look, and its buttons change what is selected.
+        var editor = Find<RichTextEditor>("Editor");
+        T Tool<T>(string name) where T : Control => editor.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+        var box = Tool<RichTextBox>("Box");
+        void Toggle(string name) { var b = Tool<Avalonia.Controls.Primitives.ToggleButton>(name); b.IsChecked = b.IsChecked != true; Dispatcher.UIThread.RunJobs(); }
+        void Select(int from, int to) { (box.SelectionStart, box.SelectionEnd) = (from, to); Dispatcher.UIThread.RunJobs(); }
+        box.Focus();
         box.Text = "Save your work now.";
-        (box.SelectionStart, box.SelectionEnd) = (5, 9);
-        Press("Bold");
-        Assert.Equal("Save **your** work now.", page.Settings.Message);
-        Press("Italic");
-        Assert.Equal("Save ***your*** work now.", page.Settings.Message);
-        Press("Bold");
-        Assert.Equal("Save *your* work now.", page.Settings.Message);
-        Press("Italic");
-        Assert.Equal("Save your work now.", page.Settings.Message);
-        Press("Bold");
-        Assert.Contains(Find<TextBlock>("Message").Inlines!.OfType<Avalonia.Controls.Documents.Run>(), r => r.Text == "your" && r.FontWeight == Avalonia.Media.FontWeight.Bold);
+        Select(5, 9);
+        Toggle("Bold");
+        Assert.Equal("Save [b]your[/b] work now.", page.Settings.Message);
+        Toggle("Italic");
+        Assert.Equal("Save [b][i]your[/i][/b] work now.", page.Settings.Message);
+        Toggle("Bold");
+        Assert.Equal("Save [i]your[/i] work now.", page.Settings.Message);
+        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.I, Avalonia.Input.RawInputModifiers.Control);
+        window.KeyPressQwerty(Avalonia.Input.PhysicalKey.B, Avalonia.Input.RawInputModifiers.Control);
+        Assert.Equal("Save [b]your[/b] work now.", page.Settings.Message);
+        Select(15, 18);
+        Assert.False(Tool<Avalonia.Controls.Primitives.ToggleButton>("Bold").IsChecked);
+        Tool<NumericUpDown>("Size").Value = 18;
+        Tool<ColorPicker>("Colour").Color = Avalonia.Media.Color.Parse("#D13438");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Save [b]your[/b] work [color=#D13438][size=18]now[/size][/color].", page.Settings.Message);
+        // What is typed inside a word looks like the word.
+        Select(9, 9);
+        window.KeyTextInput("s");
+        Assert.Equal("Save [b]yours[/b] work [color=#D13438][size=18]now[/size][/color].", page.Settings.Message);
+        var runs = Find<TextBlock>("Message").Inlines!.OfType<Avalonia.Controls.Documents.Run>().ToList();
+        Assert.Contains(runs, r => r.Text == "yours" && r.FontWeight == Avalonia.Media.FontWeight.Bold);
+        Assert.Contains(runs, r => r.Text == "now" && r.FontSize == 18);
+        await Shoot(window, "warning-editor");
+        var colours = Tool<ColorPicker>("Colour").GetVisualDescendants().OfType<DropDownButton>().Single();
+        Select(16, 19);
+        colours.Flyout!.ShowAt(colours);
+        Dispatcher.UIThread.RunJobs();
+        await Shoot(window, "warning-colour");
+        colours.Flyout!.Hide();
+        Select(16, 19);
+        Tool<Button>("NoColour").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("Save [b]yours[/b] work [size=18]now[/size].", page.Settings.Message);
+        box.SelectAll();
+        Tool<Button>("Plain").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("Save yours work now.", page.Settings.Message);
+        // Changed from outside, such as by going back a step.
+        page.Settings.Message = "[b][ProductName][/b] is about to be updated, which can [i]interrupt your work[/i] or a call. [color=#D13438]Please save your work[/color] before you continue.";
+        Dispatcher.UIThread.RunJobs();
+        Assert.StartsWith("[ProductName] is about", box.Text);
 
         // The preview follows the settings. A picture that does not exist is left out.
-        (page.Settings.Action, page.Settings.Minutes, page.Settings.DelayDays, page.Settings.Accent) = ("Upgrade", 20, 2, "#C7F9CC");
+        (page.Settings.Action, page.Settings.Minutes, page.Settings.CanDelay, page.Settings.Accent) = ("Upgrade", 20, true, "#C7F9CC");
         (page.Settings.Programs, page.Settings.LogoPath) = ("teams.exe; outlook.exe; Contoso Customer Desktop.exe", "missing.png");
         page.SelectedIcon = page.Icons.First(i => i.Name == "Network");
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(("Network", 2, 4), (page.Settings.Icon, card.Warning.DaysLeft, card.Warning.Programs.Count));
+        Assert.Equal(("Network", true, 4), (page.Settings.Icon, card.Warning.CanDelay, card.Warning.Programs.Count));
         Assert.Contains("The upgrade starts by itself in 20 minutes", Find<TextBlock>("Countdown").Text);
         Assert.False(Find<Panel>("Tab").IsVisible);
         page.Settings.WhenTimeIsUp = WarningFallback.Stop;
@@ -1647,31 +1688,47 @@ public sealed class UiTests : IDisposable
         Assert.True(Find<Panel>("Tab").IsVisible);
         await Shoot(window, "warning-dark");
 
-        // Later asks for a time of the days that are left.
+        // Later asks for a time on the same day.
         DateTime? until = null;
         card.Clock = () => new(2026, 3, 5, 14, 2, 0);
         card.Decided += time => until = time;
         Press("Later");
-        Assert.Equal(["Today", "Tomorrow", "Saturday"], Find<WrapPanel>("Days").Children.OfType<Button>().Select(b => b.Content));
         await Shoot(window, "warning-later-dark");
         Press("HourDown");
         Assert.False(Find<Button>("Delay").IsEnabled);
         Assert.Contains("has passed", Find<TextBlock>("PickerNote").Text);
-        Find<WrapPanel>("Days").Children.OfType<Button>().Last().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Press("HourUp");
+        Press("HourUp");
         Press("MinuteUp");
-        Assert.Contains("last day", Find<TextBlock>("PickerNote").Text);
+        Assert.False(Find<TextBlock>("PickerNote").IsVisible);
         page.OnDark = false;
         await Shoot(window, "warning-later");
         Press("Delay");
-        Assert.Equal(new DateTime(2026, 3, 7, 13, 40, 0), until);
+        Assert.Equal(new DateTime(2026, 3, 5, 15, 40, 0), until);
         Assert.False(Find<StackPanel>("Picker").IsVisible);
+        // Late in the evening, the last time of the day, and then none.
+        card.Clock = () => new(2026, 3, 5, 23, 40, 0);
+        Press("Later");
+        Press("Delay");
+        Assert.Equal(new DateTime(2026, 3, 5, 23, 55, 0), until);
+        card.Clock = () => new(2026, 3, 5, 23, 56, 0);
+        card.SetRemaining(TimeSpan.FromMinutes(5));
+        Assert.False(Find<Button>("Later").IsVisible);
+        // Midnight goes by while the message is there.
+        card.Day = new(2026, 3, 5);
+        card.Clock = () => new(2026, 3, 6, 0, 1, 0);
+        card.SetRemaining(TimeSpan.FromMinutes(5));
+        Assert.False(Find<Button>("Later").IsVisible);
+        card.Day = null;
+        card.SetRemaining(TimeSpan.FromMinutes(5));
+        Assert.True(Find<Button>("Later").IsVisible);
 
-        // Without days left there is no Later.
+        // On the next day there is no Later.
         page.LastTime = true;
         workspace.Model.Product.Name = "Contoso Secure Network Access and Telephony Client for Enterprises";
         Dispatcher.UIThread.RunJobs();
         Assert.False(Find<Button>("Later").IsVisible);
-        Assert.Contains("cannot be delayed", Find<TextBlock>("DaysLeft").Text);
+        Assert.Contains("cannot be delayed", Find<TextBlock>("DelayNote").Text);
         await Shoot(window, "warning-last");
         window.Width = 1000;
         await Shoot(window, "warning-narrow");

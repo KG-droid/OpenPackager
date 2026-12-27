@@ -88,7 +88,7 @@ function Press([string]$name) { (Element $name).GetCurrentPattern([System.Window
 
 $installed = 'C:\Program Files\Op Warning\proxy.exe'
 try {
-    New-Package 'ask' @{ Message = '**[ProductName]** changes the proxy, which *ends calls*.'; Action = 'Upgrade'; Icon = 'Network'; WaitForCalls = $true; Programs = 'notepad.exe'; OnlyWhenRunning = $false; ClosePrograms = $true }
+    New-Package 'ask' @{ Message = '[b][ProductName][/b] changes the proxy, which [color=#D13438][i]ends calls[/i][/color].'; Action = 'Upgrade'; Icon = 'Network'; WaitForCalls = $true; Programs = 'notepad.exe'; OnlyWhenRunning = $false; ClosePrograms = $true }
     New-Package 'quiet' @{ Programs = 'notepad.exe'; OnlyWhenRunning = $true }
     New-Package 'stop' @{ Minutes = 1; WhenTimeIsUp = 'Stop' }
     $ask = "/i `"$work\out\ask.msi`" SERVER=`"proxy one`""
@@ -102,14 +102,13 @@ try {
     Check 'the decision runs as SYSTEM' { (Owner (Popups '--decide')[0]) -eq 'SYSTEM' }
     Check 'nothing is installed yet' { -not (Test-Path $installed) }
     Press 'Later'
-    Press 'Tomorrow'
     Picture 'picker'
     Press 'Delay'
     Exits 'setup says that the person stopped it' 1602
     Check 'still nothing installed' { -not (Test-Path $installed) }
     $task = Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore
     Check 'the command line is kept' { Get-Content $log | Select-String 'Kept from the command line: SERVER$' }
-    Check 'a task runs it tomorrow' { ([datetime]$task.Triggers[0].StartBoundary).Date -eq (Get-Date).Date.AddDays(1) }
+    Check 'a task runs it later today' { ([datetime]$task.Triggers[0].StartBoundary)-gt (Get-Date) -and ([datetime]$task.Triggers[0].StartBoundary).Date -eq (Get-Date).Date }
     $kept = @(Get-ChildItem $home1 -Recurse -Filter ask.msi)
     Check 'the package is kept with its cabinet' { $kept.Count -eq 1 -and (Get-ChildItem $kept[0].DirectoryName -Filter *.cab) }
     Check 'people cannot read what was kept' { -not ((Get-Acl $kept[0].FullName).Access | Where-Object { $_.IdentityReference -notmatch 'SYSTEM|Administrators' }) }
@@ -121,7 +120,7 @@ try {
     Exits 'stops again' 1602
     Check "without asking ($([int]$clock.Elapsed.TotalSeconds) s)" { (Get-Content $log | Select-String 'has been delayed until') }
 
-    Write-Host 'When the time has come'
+    Write-Host 'The next day'
     # As if a day has gone by, and the original is gone, as it is with Intune.
     Rename-Item out away
     $state = (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName
@@ -133,7 +132,7 @@ try {
     Remove-Item "$work\exit.txt"
     $task | Start-ScheduledTask
     Check 'the message appears again' { Element 'Continue' }
-    Check 'with fewer days' { Element 'You can delay this for up to 2 days.' 5 }
+    Check 'and cannot be delayed on the next day' { Element 'This cannot be delayed any more.' 5 }
     Press 'Continue'
     for ($i = 0; $i -lt 120 -and -not ((Test-Path $installed) -and -not (Test-Path $home1)); $i++) { Start-Sleep 1 }
     Check 'it is installed' { Test-Path $installed }

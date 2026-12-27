@@ -21,7 +21,7 @@ public sealed class WarningWindow : Window
         (Background, TransparencyLevelHint) = (Brushes.Transparent, [WindowTransparencyLevel.Transparent]);
         // Appearing while someone types must not turn a key press into an answer.
         ShowActivated = false;
-        Card = new() { Warning = content };
+        Card = new() { Day = DateTime.Today, Warning = content };
         Content = Card;
         Card.Decided += until => Finish(new(until is null ? WarningAnswer.Continue : WarningAnswer.Later, until));
         var limit = TimeSpan.FromMinutes(content.Minutes);

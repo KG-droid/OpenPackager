@@ -18,23 +18,23 @@ public class UserWarningTests
         public int? ActiveSession { get; set; } = 1;
         public bool Locked, Call, Running = true;
         public Reply Reply = new(Answer.Continue);
-        public List<int?> Asked = [];
+        public List<bool> Asked = [];
         public List<string> Lines = [];
         public bool IsLocked(int session) => Locked;
         public bool IsInCall(int session) => Call;
         public bool AnyRunning(IReadOnlyList<string> programs) => Running;
-        public Reply Ask(int session, int? daysLeft) { Asked.Add(daysLeft); return Reply; }
+        public Reply Ask(int session, bool canDelay) { Asked.Add(canDelay); return Reply; }
         public void Log(string text) => Lines.Add(text);
     }
 
-    private static readonly WarningSettings Settings = new() { DelayDays = 3, WaitForCalls = true };
+    private static readonly WarningSettings Settings = new() { CanDelay = true, WaitForCalls = true };
     private readonly FakeComputer computer = new();
     private Outcome Decide(WarningSettings? settings = null, WarningState? state = null, string product = "{A}") => Decision.Make(settings ?? Settings, state, product, computer);
 
     [Fact]
-    public void Later_waits_until_the_chosen_time_and_then_asks_again_with_fewer_days()
+    public void Later_waits_until_the_chosen_time_and_then_asks_again()
     {
-        var until = computer.Now.AddDays(1);
+        var until = computer.Now.AddHours(3);
         computer.Reply = new(Answer.Later, until);
         var first = Decide();
         Assert.False(first.Install);
@@ -45,36 +45,57 @@ public class UserWarningTests
         var between = Decide(state: first.State);
         Assert.Equal((false, null, 1), (between.Install, between.RunAgainAt, computer.Asked.Count));
 
+        // Another time on the same day is fine, a computer that was off until the next day has to go ahead.
         computer.Now = until;
-        computer.Reply = new(Answer.Continue);
-        Assert.True(Decide(state: first.State).Install);
-        Assert.Equal([3, 2], computer.Asked);
+        computer.Reply = new(Answer.Later, until.AddHours(1));
+        var second = Decide(state: first.State);
+        Assert.Equal((false, until.AddHours(1)), (second.Install, second.RunAgainAt));
+        computer.Now = until.Date.AddDays(1);
+        computer.Reply = new(Answer.Later, computer.Now.AddHours(1));
+        Assert.True(Decide(state: second.State).Install);
+        Assert.Equal([true, true, false], computer.Asked);
     }
 
     [Fact]
-    public void When_all_days_are_used_it_cannot_be_held_up()
+    public void After_the_first_day_it_cannot_be_held_up()
     {
-        var state = new WarningState { ProductCode = "{A}", FirstShown = computer.Now.AddDays(-3) };
+        var state = new WarningState { ProductCode = "{A}", FirstShown = computer.Now.AddDays(-1) };
         computer.Reply = new(Answer.Later, computer.Now.AddHours(1));
         var strict = Settings with { WhenTimeIsUp = Fallback.Stop, WhenLocked = Fallback.Stop };
         Assert.True(Decide(strict, state).Install);
-        Assert.Equal([null], computer.Asked);
+        Assert.Equal([false], computer.Asked);
         computer.Locked = true;
         Assert.True(Decide(strict, state).Install);
         // A new version starts again.
         computer.Locked = false;
         Assert.False(Decide(strict, state, "{B}").Install);
-        Assert.Equal([null, 3], computer.Asked);
+        Assert.Equal([false, true], computer.Asked);
     }
 
     [Fact]
     public void A_time_beyond_the_limit_does_not_count()
     {
-        computer.Reply = new(Answer.Later, computer.Now.AddDays(4));
+        computer.Reply = new(Answer.Later, computer.Now.Date.AddDays(1));
         Assert.True(Decide().Install);
         // One that has just passed does, a minute from now.
         computer.Reply = new(Answer.Later, computer.Now.AddMinutes(-1));
         Assert.Equal(computer.Now.AddMinutes(1), Decide().RunAgainAt);
+        // Nor does any when it cannot be delayed at all.
+        computer.Reply = new(Answer.Later, computer.Now.AddHours(1));
+        Assert.True(Decide(Settings with { CanDelay = false }).Install);
+    }
+
+    [Fact]
+    public void Older_projects_keep_what_they_say()
+    {
+        var old = ProjectSerializer.Deserialize("""{ "Warning": { "Enabled": true, "Message": "[b][ProductName][/b] *stops* your ***calls***. 2 * 3", "DelayDays": 0 } }""").Warning;
+        Assert.Equal((false, "[b][ProductName][/b] [i]stops[/i] your [b][i]calls[/i][/b]. 2 * 3"), (old.CanDelay, old.Message));
+        Assert.True(ProjectSerializer.DeserializeWarning("""{"Message":"a","DelayDays":3}""")!.CanDelay);
+        // Stars mean nothing now.
+        var project = new PackageProject { Warning = new() { Message = "**a**", CanDelay = false } };
+        var json = ProjectSerializer.Serialize(project);
+        Assert.DoesNotContain("DelayDays", json);
+        Assert.Equal((false, "**a**"), (ProjectSerializer.Deserialize(json).Warning.CanDelay, ProjectSerializer.Deserialize(json).Warning.Message));
     }
 
     [Fact]
@@ -137,7 +158,7 @@ public class UserWarningTests
     {
         using var sample = new Sample(true);
         var warning = sample.Project.Warning;
-        (warning.Enabled, warning.Message, warning.Minutes, warning.Programs, warning.WhenLocked) = (true, "**[ProductName]** \"now\"\nor later?", 20, "teams.exe", Core.Models.WarningFallback.Stop);
+        (warning.Enabled, warning.Message, warning.Minutes, warning.Programs, warning.WhenLocked) = (true, "[b][ProductName][/b] \"now\"\nor later?", 20, "teams.exe", Core.Models.WarningFallback.Stop);
         warning.LogoPath = sample.Write("logo.png", "a picture");
         var path = await Build(sample);
         Assert.InRange(new FileInfo(path).Length, 5_000_000, Sample.IsWine ? 40_000_000 : 20_000_000);
@@ -153,7 +174,7 @@ public class UserWarningTests
         // The popup reads the same names, or a setting would silently do nothing.
         var stored = document.Database.ReadTable("Property").Single(r => r.Text("Property") == "OpenPackagerWarning").Text("Value");
         var popup = JsonSerializer.Deserialize(stored, OpenPackager.Popup.Json.Default.WarningSettings)!;
-        Assert.Equal((warning.Message, 20, 3, Fallback.Stop, true), (popup.Message, popup.Minutes, popup.DelayDays, popup.WhenLocked, popup.WaitForCalls));
+        Assert.Equal((warning.Message, 20, true, Fallback.Stop, true), (popup.Message, popup.Minutes, popup.CanDelay, popup.WhenLocked, popup.WaitForCalls));
         using var json = JsonDocument.Parse(stored);
         Assert.Equal(typeof(WarningSettings).GetProperties().Select(p => p.Name).Where(n => n is not (nameof(WarningSettings.ProgramNames) or nameof(WarningSettings.AlsoCloses) or "EqualityContract")).Order(), json.RootElement.EnumerateObject().Select(p => p.Name).Order());
 
@@ -213,8 +234,8 @@ public class UserWarningTests
     public void Mistakes_are_found()
     {
         using var sample = new Sample();
-        sample.Project.Warning = new() { Enabled = true, Message = " ", Minutes = 90, DelayDays = -1, Accent = "red-ish", Programs = @"C:\teams.exe" };
+        sample.Project.Warning = new() { Enabled = true, Message = " ", Minutes = 90, Accent = "red-ish", Programs = @"C:\teams.exe" };
         var fields = ProjectValidator.Validate(sample.Project, sample.Paths).Where(d => d.Section == "warning" && d.Severity == Severity.Error).Select(d => d.Field);
-        Assert.Equal(["Colour", "Days it can be delayed", "Minutes to answer", "Programs", "Text"], fields.Order(StringComparer.Ordinal));
+        Assert.Equal(["Colour", "Minutes to answer", "Programs", "Text"], fields.Order(StringComparer.Ordinal));
     }
 }

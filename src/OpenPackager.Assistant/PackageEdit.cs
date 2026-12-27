@@ -175,7 +175,7 @@ public sealed class PackageEdit
         Switch(c.DisableChange, p.Msi.DisableModify, v => p.Msi.DisableModify = v, "Disable Change in Installed apps", "Allow Change in Installed apps");
         Switch(c.DisableRepair, p.Msi.DisableRepair, v => p.Msi.DisableRepair = v, "Disable Repair in Installed apps", "Allow Repair in Installed apps");
         Switch(c.HideFromList, p.Msi.HideFromInstalledApps, v => p.Msi.HideFromInstalledApps = v, "Leave the program out of Installed apps", "Show the program in Installed apps");
-        Switch(c.WarnUsers, p.Warning.Enabled, v => { if (v) CompanySettings.StartWarning(p.Warning, kind != DocumentKind.Project); p.Warning.Enabled = v; }, $"Warn people before a silent installation, which they can delay for {p.Warning.DelayDays} days", "Install without warning people");
+        Switch(c.WarnUsers, p.Warning.Enabled, v => { if (v) CompanySettings.StartWarning(p.Warning, kind != DocumentKind.Project); p.Warning.Enabled = v; }, $"Warn people before a silent installation{(p.Warning.CanDelay ? ", which they can delay until later the same day" : "")}", "Install without warning people");
         return done;
     }
 

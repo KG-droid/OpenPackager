@@ -147,6 +147,7 @@
     <Setter Property="HorizontalScrollBarVisibility" Value="Auto" /><Setter Property="VerticalScrollBarVisibility" Value="Auto" />
   </Style>
   <Style Selector="ae|TextEditor.log"><Setter Property="Height" Value="NaN" /><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style Selector="TextBox"><Setter Property="SelectionForegroundBrush" Value="White" /></Style>
   <Style Selector="TextBox.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
 
   <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" /></Style>
@@ -161,6 +162,8 @@
   <Style Selector="Button.accent:disabled /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="Background" Value="{DynamicResource Op.Line}" /><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /></Style>
   <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
   <Style Selector="Button.quiet:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="Opacity" Value="0.45" /></Style>
+  <Style Selector="ToggleButton.quiet"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style Selector="ToggleButton.icon"><Setter Property="Padding" Value="8,5" /></Style>
   <Style Selector="Button.icon"><Setter Property="Padding" Value="8,5" /></Style>
   <!-- Text beside an icon is in line with its middle. -->
   <Style Selector="Button StackPanel[Orientation=Horizontal] > TextBlock"><Setter Property="VerticalAlignment" Value="Center" /></Style>

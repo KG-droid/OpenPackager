@@ -43,7 +43,7 @@ public sealed partial class PackageFacts
             Say("Product code", msi.ProductCode); Say("Upgrade code", msi.UpgradeCode);
             var off = ((bool Is, string Name)[])[(msi.DisableRemove, "Uninstall"), (msi.DisableModify, "Change"), (msi.DisableRepair, "Repair")];
             Say("Installed apps", msi.HideFromInstalledApps ? "the program is not in the list" : off.Any(o => o.Is) ? "disabled buttons: " + string.Join(", ", off.Where(o => o.Is).Select(o => o.Name)) : "all buttons work");
-            Say("Warns people before a silent installation", project.Warning.Enabled ? $"yes, and they can delay it for {project.Warning.DelayDays} days" : "no");
+            Say("Warns people before a silent installation", project.Warning.Enabled ? project.Warning.CanDelay ? "yes, and they can delay it until later on the same day" : "yes, and they cannot delay it" : "no");
         }
         Say("Installs into", project.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? project.GetDisplayPath(PackageProject.InstallDirId) : "");
 

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace OpenPackager.Core.Models;
@@ -16,10 +18,10 @@ public enum WarningFallback
 /// </summary>
 public sealed partial class UserWarning : ObservableObject
 {
-    public const int MaxMinutes = 55, MaxDays = 60;
+    public const int MaxMinutes = 55;
 
     [ObservableProperty] public partial bool Enabled { get; set; }
-    /// <summary>May contain **bold** and *italic* text, [ProductName] and [ProductVersion].</summary>
+    /// <summary>May contain [b], [i], [size=14] and [color=#C42B1C] with an end such as [/b], and [ProductName] and [ProductVersion]. See RichText in OpenPackager.Popup.Ui.</summary>
     [ObservableProperty] public partial string Message { get; set; } = "[ProductName] is about to be updated, which can interrupt your work or a call. Please save your work before you continue.";
     /// <summary>What is about to happen in one word.</summary>
     [ObservableProperty] public partial string Action { get; set; } = "Update";
@@ -31,8 +33,8 @@ public sealed partial class UserWarning : ObservableObject
     [ObservableProperty] public partial string Accent { get; set; } = SetupDesign.DefaultAccent;
     /// <summary>How long the message waits for an answer.</summary>
     [ObservableProperty] public partial int Minutes { get; set; } = 15;
-    /// <summary>For how many days after the first message it can be delayed. 0 for not at all.</summary>
-    [ObservableProperty] public partial int DelayDays { get; set; } = 3;
+    /// <summary>Whether it can be delayed until later on the day of the first message.</summary>
+    [ObservableProperty] public partial bool CanDelay { get; set; } = true;
     [ObservableProperty] public partial WarningFallback WhenTimeIsUp { get; set; }
     [ObservableProperty] public partial WarningFallback WhenNobodyIsSignedIn { get; set; }
     [ObservableProperty] public partial WarningFallback WhenLocked { get; set; }
@@ -46,4 +48,18 @@ public sealed partial class UserWarning : ObservableObject
     [ObservableProperty] public partial bool OnlyWhenRunning { get; set; } = true;
     /// <summary>Close the programs when the installation goes ahead.</summary>
     [ObservableProperty] public partial bool ClosePrograms { get; set; }
+
+    /// <summary>Only read. Before, a number of days could be chosen, and stars marked **bold** and *italic* text.</summary>
+    [JsonPropertyName("DelayDays")]
+    public int? OldDelayDays
+    {
+        get => null;
+        set
+        {
+            if (value is null) return;
+            CanDelay = value > 0;
+            Message = Stars().Replace(Message, m => m.Groups["both"] is { Success: true } both ? $"[b][i]{both}[/i][/b]" : m.Groups["bold"] is { Success: true } bold ? $"[b]{bold}[/b]" : $"[i]{m.Groups["italic"]}[/i]");
+        }
+    }
+    [GeneratedRegex(@"\*\*\*(?<both>[^*]+)\*\*\*|\*\*(?<bold>[^*]+)\*\*|\*(?<italic>[^*]+)\*")] private static partial Regex Stars();
 }

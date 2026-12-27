@@ -101,9 +101,9 @@ internal static class Program
         return new()
         {
             ProductName = question.ProductName, Version = question.ProductVersion, ProductIcon = Picture("Icon"), CompanyLogo = Picture("Logo"),
-            Accent = settings.Accent, Action = settings.Action, Icon = settings.Icon, Minutes = settings.Minutes, DaysLeft = question.DaysLeft,
-            ContinuesByItself = settings.WhenTimeIsUp == WarningFallback.Continue || (settings.DelayDays > 0 && question.DaysLeft is null),
-            Message = settings.Message.Replace("[ProductName]", question.ProductName).Replace("[ProductVersion]", question.ProductVersion),
+            Accent = settings.Accent, Action = settings.Action, Icon = settings.Icon, Minutes = settings.Minutes, CanDelay = question.CanDelay,
+            ContinuesByItself = settings.WhenTimeIsUp == WarningFallback.Continue || (settings.CanDelay && !question.CanDelay),
+            Message = settings.Message,
             Programs = RunningPrograms.Find(settings.ProgramNames)
         };
         Bitmap? Picture(string name)

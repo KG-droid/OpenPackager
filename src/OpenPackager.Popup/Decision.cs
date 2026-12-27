@@ -15,7 +15,7 @@ public sealed record Reply(Answer Answer, DateTime Until = default);
 public sealed record WarningState
 {
     public string ProductCode { get; init; } = "";
-    /// <summary>When the message was first shown. The days it can be delayed count from here.</summary>
+    /// <summary>When the message was first shown. It can only be delayed on this day.</summary>
     public DateTime? FirstShown { get; init; }
     public DateTime? NotBefore { get; init; }
     public DateTime? CallSince { get; init; }
@@ -31,7 +31,7 @@ public interface IComputer
     bool IsLocked(int session);
     bool IsInCall(int session);
     bool AnyRunning(IReadOnlyList<string> programs);
-    Reply Ask(int session, int? daysLeft);
+    Reply Ask(int session, bool canDelay);
     void Log(string text);
 }
 
@@ -44,7 +44,7 @@ public static class Decision
 
     public static Outcome Make(WarningSettings settings, WarningState? known, string productCode, IComputer computer)
     {
-        // A new version is a new message with all its days.
+        // A new version is a new message.
         var state = known?.ProductCode == productCode ? known : new WarningState { ProductCode = productCode };
         var now = computer.Now;
         if (state.NotBefore > now)
@@ -54,9 +54,8 @@ public static class Decision
         }
         state = state with { NotBefore = null };
 
-        var used = state.FirstShown is { } first ? Math.Max(0, (now.Date - first.Date).Days) : 0;
-        // Once all days have been used, nothing holds it up any more.
-        var due = settings.DelayDays > 0 && used >= settings.DelayDays;
+        // It can wait until later on the day of the first message. After that day, nothing holds it up any more.
+        var due = settings.CanDelay && state.FirstShown?.Date < now.Date;
         if (computer.IsBeingSetUp) return Fallback(settings.DuringDeviceSetup, "Windows is still being set up.");
         if (settings.OnlyWhenRunning && settings.ProgramNames.Count > 0 && !computer.AnyRunning(settings.ProgramNames))
         {
@@ -77,8 +76,8 @@ public static class Decision
         }
 
         state = state with { FirstShown = state.FirstShown ?? now, CallSince = null };
-        var left = settings.DelayDays - used;
-        var reply = computer.Ask(session, left > 0 ? left : null);
+        var canDelay = settings.CanDelay && !due;
+        var reply = computer.Ask(session, canDelay);
         now = computer.Now;
         switch (reply.Answer)
         {
@@ -86,7 +85,7 @@ public static class Decision
                 computer.Log("The person chose to continue.");
                 return new(true, state);
             // The answer comes from a program that runs as the person, so it only counts within the limits.
-            case Answer.Later when left > 0 && reply.Until.Date <= state.FirstShown.Value.Date.AddDays(settings.DelayDays):
+            case Answer.Later when canDelay && reply.Until.Date <= state.FirstShown.Value.Date:
                 var until = reply.Until > now ? reply.Until : now.AddMinutes(1);
                 computer.Log($"The person delayed the installation until {until:g}.");
                 return new(false, state with { NotBefore = until }, until);

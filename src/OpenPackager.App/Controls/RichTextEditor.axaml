@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Controls.RichTextEditor" xmlns:c="using:OpenPackager.App.Controls">
+  <UserControl.Resources>
+    <!-- The template of TextBox in Avalonia 12.2.2 (Avalonia.Themes.Fluent/Controls/TextBox.xaml) with another TextPresenter. The names are the same, so that the theme's styles find them. -->
+  <ControlTemplate x:Key="RichTextBoxTemplate" TargetType="TextBox">
+    <DataValidationErrors>
+      <Panel>
+        <Border
+          Name="PART_BorderElement"
+          Background="{TemplateBinding Background}"
+          BorderBrush="{TemplateBinding BorderBrush}"
+          BorderThickness="{TemplateBinding BorderThickness}"
+          CornerRadius="{TemplateBinding CornerRadius}"
+          MinWidth="{TemplateBinding MinWidth}"
+          MinHeight="{TemplateBinding MinHeight}">
+        </Border>
+
+        <Border
+          Margin="{TemplateBinding BorderThickness}">
+          <Grid ColumnDefinitions="Auto,*,Auto" >
+            <ContentPresenter Grid.Column="0"
+                              Grid.ColumnSpan="1"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                              Content="{TemplateBinding InnerLeftContent}"/>
+            <DockPanel x:Name="PART_InnerDockPanel"
+                       Grid.Column="1"
+                       Grid.ColumnSpan="1"
+                       Margin="{TemplateBinding Padding}">
+              <TextBlock Name="PART_FloatingPlaceholder"
+                         Foreground="{TemplateBinding PlaceholderForeground}"
+                         IsVisible="False"
+                         Text="{TemplateBinding PlaceholderText}"
+                         DockPanel.Dock="Top" />
+
+              <ScrollViewer Name="PART_ScrollViewer"
+                            HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                            VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"
+                            IsScrollChainingEnabled="{TemplateBinding (ScrollViewer.IsScrollChainingEnabled)}"
+                            AllowAutoHide="{TemplateBinding (ScrollViewer.AllowAutoHide)}"
+                            BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
+                <Panel>
+                  <TextBlock Name="PART_Placeholder"
+                             Foreground="{TemplateBinding PlaceholderForeground}"
+                             Opacity="{DynamicResource TextControlPlaceholderOpacity}"
+                             Text="{TemplateBinding PlaceholderText}"
+                             TextAlignment="{TemplateBinding TextAlignment}"
+                             TextWrapping="{TemplateBinding TextWrapping}"
+                             HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                    <TextBlock.IsVisible>
+                      <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding ElementName="PART_TextPresenter" Path="PreeditText" Converter="{x:Static StringConverters.IsNullOrEmpty}"/>
+                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" Converter="{x:Static StringConverters.IsNullOrEmpty}"/>
+                      </MultiBinding>
+                    </TextBlock.IsVisible>
+                  </TextBlock>
+
+                  <c:StyledTextPresenter Name="PART_TextPresenter"
+                                             Text="{TemplateBinding Text, Mode=TwoWay}"
+                                             CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                                             CaretIndex="{TemplateBinding CaretIndex}"
+                                             SelectionStart="{TemplateBinding SelectionStart}"
+                                             SelectionEnd="{TemplateBinding SelectionEnd}"
+                                             TextAlignment="{TemplateBinding TextAlignment}"
+                                             TextWrapping="{TemplateBinding TextWrapping}"
+                                             LineHeight="{TemplateBinding LineHeight}"
+                                             LetterSpacing="{TemplateBinding LetterSpacing}"
+                                             PasswordChar="{TemplateBinding PasswordChar}"
+                                             RevealPassword="{TemplateBinding RevealPassword}"
+                                             SelectionBrush="{TemplateBinding SelectionBrush}"
+                                             SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                             CaretBrush="{TemplateBinding CaretBrush}"
+                                             HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                </Panel>
+                <ScrollViewer.Styles>
+                  <Style Selector="ScrollContentPresenter#PART_ContentPresenter">
+                    <Setter Property="Cursor" Value="IBeam" />
+                  </Style>
+                </ScrollViewer.Styles>
+              </ScrollViewer>
+            </DockPanel>
+            <ContentPresenter Grid.Column="2"
+                              Grid.ColumnSpan="1"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                              Content="{TemplateBinding InnerRightContent}"/>
+          </Grid>
+        </Border>
+      </Panel>
+    </DataValidationErrors>
+  </ControlTemplate>
+  </UserControl.Resources>
+  <StackPanel Spacing="6">
+    <!-- The buttons do not take the focus, which would clear the selection. -->
+    <WrapPanel ItemSpacing="4" LineSpacing="4">
+      <ToggleButton Name="Bold" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="Bold (Ctrl+B)" AutomationProperties.Name="Bold"><TextBlock Text="B" FontWeight="Bold" HorizontalAlignment="Center" /></ToggleButton>
+      <ToggleButton Name="Italic" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="Italic (Ctrl+I)" AutomationProperties.Name="Italic"><TextBlock Text="I" FontFamily="Georgia, Times New Roman, serif" FontSize="15" FontStyle="Italic" Padding="3,0" HorizontalAlignment="Center" /></ToggleButton>
+      <NumericUpDown Name="Size" Width="112" Minimum="6" Maximum="72" Increment="1" FormatString="0.#" ToolTip.Tip="Size" AutomationProperties.Name="Text size" />
+      <ColorPicker Name="Colour" IsAlphaEnabled="False" IsAlphaVisible="False" AutomationProperties.Name="Text colour" ToolTip.Tip="Colour. It has to be readable on a light and on a dark message, so very light and very dark colours are changed a little." />
+      <Button Name="NoColour" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="The usual colour, which is black on a light message and white on a dark one" AutomationProperties.Name="Usual colour">
+        <Canvas Width="16" Height="16"><Path Data="M8,1.5 C5,5.500 3.500,7.500 3.500,10 a4.500,4.500 0 0 0 9,0 C12.500,7.500 11,5.500 8,1.500 M1.500,1.500 L14.500,14.500" Stroke="{DynamicResource Op.Text}" StrokeThickness="1.300" StrokeLineCap="Round" /></Canvas>
+      </Button>
+      <Button Name="Plain" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="Remove all formatting" AutomationProperties.Name="Remove formatting">
+        <Canvas Width="16" Height="16"><Path Data="M2,4 V2 H12 V4 M7,2 V13 M5,13 H8 M10.500,9.500 L15,14 M15,9.500 L10.500,14" Stroke="{DynamicResource Op.Text}" StrokeThickness="1.300" StrokeLineCap="Round" /></Canvas>
+      </Button>
+    </WrapPanel>
+    <c:RichTextBox x:Name="Box" Template="{StaticResource RichTextBoxTemplate}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="320" VerticalContentAlignment="Top" AutomationProperties.Name="Message text" />
+  </StackPanel>
+</UserControl>

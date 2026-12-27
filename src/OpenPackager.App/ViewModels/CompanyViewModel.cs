@@ -90,6 +90,6 @@ public sealed partial class CompanyViewModel : ToolViewModel
             catch (Exception ex) when (ex is BuildException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or Win32Exception) { Problem = $"The logo cannot be shown. {ex.Message}"; }
         OnPropertyChanged(nameof(HasLogo));
         var sample = new UserWarning();
-        Preview = new() { ProductName = "Your app", Version = "1.0.0", Accent = settings.HasAccent ? settings.Accent : SetupDesign.DefaultAccent, Action = sample.Action, Icon = sample.Icon, Minutes = sample.Minutes, DaysLeft = sample.DelayDays, CompanyLogo = Logo, Message = sample.Message.Replace("[ProductName]", "Your app") };
+        Preview = new() { ProductName = "Your app", Version = "1.0.0", Accent = settings.HasAccent ? settings.Accent : SetupDesign.DefaultAccent, Action = sample.Action, Icon = sample.Icon, Minutes = sample.Minutes, CanDelay = true, CompanyLogo = Logo, Message = sample.Message };
     }
 }

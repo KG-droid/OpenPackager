@@ -1,6 +1,5 @@
 using System.Globalization;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
@@ -9,7 +8,7 @@ using Avalonia.Media;
 
 namespace OpenPackager.Popup.Ui;
 
-/// <summary>Warns that an installation is about to start, and lets people put it off until a time they choose.</summary>
+/// <summary>Warns that an installation is about to start, and lets people put it off until a later time on the same day.</summary>
 public sealed partial class WarningCard : UserControl
 {
     private static readonly Color DefaultAccent = Color.Parse("#255FD9");
@@ -38,6 +37,9 @@ public sealed partial class WarningCard : UserControl
     /// <summary>The clock. Tests and pictures set their own.</summary>
     public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
 
+    /// <summary>The day the message appeared on, which is the only one that can be chosen. Today when it is not set.</summary>
+    public DateTime? Day { get; set; }
+
     public WarningContent Warning
     {
         get => content;
@@ -48,7 +50,7 @@ public sealed partial class WarningCard : UserControl
     {
         var accent = Color.TryParse(content.Accent, out var parsed) ? parsed : DefaultAccent;
         var brush = new SolidColorBrush(accent);
-        var onAccent = Luminance(accent) > 0.4 ? Brushes.Black : Brushes.White;
+        var onAccent = ReadableColors.Luminance(accent) > 0.4 ? Brushes.Black : Brushes.White;
         (TabShape.Fill, Bar.Accent, Continue.Background, Delay.Background) = (brush, brush, brush, brush);
         (Continue.Foreground, Delay.Foreground) = (onAccent, onAccent);
         (CompanyLogo.Source, Tab.IsVisible) = (content.CompanyLogo, content.CompanyLogo is not null);
@@ -57,17 +59,25 @@ public sealed partial class WarningCard : UserControl
         (Version.Text, Version.IsVisible) = ("Version " + content.Version, content.Version.Length > 0);
         ActionText.Text = content.Action;
         ActionIcon.Data = WarningIcons.Find(content.Icon);
-        Message.Inlines = [.. Format(content.Message)];
+        var message = RichText.Fill(content.Message, content.ProductName, content.Version);
+        Message.Inlines = [.. message.Select(Format)];
+        // Large letters need lines that grow with them.
+        Message.LineHeight = message.Any(r => r.Style.Size > Message.FontSize) ? double.NaN : 19;
         ProgramsBox.IsVisible = content.Programs.Count > 0;
         Programs.Children.Clear();
         Programs.Children.AddRange(content.Programs.Select(ProgramTile));
-        var canDelay = content.DaysLeft is not null;
-        Later.IsVisible = canDelay;
-        Grid.SetColumn(Continue, canDelay ? 2 : 0);
-        Grid.SetColumnSpan(Continue, canDelay ? 1 : 3);
-        DaysLeft.Text = content.DaysLeft switch { null => "This cannot be delayed any more.", 0 => "Today is the last day you can delay this.", 1 => "You can delay this until tomorrow.", var days => $"You can delay this for up to {days} days." };
         SetRemaining(TimeSpan.FromMinutes(content.Minutes));
         ShowPicker(false);
+    }
+
+    private static Run Format(RichTextRun piece)
+    {
+        var run = new Run(piece.Text);
+        if (piece.Style.Bold) run.FontWeight = FontWeight.Bold;
+        if (piece.Style.Italic) run.FontStyle = FontStyle.Italic;
+        if (piece.Style.Size is { } size) run.FontSize = size;
+        if (piece.Style.Color is { } color) run.Foreground = new SolidColorBrush(ReadableColors.Clamp(color));
+        return run;
     }
 
     private static Control ProgramTile(AffectedProgram program) => new StackPanel
@@ -90,20 +100,27 @@ public sealed partial class WarningCard : UserControl
         Countdown.Text = !content.ContinuesByItself ? $"If you do not choose within {time}, you will be asked again another time."
             : $"The {action} starts by itself in {time}.";
         Bar.Value = 100 * Math.Clamp(left.TotalMinutes / Math.Max(1, content.Minutes), 0, 1);
+        // Shortly before midnight, no time is left to choose.
+        var canDelay = content.CanDelay && LastTime > Clock();
+        Later.IsVisible = canDelay;
+        Grid.SetColumn(Continue, canDelay ? 2 : 0);
+        Grid.SetColumnSpan(Continue, canDelay ? 1 : 3);
+        DelayNote.Text = canDelay ? "You can delay this until later today." : "This cannot be delayed any more.";
+        if (Picker.IsVisible && !canDelay) ShowPicker(false);
         if (Picker.IsVisible) RefreshPicker();
     }
 
     // ---- Choosing a time ----------------------------------------------------------------------------------------------
 
-    private DateTime LastDay => Clock().Date.AddDays(content.DaysLeft ?? 0);
-    private bool CanDelay => chosen > Clock() && chosen.Date <= LastDay;
+    private DateTime LastTime => (Day ?? Clock()).Date.AddMinutes(23 * 60 + 55);
+    private bool CanDelay => chosen > Clock() && chosen <= LastTime;
 
     public void OpenPicker()
     {
-        // Half an hour from now, on a round five minutes.
-        var start = Clock().AddMinutes(30);
-        chosen = start.Date.AddMinutes(Math.Ceiling(start.TimeOfDay.TotalMinutes / 5) * 5);
-        if (chosen.Date > LastDay) chosen = LastDay.AddMinutes(23 * 60 + 55);
+        // Half an hour from now, on a round five minutes, but still today.
+        var now = Clock();
+        chosen = now.Date.AddMinutes(Math.Ceiling((now.TimeOfDay.TotalMinutes + 30) / 5) * 5);
+        if (chosen > LastTime) chosen = LastTime;
         ShowPicker(true);
         RefreshPicker();
     }
@@ -122,67 +139,12 @@ public sealed partial class WarningCard : UserControl
     {
         var culture = CultureInfo.CurrentCulture;
         var twelve = culture.DateTimeFormat.ShortTimePattern.Contains('h');
-        PickerTitle.Text = $"When should the {content.Action.ToLower(culture)} start? You will see this message again then.";
+        PickerTitle.Text = $"When should the {content.Action.ToLower(culture)} start today? You will see this message again then.";
         Hour.Text = chosen.ToString(twelve ? "%h" : "HH", culture);
         Minute.Text = chosen.ToString("mm", culture);
         (HalfDay.Text, HalfDay.IsVisible) = (chosen.ToString("tt", culture), twelve);
-        var today = Clock().Date;
-        var count = Math.Min(content.DaysLeft ?? 0, 13) + 1;
-        if (Days.Children.Count != count || !Equals(Days.Tag, today))
-        {
-            Days.Tag = today;
-            Days.Children.Clear();
-            for (var i = 0; i < count; i++)
-            {
-                var date = today.AddDays(i);
-                var button = new Button { Classes = { "day" }, Tag = date, Content = i switch { 0 => "Today", 1 => "Tomorrow", < 7 => date.ToString("dddd", culture), _ => date.ToString("ddd d MMM", culture) } };
-                button.Click += (_, _) => { chosen = date + chosen.TimeOfDay; RefreshPicker(); };
-                Days.Children.Add(button);
-            }
-        }
-        foreach (var button in Days.Children.OfType<Button>())
-        {
-            var selected = Equals(button.Tag, chosen.Date);
-            if (selected) { button.Background = Delay.Background; button.Foreground = Delay.Foreground; }
-            else { button.ClearValue(BackgroundProperty); button.ClearValue(ForegroundProperty); }
-            AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
-        }
-        PickerNote.Text = chosen <= Clock() ? "This time has passed. Choose a later one."
-            : chosen.Date == LastDay && LastDay > today ? "This is the last day you can choose." : "";
+        PickerNote.Text = CanDelay ? "" : "This time has passed. Choose a later one.";
         PickerNote.IsVisible = PickerNote.Text.Length > 0;
         Delay.IsEnabled = CanDelay;
-    }
-
-    // ---- Text and color -----------------------------------------------------------------------------------------------
-
-    /// <summary>Reads **bold** and *italic*. A star without a partner stays a star.</summary>
-    public static IEnumerable<Run> Format(string text)
-    {
-        bool bold = false, italic = false;
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] != '*') continue;
-            var two = i + 1 < text.Length && text[i + 1] == '*';
-            var open = two ? bold : italic;
-            if (!open && text.IndexOf(two ? "**" : "*", i + (two ? 2 : 1), StringComparison.Ordinal) < 0) { if (two) i++; continue; }
-            if (i > start) yield return Piece(start, i);
-            if (two) { bold = !bold; i++; } else italic = !italic;
-            start = i + 1;
-        }
-        if (start < text.Length) yield return Piece(start, text.Length);
-        Run Piece(int from, int to)
-        {
-            var run = new Run(text[from..to]);
-            if (bold) run.FontWeight = FontWeight.Bold;
-            if (italic) run.FontStyle = FontStyle.Italic;
-            return run;
-        }
-    }
-
-    private static double Luminance(Color color)
-    {
-        static double Part(byte value) { var c = value / 255.0; return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
-        return 0.2126 * Part(color.R) + 0.7152 * Part(color.G) + 0.0722 * Part(color.B);
     }
 }

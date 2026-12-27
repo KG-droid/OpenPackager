@@ -19,15 +19,7 @@
 
           <Border Classes="card"><StackPanel Spacing="16">
             <TextBlock Classes="section" Text="Message" />
-            <c:Field Label="Text" Hint="Can contain [ProductName] and [ProductVersion].">
-              <StackPanel Spacing="6">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <Button Name="Bold" Classes="quiet icon" ToolTip.Tip="Ctrl+B" AutomationProperties.Name="Bold" Focusable="False"><TextBlock Text="Bold" FontWeight="Bold" /></Button>
-                  <Button Name="Italic" Classes="quiet icon" ToolTip.Tip="Ctrl+I" AutomationProperties.Name="Italic" Focusable="False"><TextBlock Text="Italic" FontStyle="Italic" /></Button>
-                </StackPanel>
-                <TextBox Name="MessageBox" Text="{Binding Settings.Message}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" AutomationProperties.Name="Message text" />
-              </StackPanel>
-            </c:Field>
+            <c:Field Label="Text" Hint="Can contain [ProductName] and [ProductVersion]."><c:RichTextEditor Name="Editor" Markup="{Binding Settings.Message}" /></c:Field>
             <Grid ColumnDefinitions="*,14,*">
               <c:Field Label="What happens, in a word" Hint="Such as Update, Installation or Removal."><TextBox Text="{Binding Settings.Action}" /></c:Field>
               <c:Field Grid.Column="2" Label="Icon">
@@ -43,10 +35,11 @@
 
           <Border Classes="card"><StackPanel Spacing="16">
             <TextBlock Classes="section" Text="Time and delay" />
-            <Grid ColumnDefinitions="*,14,*">
-              <c:Field Label="Minutes to answer"><NumericUpDown Minimum="1" Maximum="{Binding MaxMinutes}" FormatString="0" Value="{Binding Settings.Minutes}" /></c:Field>
-              <c:Field Grid.Column="2" Label="Days it can be delayed" Hint="Counted from the first message. 0 for not at all."><NumericUpDown Minimum="0" Maximum="{Binding MaxDays}" FormatString="0" Value="{Binding Settings.DelayDays}" /></c:Field>
-            </Grid>
+            <c:Field Label="Minutes to answer"><NumericUpDown Minimum="1" Maximum="{Binding MaxMinutes}" FormatString="0" Value="{Binding Settings.Minutes}" /></c:Field>
+            <StackPanel Spacing="2">
+              <CheckBox Content="People can delay it until later the same day" IsChecked="{Binding Settings.CanDelay}" />
+              <TextBlock Classes="muted" FontSize="12" Margin="28,0,0,0" Text="From the next day on, there is only the countdown, and the installation goes ahead." />
+            </StackPanel>
             <c:Field Label="When the time is up"><ComboBox ItemsSource="{x:Static s:Text.WarningFallbacks}" SelectedItem="{Binding Settings.WhenTimeIsUp}" /></c:Field>
             <TextBlock Classes="muted" FontSize="12" Text="Windows installs one MSI at a time, so others wait while the message is open. Keep the time short." />
           </StackPanel></Border>
@@ -99,7 +92,7 @@
           </DockPanel>
           <WrapPanel DockPanel.Dock="Bottom" Margin="16,8">
             <CheckBox Content="Dark" IsChecked="{Binding OnDark}" Margin="0,0,20,0" />
-            <CheckBox Content="When it cannot be delayed any more" IsChecked="{Binding LastTime}" IsVisible="{Binding CanDelay}" />
+            <CheckBox Content="On the next day" IsChecked="{Binding LastTime}" IsVisible="{Binding CanDelay}" />
           </WrapPanel>
           <ThemeVariantScope Name="Scope"><Border Background="{DynamicResource Op.Shell}"><ScrollViewer HorizontalScrollBarVisibility="Auto"><p:WarningCard Name="Card" HorizontalAlignment="Center" VerticalAlignment="Center" /></ScrollViewer></Border></ThemeVariantScope>
         </DockPanel>

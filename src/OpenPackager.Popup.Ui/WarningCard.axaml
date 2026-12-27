@@ -42,7 +42,6 @@
       <Setter Property="Background" Value="{DynamicResource CardSoft}" /><Setter Property="BorderBrush" Value="{DynamicResource CardLine}" /><Setter Property="Foreground" Value="{DynamicResource CardText}" />
     </Style>
     <Style Selector="Button.main"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="BorderThickness" Value="0" /></Style>
-    <Style Selector="Button.day"><Setter Property="Padding" Value="11,6" /><Setter Property="CornerRadius" Value="14" /><Setter Property="FontSize" Value="12" /><Setter Property="Margin" Value="3" /></Style>
     <Style Selector="Button.step"><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="52" /><Setter Property="Height" Value="24" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
     <Style Selector="TextBlock.digits"><Setter Property="FontSize" Value="30" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
@@ -69,7 +68,7 @@
         </Grid>
 
         <StackPanel Name="Question" Spacing="14">
-          <TextBlock Name="Message" LineHeight="19" />
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" MaxHeight="300"><TextBlock Name="Message" /></ScrollViewer>
           <ScrollViewer Name="ProgramsBox" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Name="Programs" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" /></ScrollViewer>
           <StackPanel Spacing="7">
             <TextBlock Name="Countdown" FontSize="12" Foreground="{DynamicResource CardMuted}" AutomationProperties.LiveSetting="Polite" />
@@ -79,12 +78,11 @@
             <Button Name="Later" HorizontalAlignment="Stretch" Content="Later" />
             <Button Name="Continue" Grid.Column="2" Classes="main" HorizontalAlignment="Stretch" Content="Continue" />
           </Grid>
-          <TextBlock Name="DaysLeft" FontSize="11" Margin="0,-5,0,0" HorizontalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource CardMuted}" />
+          <TextBlock Name="DelayNote" FontSize="11" Margin="0,-5,0,0" HorizontalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource CardMuted}" />
         </StackPanel>
 
         <StackPanel Name="Picker" Spacing="12" IsVisible="False">
           <TextBlock Name="PickerTitle" />
-          <WrapPanel Name="Days" HorizontalAlignment="Center" />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
             <StackPanel Name="HourBox" Background="Transparent">
               <Button Name="HourUp" Classes="step" AutomationProperties.Name="Later by an hour"><Path Data="M0,6 L6,0 L12,6" Stroke="{DynamicResource CardMuted}" StrokeThickness="2" /></Button>
