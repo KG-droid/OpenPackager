@@ -125,7 +125,9 @@ try {
     Rename-Item out away
     $state = (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName
     $s = Get-Content $state -Raw | ConvertFrom-Json
-    foreach ($name in 'NotBefore', 'FirstShown') { $s.$name = ([datetime]$s.$name).AddDays(-1).AddHours(-1).ToString('yyyy-MM-ddTHH:mm:ss') }
+    # Exactly one day of the calendar, also shortly after midnight.
+    $s.FirstShown = ([datetime]$s.FirstShown).AddDays(-1).ToString('yyyy-MM-ddTHH:mm:ss')
+    $s.NotBefore = (Get-Date).AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ss')
     $s | ConvertTo-Json | Set-Content $state
     Remove-Item "$work\exit.txt"
     $task | Start-ScheduledTask

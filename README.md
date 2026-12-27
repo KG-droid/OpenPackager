@@ -19,6 +19,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Hear about new versions.** The start page says when there is a new release on GitHub. It checks once a day, and you can turn that off.
 - **Start quickly.** Templates for a desktop app, a Windows service, a command-line tool or a driver, and any project can be saved as a template of your own.
 - **Describe it in your own words.** An assistant looks at the files, asks what it needs to know and fills in a project. It is a small language model that runs on your computer, so nothing you type leaves it. It is optional: an extra of the setup, or a download when you first use it.
+- **Ask about any package.** The same assistant sits beside the pages. It says what an MSI or MSIX does, and changes it when you agree.
 - **Capture an installer.** Compare the computer before and after any setup program and turn the difference into a project: files, registry, shortcuts, services and variables. Runs in Windows Sandbox, in your own Hyper-V machine or on this computer.
 - **Setup in several languages.** One MSI holds them all, and Windows shows the one the user has. The standard texts come translated into German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish, Japanese and Chinese.
 - **Test safely.** Install a package in Windows Sandbox, a clean copy of Windows that is thrown away afterwards, or in your own Hyper-V machine, which goes back to its checkpoint.

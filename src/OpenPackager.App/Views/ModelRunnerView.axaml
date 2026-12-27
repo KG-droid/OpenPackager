@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.ModelRunnerView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:a="using:OpenPackager.Assistant" x:DataType="vm:ModelRunner">
+  <StackPanel Spacing="8">
+    <TextBlock Classes="section" Text="Language model" />
+    <RadioButton GroupName="Model" IsVisible="{Binding Models.Count}" IsChecked="{Binding !UseOwnModel}">
+      <ComboBox HorizontalAlignment="Stretch" MaxWidth="320" ItemsSource="{Binding Models}" SelectedItem="{Binding Choice}"><ComboBox.ItemTemplate><DataTemplate x:DataType="a:LanguageModel"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+    </RadioButton>
+    <RadioButton GroupName="Model" Content="A model file I already have" IsChecked="{Binding UseOwnModel}" />
+    <DockPanel Margin="28,0,0,0" IsVisible="{Binding UseOwnModel}"><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseModelCommand}" /><TextBox Text="{Binding OwnModel}" PlaceholderText="Not chosen" /></DockPanel>
+    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Hint}" />
+  </StackPanel>
+</UserControl>

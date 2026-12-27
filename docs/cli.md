@@ -4,7 +4,7 @@
 
 - [How it works](#how-it-works)
 - Projects: [new](#new), [build](#build), [validate](#validate), [assist](#assist), [capture](#capture)
-- Packages: [info](#info), [extract](#extract), [convert](#convert), [check](#check), [compare](#compare)
+- Packages: [info](#info), [ask](#ask), [extract](#extract), [convert](#convert), [check](#check), [compare](#compare)
 - Testing: [test](#test), [log](#log)
 - Distribution: [intune](#intune), [winget](#winget), [appinstaller](#appinstaller)
 - MSI tables and transforms: [tables](#tables), [query](#query), [set](#set), [transform](#transform)
@@ -165,6 +165,28 @@ Shows the name, version, identifiers and how much is in the package.
 ```
 opkg info Contoso.msi
 ```
+
+### ask
+
+Asks the language model on this computer about a package or project, or tells it what should be different.
+
+```
+opkg ask Contoso.msi --say "Which services does it have?"
+opkg ask Contoso.msi --say "Add a desktop shortcut for Contoso.exe" --apply --out Changed.msi
+opkg ask Contoso.msi
+```
+
+Without `--say` you type one line after the other, and it asks before each change. With `--say` nothing changes unless you add `--apply`. `--out` writes to another file.
+
+| Option | Meaning |
+| --- | --- |
+| `--say "text"` | One question or wish |
+| `--apply` | Make the change |
+| `--out <file>` | Save there instead of over the original |
+| `--model <name or .gguf>` | The model to use |
+| `--download` | Get the model when it is not on this computer |
+
+A small model can misunderstand you. Look at what it printed before you use the package.
 
 ### extract
 

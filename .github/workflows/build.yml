@@ -90,3 +90,16 @@ jobs:
           name: warning-pictures
           path: pictures
           if-no-files-found: ignore
+
+  life:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+      - name: Install, repair, upgrade, fail and remove
+        shell: pwsh
+        run: tests/lifecycle-test.ps1 -Opkg "$PWD/publish/opkg.exe"

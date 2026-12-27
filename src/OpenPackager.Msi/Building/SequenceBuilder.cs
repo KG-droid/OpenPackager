@@ -23,6 +23,8 @@ public sealed class SequenceBuilder
     {
         var index = entries.FindIndex(e => e.Action == anchor);
         if (index < 0) return false;
+        // Nothing may write to the installation script before the older version has been removed.
+        if (!before && anchor == "InstallInitialize" && index + 1 < entries.Count && entries[index + 1].Action == "RemoveExistingProducts") index++;
         // Several actions placed after the same anchor keep the order in which they were added.
         if (!before) { index++; while (index < entries.Count && entries[index].Number is null && !(movedBefore.Contains(entries[index].Action))) index++; }
         else movedBefore.Add(action);

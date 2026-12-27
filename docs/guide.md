@@ -339,6 +339,15 @@ Tell it in your own words what your program needs. It looks at the files, asks w
 - A short sentence works best, one or two wishes at a time. It says so when it skipped something.
 - It can be wrong. Look at the project before you build.
 
+### Asking about an open package
+
+**Assistant** at the top right opens it beside the page, for a project, an MSI, a transform or an MSIX. Ask what is in the package, how to install it silently or what a part of it does, or say what should be different.
+
+- It shows each change and waits for **Apply**. **Undo** takes it back.
+- It can change the name, publisher, version and description, and add or remove shortcuts, services, file types, firewall rules, environment variables, registry values and properties. It can remove scheduled tasks and custom actions, disable the buttons in Installed apps and turn on the user warning. What does not exist in an MSIX is left out there.
+- It does not add files. Drop them on the Files page.
+- In a large package it reads the entries that your words match, so name what you mean.
+
 ## Capturing an installer <!-- capture -->
 
 Turns any setup program into a project. The app looks at the computer before and after it runs, and collects the difference.

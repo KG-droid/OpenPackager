@@ -32,6 +32,8 @@ const string help = """
 
     Packages
       opkg info <package>
+      opkg ask <package or project> [--say "text"] [--apply] [--out <file>] [--model <name or .gguf>] [--download]
+                                                  Ask what is in it, or say what should be different
       opkg extract <package> <folder>
       opkg convert <file.msi> <folder>            Turn an MSI into an editable project
       opkg check <file.msi>                       Look for structural problems
@@ -81,6 +83,19 @@ async Task<int> Run(string[] args)
 {
     if (args is ["--help" or "-h", ..]) args = ["help"];
     var line = new Arguments(args);
+    async Task<LocalModel> LoadModel()
+    {
+        var wanted = line.Option("model") ?? LanguageModels.All.FirstOrDefault(ModelStore.Has)?.Id ?? LanguageModels.All.FirstOrDefault(m => m.MemoryGigabytes <= ModelStore.Memory)?.Id ?? LanguageModels.All.LastOrDefault()?.Id ?? throw new BuildException("Give a model with --model.");
+        var known = LanguageModels.All.FirstOrDefault(m => m.Id.Equals(wanted, StringComparison.OrdinalIgnoreCase));
+        if (known is null && !File.Exists(wanted)) throw new BuildException($"There is no model named {wanted}. Give a .gguf file or one of: {string.Join(", ", LanguageModels.All.Select(m => m.Id))}.");
+        if (known is not null && !ModelStore.Has(known))
+        {
+            if (!line.Flag("download")) throw new BuildException($"The model {known.Name} is not on this computer yet. Add --download to get it ({known.Size / 1e9:0.0} GB, {known.License} license).");
+            await ModelStore.DownloadAsync(known, progress, cancel.Token);
+        }
+        return await LocalModel.LoadAsync(known is null ? Path.GetFullPath(wanted) : ModelStore.PathOf(known), known?.Prefix ?? "", null, cancel.Token);
+    }
+
     switch (line.Command)
     {
         case "" or "help" or "--help" or "-h": Console.WriteLine(help); return 0;
@@ -210,15 +225,7 @@ async Task<int> Run(string[] args)
             var facts = FolderFacts.Read(Path.GetFullPath(line.Next("folder")));
             var path = Path.GetFullPath(line.Next("project file"));
             if (File.Exists(path)) throw new BuildException($"{path} already exists.");
-            var wanted = line.Option("model") ?? LanguageModels.All.FirstOrDefault(ModelStore.Has)?.Id ?? LanguageModels.All.FirstOrDefault(m => m.MemoryGigabytes <= ModelStore.Memory)?.Id ?? LanguageModels.All.LastOrDefault()?.Id ?? "";
-            var known = LanguageModels.All.FirstOrDefault(m => m.Id.Equals(wanted, StringComparison.OrdinalIgnoreCase));
-            if (known is null && !File.Exists(wanted)) throw new BuildException($"There is no model named {wanted}. Give a .gguf file or one of: {string.Join(", ", LanguageModels.All.Select(m => m.Id))}.");
-            if (known is not null && !ModelStore.Has(known))
-            {
-                if (!line.Flag("download")) throw new BuildException($"The model {known.Name} is not on this computer yet. Add --download to get it ({known.Size / 1e9:0.0} GB, {known.License} license).");
-                await ModelStore.DownloadAsync(known, progress, cancel.Token);
-            }
-            using var model = await LocalModel.LoadAsync(known is null ? Path.GetFullPath(wanted) : ModelStore.PathOf(known), known?.Prefix ?? "", null, cancel.Token);
+            using var model = await LoadModel();
             var session = new AssistantSession(model, facts);
             if (line.Option("say") is { } said) Console.WriteLine(await session.SayAsync(said, null, cancel.Token));
             else
@@ -242,6 +249,46 @@ async Task<int> Run(string[] args)
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             ProjectSerializer.Save(project, path);
             Console.WriteLine($"Created {path}");
+            return 0;
+        }
+
+        case "ask":
+        {
+            var path = Path.GetFullPath(line.Next("package or project"));
+            using var document = OpenDocument(path);
+            var output = line.Option("out") is { } o ? Path.GetFullPath(o) : path;
+            using var model = await LoadModel();
+            var assistant = new PackageAssistant(model);
+            var changed = false;
+            async Task Say(string text)
+            {
+                var answer = await assistant.AskAsync(text, new PackageFacts(document.Model, document.Kind, PackageFacts.ProgramsOf(document.Model, new PathResolver(document.BaseFolder))), cancel.Token);
+                // Not every console can show these.
+                Console.WriteLine(answer.Text.Replace('\u2022', '-').Replace("\u2192", "->"));
+                if (answer.Edit is not { } edit) return;
+                if (!line.Flag("apply"))
+                {
+                    if (line.Option("say") is not null) { Console.WriteLine("Nothing was changed. Add --apply to change it."); return; }
+                    Console.Write("Change it? (y/n) ");
+                    if (Console.ReadLine()?.Trim().StartsWith('y') != true) return;
+                }
+                edit.Apply(document.Model);
+                changed = true;
+            }
+            if (line.Option("say") is { } said) await Say(said);
+            else
+            {
+                Console.WriteLine($"Ask about {document.Model.Product.Name}, or say what should be different. An empty line ends it.");
+                for (;;)
+                {
+                    Console.Write("> ");
+                    if (Console.ReadLine() is not { Length: > 0 } text) break;
+                    await Say(text);
+                }
+            }
+            if (!changed) return 0;
+            document.Save(output, progress, cancel.Token);
+            Console.WriteLine($"Saved {output}");
             return 0;
         }
 
@@ -486,7 +533,7 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep", "apply"];
     private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "skip", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];

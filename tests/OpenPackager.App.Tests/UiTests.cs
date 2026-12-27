@@ -455,8 +455,8 @@ public sealed class UiTests : IDisposable
         var (window, main) = Open();
         Sample();
         var model = new StandInModel("""{"topic":"change","changes":{"name":"Contoso Desk","publisher":"Contoso","version":"2.4.0","format":"both","installFor":"everyone","mainProgram":"Contoso.exe","addShortcuts":[{"program":"Contoso.exe","name":"Contoso Desk","place":"startmenu"},{"program":"Contoso.exe","name":"Contoso Desk","place":"desktop"}],"addServices":[{"program":"ContosoSync.exe","name":"Contoso Sync","start":"automatic"}],"addFileTypes":[{"extension":"cdoc","program":"Contoso.exe"}],"addToPath":false,"wizard":true,"license":"","addNeeds":["WebView2"]},"unclear":""}""");
-        var tool = main.ShowTool(new AssistantViewModel(main) { Models = [new("test", "Test model 4B", "Good answers on most computers.", "https://example.com/x", 2_500_000_000, "", 8, "Apache 2.0")] });
-        tool.Choice = tool.Models[0];
+        var tool = main.ShowTool(new AssistantViewModel(main) { Runner = new(main.Settings, main.Shell) { Models = [new("test", "Test model 4B", "Good answers on most computers.", "https://example.com/x", 2_500_000_000, new string('a', 64), 8, "Apache 2.0")] } });
+        tool.Runner.Choice = tool.Runner.Models[0];
         await Shoot(window, "76-assistant");
         tool = main.ShowTool(new AssistantViewModel(main, model) { Folder = Path.Combine(folder, "publish") });
         await tool.StartCommand.ExecuteAsync(null);
@@ -472,6 +472,49 @@ public sealed class UiTests : IDisposable
         Assert.True(tool.CreateProjectCommand.CanExecute(null));
         tool.UndoCommand.Execute(null);
         Assert.DoesNotContain(tool.Plan, l => l.What == "Service");
+    });
+
+    [Fact]
+    public Task Assistant_beside_the_pages_changes_the_package_after_a_yes() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        var model = new StandInModel("""{"topic":"change","changes":{"disableUninstall":true,"warnUsers":true,"done":true}}""");
+        var assistant = workspace.Assistant = new(workspace, new(main.Settings, main.Shell) { Models = [new("test", "Test model 4B", "Good answers on most computers.", "https://example.com/x", 2_500_000_000, new string('a', 64), 8, "Apache 2.0")] });
+        assistant.Runner.Choice = assistant.Runner.Models[0];
+        workspace.ToggleGuideCommand.Execute(null);
+        workspace.ToggleAssistantCommand.Execute(null);
+        Assert.False(workspace.ShowsGuide);
+        Assert.Equal($"Download {2.5:0.0} GB and start", assistant.Runner.StartText);
+        await Shoot(window, "96-package-assistant");
+        assistant = workspace.Assistant = new(workspace, new(main.Settings, main.Shell, model));
+        await assistant.StartCommand.ExecuteAsync(null);
+        await Shoot(window, "97-package-assistant-examples");
+        assistant.Input = "Nobody should uninstall it, and warn people first";
+        var asking = assistant.SendCommand.ExecuteAsync(null);
+        model.Gate.SetResult();
+        await asking;
+        var answer = assistant.Messages[^1];
+        Assert.True(answer.IsOpen);
+        // Nothing changes before the user agrees.
+        Assert.False(workspace.Model.Msi.DisableRemove);
+        await Shoot(window, "98-package-assistant-change");
+        assistant.ApplyCommand.Execute(answer);
+        Assert.True(workspace.Model.Msi.DisableRemove);
+        Assert.True(workspace.IsDirty);
+        await Shoot(window, "99-package-assistant-done");
+        workspace.Model.Product.Name = "Other";
+        workspace.Settle();
+        assistant.TakeBackCommand.Execute(answer);
+        Assert.True(workspace.Model.Msi.DisableRemove);
+        workspace.UndoCommand.Execute(null);
+        assistant.TakeBackCommand.Execute(answer);
+        Assert.False(workspace.Model.Msi.DisableRemove);
+        Assert.False(workspace.Model.Warning.Enabled);
+        // Closing the package frees the model.
+        workspace.Dispose();
+        Assert.True(assistant.Runner.IsClosed);
     });
 
     [Fact]

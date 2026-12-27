@@ -80,6 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         CloseTool();
         var workspace = new WorkspaceViewModel(document, Shell) { ShowsGuide = Settings.ShowGuide };
+        workspace.Assistant = new(workspace, new(Settings, Shell));
         workspace.CompanyRequested += () => ShowTool(new CompanyViewModel(this));
         workspace.GuideRequested += topic => ShowTool(new GuideViewModel(this) { Topic = topic });
         workspace.TestRequested += async (package, transform) => await SandboxViewModel.RunAsync(this, package, transform);

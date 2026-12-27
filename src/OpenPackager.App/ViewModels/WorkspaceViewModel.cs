@@ -21,6 +21,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     private ChangeTracker tracker = null!;
     private readonly Stack<string> undo = new(), redo = new();
     private string snapshot = "";
+    /// <summary>The package as it was after the last step.</summary>
+    public string State => snapshot;
     private int validation;
 
     public WorkspaceViewModel(PackageDocument document, IShell shell)
@@ -123,7 +125,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial IReadOnlyList<PageGroup> Groups { get; set; } = [];
     /// <summary>Whether the guide is open next to the page.</summary>
     [ObservableProperty] public partial bool ShowsGuide { get; set; }
-    [RelayCommand] private void ToggleGuide() => ShowsGuide = !ShowsGuide;
+    [RelayCommand] private void ToggleGuide() { ShowsGuide = !ShowsGuide; if (ShowsGuide) ShowsAssistant = false; }
+    /// <summary>Whether the assistant is open next to the page. It shares the place with the guide.</summary>
+    [ObservableProperty] public partial bool ShowsAssistant { get; set; }
+    [RelayCommand] private void ToggleAssistant() { ShowsAssistant = !ShowsAssistant; if (ShowsAssistant) ShowsGuide = false; }
+    [ObservableProperty] public partial PackageAssistantViewModel? Assistant { get; set; }
     public GuideTopic? GuideTopic => Guide.Find(CurrentPage?.Key);
     /// <summary>Asks for the whole guide, starting at a topic.</summary>
     public event Action? CompanyRequested;
@@ -426,6 +432,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         settle.Stop();
+        Assistant?.Runner.Close();
         recovery.Dispose();
         tracker.Dispose();
         Document.Dispose();

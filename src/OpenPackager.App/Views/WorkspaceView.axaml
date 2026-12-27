@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.WorkspaceView"
-             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi" x:DataType="vm:WorkspaceViewModel">
+             xmlns:v="using:OpenPackager.App.Views" xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi" x:DataType="vm:WorkspaceViewModel">
   <Grid ColumnDefinitions="264,*">
     <DockPanel Margin="10,4,10,0">
       <c:Field DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding CanFilter}" c:TourLayer.Id="filter">
@@ -53,9 +53,11 @@
             <ScrollViewer><c:GuideText Margin="18,6,18,10" Text="{Binding GuideTopic.Text, FallbackValue=''}" /></ScrollViewer>
           </DockPanel>
         </Border>
+        <Border DockPanel.Dock="Right" Classes="card flush" Width="360" Margin="20,0,0,0" IsVisible="{Binding ShowsAssistant}"><v:PackageAssistantView DataContext="{Binding Assistant}" /></Border>
         <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,18">
           <DockPanel>
             <Button DockPanel.Dock="Right" c:TourLayer.Id="guide" Classes="quiet" VerticalAlignment="Center" Command="{Binding ToggleGuideCommand}" IsVisible="{Binding !ShowsGuide}" ToolTip.Tip="How this page works"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Help}" /><TextBlock Text="Guide" /></StackPanel></Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" VerticalAlignment="Center" Command="{Binding ToggleAssistantCommand}" IsVisible="{Binding !ShowsAssistant}" ToolTip.Tip="Ask about this package, or say what to change"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Assistant}" /><TextBlock Text="Assistant" /></StackPanel></Button>
             <TextBlock Classes="title" Text="{Binding CurrentPage.Title}" />
           </DockPanel>
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Description}" />

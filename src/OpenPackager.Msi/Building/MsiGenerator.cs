@@ -87,11 +87,12 @@ public sealed partial class MsiGenerator
 
     // ---- Sequences -------------------------------------------------------------------------------------------------
 
+    // The older version is removed inside the transaction, so that it comes back when the new one cannot be installed.
     private static readonly (string Action, int Number, string? Condition)[] StandardExecute =
     [
         ("FindRelatedProducts", 25, null), ("AppSearch", 50, null), ("LaunchConditions", 100, null), ("ValidateProductID", 700, null),
         ("CostInitialize", 800, null), ("FileCost", 900, null), ("CostFinalize", 1000, null), ("MigrateFeatureStates", 1200, null),
-        ("InstallValidate", 1400, null), ("RemoveExistingProducts", 1450, null), ("InstallInitialize", 1500, null), ("ProcessComponents", 1600, null),
+        ("InstallValidate", 1400, null), ("InstallInitialize", 1500, null), ("RemoveExistingProducts", 1510, null), ("ProcessComponents", 1600, null),
         ("UnpublishFeatures", 1800, null), ("StopServices", 1900, "VersionNT"), ("DeleteServices", 2000, "VersionNT"), ("RemoveRegistryValues", 2600, null),
         ("RemoveShortcuts", 3200, null), ("RemoveEnvironmentStrings", 3300, null), ("RemoveFiles", 3500, null), ("RemoveFolders", 3600, null),
         ("CreateFolders", 3700, null), ("InstallFiles", 4000, null), ("CreateShortcuts", 4500, null), ("WriteRegistryValues", 5000, null),
@@ -409,9 +410,11 @@ public sealed partial class MsiGenerator
         installAnchor = Names.MsiIdentifier(id);
     }
 
-    private void AddRemoveCommand(string id, string command, string condition)
+    /// <param name="restore">Brings it back when the removal fails or is cancelled, also when a newer version cannot be installed after it.</param>
+    private void AddRemoveCommand(string id, string command, string condition, string? restore = null, bool hide = false)
     {
         EnsureStandardAction("RemoveFiles");
+        if (restore is not null) AddCommand(id + "_back", restore, condition, "RemoveFiles", before: true, ignoreExitCode: true, hide, extraType: 0x100);
         AddCommand(id, command, condition, "RemoveFiles", before: true, ignoreExitCode: true);
     }
 
@@ -428,18 +431,25 @@ public sealed partial class MsiGenerator
         const string install = "NOT Installed", remove = "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
         // Before any files, because permissions can name these accounts.
         string? anchor = null;
-        void AddAccountCommand(string id, string command, string condition, bool ignoreExitCode = false, bool hide = false)
+        void AddAccountCommand(string id, string command, string condition, bool ignoreExitCode = false, bool hide = false, int extraType = 0)
         {
             EnsureStandardAction("InstallInitialize");
-            AddCommand(id, command, condition, anchor ?? "InstallInitialize", false, ignoreExitCode, hide);
+            AddCommand(id, command, condition, anchor ?? "InstallInitialize", false, ignoreExitCode, hide, extraType);
             anchor = Names.MsiIdentifier(id);
         }
+        // A failed installation takes its accounts back, but never one that was there before. The mark in the registry tells them apart.
+        static string Mark(string id) => "HKLM:\\SOFTWARE\\OpenPackagerNew-" + Names.MsiIdentifier(id);
+        void AddNewAccount(string id, string command, string remove, bool hide, params string[] arguments)
+        {
+            AddAccountCommand(id + "_undo", PowerShell("if (Test-Path <1>) { " + remove + "; Remove-Item <1> }", arguments[0], Mark(id)), install, ignoreExitCode: true, extraType: 0x100);
+            AddAccountCommand(id, PowerShell("$ErrorActionPreference='Stop'; Remove-Item <9> -ErrorAction Ignore; " + command, [.. arguments, .. Enumerable.Repeat("", 9 - arguments.Length), Mark(id)]), install, hide: hide);
+        }
         foreach (var g in project.Groups)
-            AddAccountCommand("group_" + g.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalGroup -Name <0> -ErrorAction SilentlyContinue)) { New-LocalGroup -Name <0> -Description <1> }", g.Name, g.Description), install);
+            AddNewAccount("group_" + g.Id, "if (-not (Get-LocalGroup -Name <0> -ErrorAction SilentlyContinue)) { New-LocalGroup -Name <0> -Description <1>; New-Item <9> }", "Remove-LocalGroup -Name <0>", false, g.Name, g.Description);
         foreach (var u in project.Users)
         {
             var password = u.Password.Length > 0 ? "-Password (ConvertTo-SecureString <1> -AsPlainText -Force)" + (u.PasswordNeverExpires ? " -PasswordNeverExpires" : "") : "-NoPassword";
-            AddAccountCommand("user_" + u.Id, PowerShell("$ErrorActionPreference='Stop'; if (-not (Get-LocalUser -Name <0> -ErrorAction SilentlyContinue)) { New-LocalUser -Name <0> -FullName <2> -Description <3> " + password + " }", u.Name, u.Password, u.FullName, u.Description), install, hide: u.Password.Length > 0);
+            AddNewAccount("user_" + u.Id, "if (-not (Get-LocalUser -Name <0> -ErrorAction SilentlyContinue)) { New-LocalUser -Name <0> -FullName <2> -Description <3> " + password + "; New-Item <9> }", "Remove-LocalUser -Name <0>", u.Password.Length > 0, u.Name, u.Password, u.FullName, u.Description);
             var number = 0;
             foreach (var group in ProjectResolver.Split(u.Groups)) AddMember($"user_{u.Id}_{++number}", group, u.Name);
             if (u.RemoveOnUninstall) AddRemoveCommand("user_" + u.Id + "_rm", PowerShell("Remove-LocalUser -Name <0>", u.Name), remove);
@@ -450,6 +460,8 @@ public sealed partial class MsiGenerator
             foreach (var member in ProjectResolver.Split(g.Members)) AddMember($"group_{g.Id}_{++number}", g.Name, member);
             if (g.RemoveOnUninstall) AddRemoveCommand("group_" + g.Id + "_rm", PowerShell("Remove-LocalGroup -Name <0>", g.Name), remove);
         }
+        foreach (var id in project.Groups.Select(g => "group_" + g.Id).Concat(project.Users.Select(u => "user_" + u.Id)))
+            AddAccountCommand(id + "_done", PowerShell("Remove-Item <0> -ErrorAction Ignore", Mark(id)), install, ignoreExitCode: true, extraType: 0x200);
         void AddMember(string id, string group, string member) =>
             AddAccountCommand(id, PowerShell("Add-LocalGroupMember -Group <0> -Member <1>", group, member), install, ignoreExitCode: true);
     }
@@ -491,8 +503,9 @@ public sealed partial class MsiGenerator
             using X509Certificate2 certificate = ProjectResolver.LoadCertificate(c.SourcePath, c.Password);
             var delete = $"{tool} -delstore {store} {certificate.Thumbprint}";
             AddInstallCommand(file + "_undo", delete, $"${component}=3 AND NOT Installed", ignoreExitCode: true, extraType: 0x100);
-            AddInstallCommand(file + "_add", isPfx ? $"{tool} -f -p \"{MsiText.Escape(c.Password)}\" -importpfx {store} \"[#{file}]\"" : $"{tool} -addstore -f {store} \"[#{file}]\"", $"${component}=3", hide: isPfx);
-            if (c.RemoveOnUninstall) AddRemoveCommand(file + "_rm", delete, $"${component}=2");
+            var add = isPfx ? $"{tool} -f -p \"{MsiText.Escape(c.Password)}\" -importpfx {store} \"[#{file}]\"" : $"{tool} -addstore -f {store} \"[#{file}]\"";
+            AddInstallCommand(file + "_add", add, $"${component}=3", hide: isPfx);
+            if (c.RemoveOnUninstall) AddRemoveCommand(file + "_rm", delete, $"${component}=2", add, isPfx);
         }
     }
 
@@ -513,9 +526,11 @@ public sealed partial class MsiGenerator
             var (file, component) = inf ?? throw new BuildException($"Driver file not found: {d.InfPath}");
             var id = Names.MsiIdentifier("driver_" + d.Id);
             // pnputil returns 3010 when a restart is needed and 259 when no device is present; neither is a failure.
-            AddInstallCommand(id, PowerShell("& ($env:SystemRoot + '\\System32\\pnputil.exe') /add-driver <0>" + (d.InstallOnDevices ? " /install" : "") + "; if ($LASTEXITCODE -in 0,259,3010) { exit 0 } else { exit $LASTEXITCODE }", $"[#{file}]"), $"${component}=3");
-            if (d.RemoveOnUninstall)
-                AddRemoveCommand(id + "_rm", PowerShell("Get-WindowsDriver -Online | Where-Object { (Split-Path $_.OriginalFileName -Leaf) -eq <0> -and $_.ProviderName -ne 'Microsoft' } | ForEach-Object { pnputil.exe /delete-driver $_.Driver /uninstall }", Path.GetFileName(d.InfPath)), $"${component}=2");
+            var add = PowerShell("& ($env:SystemRoot + '\\System32\\pnputil.exe') /add-driver <0>" + (d.InstallOnDevices ? " /install" : "") + "; if ($LASTEXITCODE -in 0,259,3010) { exit 0 } else { exit $LASTEXITCODE }", $"[#{file}]");
+            var delete = PowerShell("Get-WindowsDriver -Online | Where-Object { (Split-Path $_.OriginalFileName -Leaf) -eq <0> -and $_.ProviderName -ne 'Microsoft' } | ForEach-Object { pnputil.exe /delete-driver $_.Driver /uninstall }", Path.GetFileName(d.InfPath));
+            AddInstallCommand(id + "_undo", delete, $"${component}=3 AND NOT Installed", ignoreExitCode: true, extraType: 0x100);
+            AddInstallCommand(id, add, $"${component}=3");
+            if (d.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, $"${component}=2", add);
         }
     }
 
@@ -545,7 +560,7 @@ public sealed partial class MsiGenerator
             var delete = $"{tool} /Delete /F /TN \"{t.Name}\"";
             AddInstallCommand(id + "_undo", delete, "NOT Installed", ignoreExitCode: true, extraType: 0x100);
             AddInstallCommand(id, command.ToString(), component is null ? "NOT Installed OR REINSTALL" : $"${component}=3", hide: t.Password.Length > 0);
-            if (t.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2");
+            if (t.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2", command.ToString(), t.Password.Length > 0);
         }
     }
 
@@ -570,7 +585,7 @@ public sealed partial class MsiGenerator
             AddInstallCommand(id + "_old", delete, condition, ignoreExitCode: true);
             AddInstallCommand(id + "_undo", delete, "NOT Installed", ignoreExitCode: true, extraType: 0x100);
             AddInstallCommand(id, add, condition);
-            if (r.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2");
+            if (r.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, component is null ? "REMOVE=\"ALL\"" : $"${component}=2", add);
         }
     }
 

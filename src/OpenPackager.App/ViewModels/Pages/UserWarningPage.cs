@@ -47,17 +47,8 @@ public sealed partial class UserWarningPage : PageViewModel
         set
         {
             if (value == Settings.Enabled) return;
-            // A warning that nobody has designed yet starts with the company's look.
-            if (value && Settings.LogoPath.Length == 0 && !Settings.LogoInPackage && Settings.Accent == new UserWarning().Accent) Try(CompanySettings.Personal);
-            // A build puts the administrator's choice into projects. An opened package has to get it here.
-            if (value && Workspace.Document is MsiDocument) Try(shared);
+            if (value) CompanySettings.StartWarning(Settings, Workspace.Document is MsiDocument);
             Settings.Enabled = value;
-
-            void Try(CompanySettings company)
-            {
-                try { company.ApplyTo(Settings); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Shell.Notify($"The company logo could not be used. {ex.Message}"); }
-            }
         }
     }
     [RelayCommand] private void TurnOn() => IsOn = true;

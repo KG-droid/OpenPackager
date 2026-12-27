@@ -123,6 +123,15 @@ namespace OpenPackager.App.Views
             PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) Box.Focus(); };
         }
     }
+    public partial class ModelRunnerView : UserControl { public ModelRunnerView() => InitializeComponent(); }
+    public partial class PackageAssistantView : UserControl
+    {
+        public PackageAssistantView()
+        {
+            InitializeComponent();
+            Scroll.ScrollChanged += (_, e) => { if (e.ExtentDelta.Y > 0) Scroll.ScrollToEnd(); };
+        }
+    }
     public partial class MirrorReportView : UserControl { public MirrorReportView() => InitializeComponent(); }
     public partial class CaptureView : UserControl { public CaptureView() => InitializeComponent(); }
 

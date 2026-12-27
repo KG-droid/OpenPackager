@@ -78,6 +78,15 @@ public sealed record CompanySettings
         return path;
     }
 
+    /// <summary>Gives a warning that is about to be turned on the company's look.</summary>
+    /// <param name="opened">Whether it is in a package that was opened. A build puts the administrator's choice into projects, but an opened package has to get it here.</param>
+    public static void StartWarning(UserWarning warning, bool opened)
+    {
+        if (warning.LogoPath.Length == 0 && !warning.LogoInPackage && warning.Accent == new UserWarning().Accent) Try(() => Personal);
+        if (opened) Try(() => Shared);
+        void Try(Func<CompanySettings> company) { try { company().ApplyTo(warning); } catch (Exception e) when (e is BuildException or IOException or UnauthorizedAccessException) { } }
+    }
+
     /// <summary>Gives a warning this look, where there is one.</summary>
     public void ApplyTo(UserWarning warning)
     {
