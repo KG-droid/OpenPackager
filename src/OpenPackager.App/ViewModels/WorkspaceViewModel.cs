@@ -230,7 +230,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public void RefreshChoices()
     {
-        var files = Model.Files.Select(f => new Choice(f.Id, f.Name, Model.GetDisplayPath(f.DirectoryId))).ToList();
+        var shown = Model.Files.Select(f => f.DirectoryId).Distinct().ToDictionary(id => id, Model.GetDisplayPath);
+        var files = Model.Files.Select(f => new Choice(f.Id, f.Name, shown[f.DirectoryId])).ToList();
         foreach (var source in Model.FolderSources)
             files.AddRange(ProjectResolver.EnumerateFiles(source, Paths.Resolve(source.SourceFolder)).Take(5000).Select(p => new Choice(ProjectResolver.FolderFileId(source, p), p.Replace('/', '\\'), Model.GetDisplayPath(source.DirectoryId))));
         var programs = files.Where(f => f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).ToList();

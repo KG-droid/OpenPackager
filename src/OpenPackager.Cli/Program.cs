@@ -170,7 +170,7 @@ async Task<int> Run(string[] args)
         {
             using var document = OpenPackage(line.Next("package"));
             var folder = Path.GetFullPath(line.Next("folder"));
-            string Target(FileItem f) => Path.Combine([folder, .. document.Model.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root && !(document is MsixDocument && d.Id == PackageProject.InstallDirId)).Select(d => Names.FileSystemSafe(d.Label())), Names.FileSystemSafe(f.Name)]);
+            string Target(FileItem f) => Path.Combine([folder, .. document.Model.GetFolderNames(f.DirectoryId).Skip(document is MsixDocument && document.Model.GetDirectoryChain(f.DirectoryId).Any(d => d.Id == PackageProject.InstallDirId) ? 1 : 0).Select(Names.FileSystemSafe), Names.FileSystemSafe(f.Name)]);
             if (document is MsiDocument msi) msi.ExtractFiles(Target, cancel.Token); else ((MsixDocument)document).ExtractFiles(Target);
             Console.WriteLine($"Extracted {document.Model.Files.Count} files to {folder}");
             return 0;

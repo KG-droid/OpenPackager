@@ -414,6 +414,8 @@ public sealed class MsiDocument : PackageDocument
             file.KeepOnUninstall = (flags & 0x10) != 0 && !removed.Contains(Names.MsiIdentifier(MsiGenerator.UninstallFolderPrefix + file.Id));
         }
         foreach (var value in project.Registry) value.KeepOnUninstall = (componentFlags.GetValueOrDefault(value.ComponentId ?? "") & 0x10) != 0;
+        PlaceSetFolders(project);
+        JoinSameFolders(project);
         MergeDuplicateFiles(project, notes);
         var paths = project.Files.ToDictionary(f => f.Id, f => Path.Combine("files", Path.Combine([.. project.GetDirectoryChain(f.DirectoryId).Where(d => d.Id != DirectoryExtensions.Root).Select(d => Names.FileSystemSafe(d.Label() is "" or "." ? d.Id : d.Label())), Names.FileSystemSafe(f.Name)])));
         ExtractFiles(f => paths.TryGetValue(f.Id, out var path) ? Path.Combine(folder, path) : null, cancellationToken, WorkProgress.Part(progress, 0, 0.97));
@@ -572,6 +574,39 @@ public sealed class MsiDocument : PackageDocument
         if (custom.Count > 0) notes.Add($"These tables of the original authoring tool were left out: {string.Join(", ", custom)}.");
     }
 
+    /// <summary>Puts the folders whose place is decided by a custom action where they belong. The project then needs that action no more.</summary>
+    private static void PlaceSetFolders(PackageProject project)
+    {
+        foreach (var (directory, path) in project.Directories.Select(d => (d, project.FindSetPath(d))).Where(p => p.Item2 is not null).ToList())
+        {
+            foreach (var action in project.CustomActions.Where(a => a.Kind is CustomActionKind.SetDirectory or CustomActionKind.SetProperty && (a.Source == directory.Id || a.Source == DirectoryExtensions.Root && a.Target == $"[{directory.Id}]")).ToList()) project.CustomActions.Remove(action);
+            var at = path!.LastIndexOf('\\');
+            var parent = project.GetOrAddDirectory(path[..at]);
+            if (project.Directories.FirstOrDefault(d => d != directory && d.ParentId == parent.Id && d.Name.Equals(path[(at + 1)..], StringComparison.OrdinalIgnoreCase)) is { } same)
+            {
+                // Keep the one with the name that people use on the command line.
+                foreach (var child in project.Directories.Where(d => d.ParentId == same.Id)) child.ParentId = directory.Id;
+                project.Directories.Remove(same);
+                RenameDirectory(project, same.Id, directory.Id);
+            }
+            (directory.ParentId, directory.Name) = (parent.Id, path[(at + 1)..]);
+        }
+    }
+
+    /// <summary>A folder with the name "." is the same place as the one around it. The project needs only one of them.</summary>
+    private static void JoinSameFolders(PackageProject project)
+    {
+        foreach (var directory in project.Directories.Where(d => d.Name == ".").ToList())
+        {
+            if (project.Directories.FirstOrDefault(d => d.Id == directory.ParentId) is not { } parent || project.GetSameFolder(directory) == directory || project.CustomActions.Any(a => a.Source == directory.Id || a.Source == parent.Id)) continue;
+            var (kept, gone) = WellKnownFolders.Find(parent.Id) is null ? (directory, parent) : (parent, directory);
+            if (gone.Id == PackageProject.InstallDirId) continue;
+            if (kept == directory) (directory.Name, directory.ParentId) = (parent.Name, parent.ParentId);
+            project.Directories.Remove(gone);
+            RenameDirectory(project, gone.Id, kept.Id);
+        }
+    }
+
     private static void RenameDirectory(PackageProject project, string from, string to)
     {
         foreach (var d in project.Directories) { if (d.Id == from) d.Id = to; if (d.ParentId == from) d.ParentId = to; }
@@ -581,7 +616,7 @@ public sealed class MsiDocument : PackageDocument
         foreach (var p in project.Permissions.Where(p => p.TargetId == from)) p.TargetId = to;
         foreach (var r in project.Registry) r.Value = r.Value.Replace($"[{from}]", $"[{to}]");
         foreach (var e in project.Environment) e.Value = e.Value.Replace($"[{from}]", $"[{to}]");
-        foreach (var a in project.CustomActions) { if (a.Source == from) a.Source = to; a.Target = a.Target.Replace($"[{from}]", $"[{to}]"); }
+        foreach (var a in project.CustomActions) { a.Condition = System.Text.RegularExpressions.Regex.Replace(a.Condition, $@"(?<![\w.]){System.Text.RegularExpressions.Regex.Escape(from)}(?![\w.])", to); if (a.Source == from) a.Source = to; a.Target = a.Target.Replace($"[{from}]", $"[{to}]"); }
     }
 
     public override void Dispose()

@@ -173,6 +173,8 @@ The folders on the left are places on the computer you install on. The one with 
 
 In a package you opened, you can take out just the files you need. Select them, with Ctrl or Shift for several, then right-click and choose **Extract**. The search box finds a file in any folder.
 
+In an MSI made with Advanced Installer, the program's own folder (its Application Folder, `APPDIR`) is shown where it really goes, such as `Program Files\Contoso\App`. A custom action of the package decides that place, so change it on the Custom actions page, in `SET_APPDIR`. When you import the package into a project, it becomes an ordinary folder. If the place depends on the computer, the folder keeps the name it has in the package. InstallShield and WiX sometimes list one folder twice, one inside the other. The app shows those as one.
+
 ## Junctions and symlinks <!-- links -->
 
 A link shows a folder or file in a second place, without a copy. A common use: a program insists on keeping its data in Program Files, and you want it in ProgramData or on another drive. MSI only.

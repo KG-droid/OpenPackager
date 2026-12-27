@@ -323,6 +323,74 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task An_application_folder_is_shown_where_it_is_installed() => Run(async () =>
+    {
+        // Advanced Installer writes packages like this one.
+        File.WriteAllText(Path.Combine(folder, "readme.txt"), "text");
+        var project = PackageProject.CreateNew("Contoso Desk", "Contoso");
+        var install = project.Directories.Single(d => d.Id == PackageProject.InstallDirId);
+        (install.Id, install.ParentId, install.Name) = ("APPDIR", DirectoryExtensions.Root, "APPDIR");
+        foreach (var d in project.Directories.Where(d => d.Id == "ProgramFiles64Folder").ToList()) project.Directories.Remove(d);
+        var assets = project.GetOrAddChild("APPDIR", "Assets");
+        foreach (var (id, directory) in new[] { ("readme.txt", "APPDIR"), ("logo.txt", assets.Id) }) project.Files.Add(new() { Id = id, Name = id, DirectoryId = directory, SourcePath = Path.Combine(folder, "readme.txt") });
+        project.CustomActions.Add(new() { Id = "SET_APPDIR", Name = "SET_APPDIR", Kind = CustomActionKind.SetProperty, Source = "APPDIR", Target = @"[ProgramFilesFolder][Manufacturer]\[ProductName]", Condition = "APPDIR=\"\"", Timing = CustomActionTiming.Immediate, Sequence = CustomActionSequence.Both, Position = ActionPosition.Before, Anchor = "CostFinalize" });
+        project.Formats = PackageFormats.Msi;
+        var path = Path.Combine(folder, "appdir.msi");
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = path, Validate = false });
+
+        var (window, main) = Open();
+        main.Show(MsiDocument.Open(path));
+        main.Workspace!.NavigateTo("files");
+        await Shoot(window, "files-appdir");
+        var page = Assert.IsType<FilesPage>(main.Workspace.CurrentPage);
+        var root = Assert.Single(page.Roots);
+        Assert.Equal(("Program Files (x86)", "Contoso", "Contoso Desk", "Assets"), (root.Name, root.Children[0].Name, root.Children[0].Children[0].Name, root.Children[0].Children[0].Children[0].Name));
+        Assert.Equal("APPDIR", page.SelectedFolder!.Id);
+        Assert.Equal(@"Program Files (x86)\Contoso\Contoso Desk", page.FolderPath);
+        Assert.False(page.RenameFolderCommand.CanExecute(null));
+
+        // The folders above are not in the package. One that gets a file joins it, and the rest stays in place.
+        page.SelectedFolder = root.Children[0];
+        Assert.Equal(@"Program Files (x86)\Contoso", page.FolderPath);
+        Assert.False(page.RemoveFolderCommand.CanExecute(null));
+        page.AddPaths([Path.Combine(folder, "readme.txt")]);
+        await Shoot(window, "files-appdir-added");
+        var company = Assert.Single(Assert.Single(page.Roots).Children);
+        Assert.NotNull(company.Item);
+        Assert.Equal("APPDIR", Assert.Single(company.Children).Id);
+        Assert.Equal(1, company.FileCount);
+        main.Workspace.IsDirty = false;
+    });
+
+    [Fact]
+    public Task Two_folders_for_one_place_are_shown_as_one() => Run(async () =>
+    {
+        // InstallShield puts INSTALLDIR inside the program's folder, with the name ".".
+        File.WriteAllText(Path.Combine(folder, "readme.txt"), "text");
+        var project = PackageProject.CreateNew("Contoso Desk", "Contoso");
+        var install = project.Directories.Single(d => d.Id == PackageProject.InstallDirId);
+        var assets = project.GetOrAddChild(install.Id, "Assets");
+        project.Directories.Add(new() { Id = "DESK", ParentId = install.ParentId, Name = "Desk" });
+        (install.ParentId, install.Name) = ("DESK", ".");
+        foreach (var (id, directory) in new[] { ("one.txt", install.Id), ("two.txt", "DESK"), ("logo.txt", assets.Id) }) project.Files.Add(new() { Id = id, Name = id, DirectoryId = directory, SourcePath = Path.Combine(folder, "readme.txt") });
+        project.Formats = PackageFormats.Msi;
+        var path = Path.Combine(folder, "same.msi");
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = path, Validate = false });
+
+        var (window, main) = Open();
+        main.Show(MsiDocument.Open(path));
+        main.Workspace!.NavigateTo("files");
+        await Shoot(window, "files-same");
+        var page = Assert.IsType<FilesPage>(main.Workspace.CurrentPage);
+        var desk = page.SelectedFolder!;
+        Assert.Equal(("Desk", 2, PackageProject.InstallDirId), (desk.Name, desk.FileCount, desk.Id));
+        Assert.Equal("Assets", Assert.Single(desk.Children).Name);
+        Assert.Equal(["one.txt", "two.txt"], page.Rows.Select(r => r.Name));
+        Assert.Same(desk, FilesPage.Find(page.Roots, "DESK"));
+        main.Workspace.IsDirty = false;
+    });
+
+    [Fact]
     public Task A_link_leads_to_another_folder() => Run(async () =>
     {
         var (window, main) = Open();

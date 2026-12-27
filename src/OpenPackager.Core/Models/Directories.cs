@@ -79,9 +79,74 @@ public static class DirectoryExtensions
 
     /// <summary>A readable path such as "Program Files\Contoso\App".</summary>
     public static string GetDisplayPath(this PackageProject project, string id) =>
-        project.GetDirectoryChain(id) is { Count: > 0 } chain
-            ? string.Join('\\', chain.Select(Label).Where(l => l.Length > 0 && l != "."))
-            : WellKnownFolders.Find(id)?.DisplayName ?? id;
+        project.GetFolderNames(id) is { Count: > 0 } names ? string.Join('\\', names) : WellKnownFolders.Find(id)?.DisplayName ?? (project.Directories.Any(d => d.Id == id) ? "" : id);
+
+    /// <summary>The names of the folders on the computer from the top down, for example ["Program Files", "Contoso", "App"].</summary>
+    public static IReadOnlyList<string> GetFolderNames(this PackageProject project, string id)
+    {
+        var names = new List<string>();
+        foreach (var directory in project.GetDirectoryChain(id))
+        {
+            if (project.FindSetPath(directory) is { } path)
+            {
+                var parts = path.Split('\\');
+                names = [WellKnownFolders.Find(parts[0])!.DisplayName, .. parts.Skip(1)];
+            }
+            else if (directory.Label() is var name and not ("" or ".")) names.Add(name);
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// Where a folder of an opened package really goes when a custom action decides that, such as <c>ProgramFiles64Folder\Contoso\App</c>. Advanced Installer does this
+    /// with its application folder: the table only has a folder without a place. Null when the table is right, or when the place depends on the computer.
+    /// </summary>
+    public static string? FindSetPath(this PackageProject project, DirectoryItem directory)
+    {
+        if (!directory.IsImported || directory.Id == Root || WellKnownFolders.Find(directory.Id) is not null) return null;
+        string? found = null;
+        foreach (var action in project.CustomActions)
+        {
+            if (action.Source != directory.Id || !action.IsImported || action.Kind is not (CustomActionKind.SetDirectory or CustomActionKind.SetProperty) || action.Sequence == CustomActionSequence.NotScheduled) continue;
+            // Only when nothing but the folder on the command line changes the outcome.
+            var condition = action.Condition.Replace(" ", "");
+            if (condition.Length > 0 && condition != directory.Id + "=\"\"" && !condition.Equals("NOTInstalled", StringComparison.OrdinalIgnoreCase)) continue;
+            if (project.ResolveFolder(action.Target) is not { } path) continue;
+            if (found is not null && !found.Equals(path, StringComparison.OrdinalIgnoreCase)) return null;
+            found = path;
+        }
+        return found;
+    }
+
+    /// <summary>Fills in the properties of the package in a path such as <c>[ProgramFilesFolder][Manufacturer]\[ProductName]</c>.</summary>
+    private static string? ResolveFolder(this PackageProject project, string target)
+    {
+        var end = target.IndexOf(']');
+        if (!target.StartsWith('[') || end < 0 || WellKnownFolders.Find(target[1..end]) is not { } root) return null;
+        var rest = target[(end + 1)..];
+        while (rest.IndexOf('[') is >= 0 and var start)
+        {
+            if (rest.IndexOf(']', start) is not (> 0 and var close)) return null;
+            var name = rest[(start + 1)..close];
+            var value = name switch
+            {
+                "ProductName" => project.Product.Name, "Manufacturer" => project.Product.Manufacturer, "ProductVersion" => project.Product.Version,
+                _ => project.Properties.FirstOrDefault(p => p.Name == name)?.Value ?? ""
+            };
+            if (value.Length == 0 || value.Contains('[')) return null;
+            rest = rest[..start] + value + rest[(close + 1)..];
+        }
+        var parts = rest.Split('\\', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 || parts.Any(p => p is "." or ".." || p.IndexOfAny(['/', ':', '*', '?', '"', '<', '>', '|', ']']) >= 0) ? null : root.Id + "\\" + string.Join('\\', parts);
+    }
+
+    /// <summary>The folder that this one is the same as. InstallShield and WiX put one with the name "." inside another, which means the same place on the computer.</summary>
+    public static DirectoryItem GetSameFolder(this PackageProject project, DirectoryItem directory)
+    {
+        var passed = new HashSet<string>();
+        while (directory.Name == "." && directory.ParentId is { } id && id != Root && WellKnownFolders.Find(directory.Id) is null && passed.Add(directory.Id) && project.Directories.FirstOrDefault(d => d.Id == id) is { } parent) directory = parent;
+        return directory;
+    }
 
     public static string Label(this DirectoryItem directory) =>
         directory.Id == Root ? "" : WellKnownFolders.Find(directory.Id)?.DisplayName ?? directory.Name;

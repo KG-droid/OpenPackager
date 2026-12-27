@@ -34,8 +34,8 @@ public class ComTests
         Assert.Contains("Scripting.FileSystemObject", content.Classes);
         Assert.Contains(content.Values, v => v.Root == RegistryRoot.ClassesRoot && v.Key.EndsWith("InprocServer32") && v.Value.Equals(file.SourcePath, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(known, before?.GetValue(null));
-        using var left = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\OpenPackager\Com");
-        Assert.True(left is null || left.SubKeyCount == 0);
+        // Other tests may be reading a library at the same moment.
+        Assert.True(SpinWait.SpinUntil(() => { using var left = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\OpenPackager\Com"); return left is null || left.SubKeyCount == 0; }, 20000));
         // The answer is remembered, because every build asks again.
         Assert.Same(content, ComReader.Read(file.SourcePath, PackageArchitecture.X64));
     }
