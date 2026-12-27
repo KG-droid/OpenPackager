@@ -1,7 +1,12 @@
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using OpenPackager.App.Controls;
+using OpenPackager.App.Services;
+using OpenPackager.App.ViewModels;
 using OpenPackager.App.ViewModels.Pages;
 using OpenPackager.Core.Models;
 
@@ -10,13 +15,13 @@ namespace OpenPackager.App.Views.Pages;
 /// <summary>Moves the details of a row below the list when the window is too narrow for both beside the tree.</summary>
 internal static class NarrowLayout
 {
+    /// <summary>Moves the details below the content when there is no room beside it, and keeps the pane as wide as the user made it.</summary>
     public static void Adapt(Grid grid, Border details)
     {
-        var width = grid.ColumnDefinitions[0].Width;
+        PaneWidth.Remember(grid);
         grid.SizeChanged += (_, e) =>
         {
             var narrow = e.NewSize.Width < 860;
-            grid.ColumnDefinitions[0].Width = narrow ? new(220) : width;
             Grid.SetColumn(details, narrow ? 2 : 3);
             Grid.SetRow(details, narrow ? 1 : 0);
             Grid.SetRowSpan(details, narrow ? 1 : 2);
@@ -27,12 +32,48 @@ internal static class NarrowLayout
     }
 }
 
+/// <summary>The pane on the left of a page can be dragged wider. It stays that way, also the next time the app starts.</summary>
+internal static class PaneWidth
+{
+    private const double Narrowest = 170;
+
+    public static void Remember(Grid grid)
+    {
+        var column = grid.ColumnDefinitions[0];
+        var usual = column.Width.Value;
+        var splitter = grid.Children.OfType<GridSplitter>().First();
+        column.MinWidth = Narrowest;
+        string Key() => grid.FindAncestorOfType<UserControl>()!.GetType().Name;
+        AppSettings? Settings() => (TopLevel.GetTopLevel(grid)?.DataContext as MainWindowViewModel)?.Settings;
+        void Fit()
+        {
+            // The content keeps at least half of the page.
+            column.MaxWidth = Math.Max(Narrowest, grid.Bounds.Width / 2);
+            var own = Settings()?.PaneWidths.GetValueOrDefault(Key()) ?? 0;
+            column.Width = new(Math.Clamp(own > 0 ? own : grid.Bounds.Width < 860 ? Math.Min(usual, 220) : usual, Narrowest, column.MaxWidth));
+        }
+        grid.SizeChanged += (_, _) => Fit();
+        void Keep(double width)
+        {
+            if (Settings() is not { } settings) return;
+            if (width > 0) settings.PaneWidths[Key()] = Math.Round(width); else settings.PaneWidths.Remove(Key());
+            settings.Save();
+        }
+        splitter.DragCompleted += (_, _) => Keep(column.ActualWidth);
+        splitter.KeyUp += (_, e) => { if (e.Key is Avalonia.Input.Key.Left or Avalonia.Input.Key.Right) Keep(column.ActualWidth); };
+        splitter.DoubleTapped += (_, _) => { Keep(0); Fit(); };
+    }
+}
+
 public partial class FilesView : UserControl
 {
     public FilesView()
     {
         InitializeComponent();
         NarrowLayout.Adapt(Layout, Details);
+        RowMenu.Attach(Folders, new RowAction("New folder", "Icon.FolderAdd", () => (DataContext as FilesPage)?.NewFolderCommand), new RowAction("Rename", "Icon.Edit", () => (DataContext as FilesPage)?.RenameFolderCommand),
+            new RowAction("Permissions", "Icon.Permissions", () => (DataContext as FilesPage)?.FolderPermissionsCommand, Shown: () => (DataContext as FilesPage)?.Workspace.ShowMsi == true), new RowAction("Remove", "Icon.Delete", () => (DataContext as FilesPage)?.RemoveFolderCommand));
+        RowMenu.Attach(Grid, new RowAction("Extract", "Icon.Open", () => (DataContext as FilesPage)?.ExtractSelectedCommand, Shown: () => (DataContext as FilesPage)?.IsPackage == true), new RowAction("Remove", "Icon.Delete", () => (DataContext as FilesPage)?.RemoveFilesCommand, RowMenu.Delete));
         Grid.SelectionChanged += (_, _) => { if (DataContext is FilesPage page) page.Selection = [.. Grid.SelectedItems.OfType<FileRow>()]; };
         Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && DataContext is FilesPage page) { page.RemoveFilesCommand.Execute(null); e.Handled = true; } };
         DragDrop.SetAllowDrop(DropArea, true);
@@ -66,6 +107,8 @@ public partial class RegistryView : UserControl
     {
         InitializeComponent();
         NarrowLayout.Adapt(Layout, Details);
+        RowMenu.Attach(Keys, new RowAction("New key", "Icon.FolderAdd", () => (DataContext as RegistryPage)?.NewKeyCommand), new RowAction("Rename", "Icon.Edit", () => (DataContext as RegistryPage)?.RenameKeyCommand), new RowAction("Remove", "Icon.Delete", () => (DataContext as RegistryPage)?.RemoveKeyCommand));
+        RowMenu.Attach(Grid, new RowAction("Remove", "Icon.Delete", () => (DataContext as RegistryPage)?.RemoveValuesCommand, RowMenu.Delete));
         Grid.SelectionChanged += (_, _) => { if (DataContext is RegistryPage page) page.Selection = [.. Grid.SelectedItems.OfType<RegistryItem>()]; };
         Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && DataContext is RegistryPage page) { page.RemoveValuesCommand.Execute(null); e.Handled = true; } };
         DragDrop.SetAllowDrop(this, true);
@@ -88,6 +131,8 @@ public partial class SetupUiView : UserControl
         InitializeComponent();
         Preview.PropertyChanged += (_, e) => { if (e.Property == DataContextProperty) ShowCaption(); };
         Preview.LayoutUpdated += (_, _) => ShowCaption();
+        RowMenu.Attach(PageList, new RowAction("Move up", "Icon.Up", () => (DataContext as SetupUiPage)?.MovePageUpCommand, Shown: () => (DataContext as SetupUiPage)?.CanMove == true), new RowAction("Move down", "Icon.Down", () => (DataContext as SetupUiPage)?.MovePageDownCommand, Shown: () => (DataContext as SetupUiPage)?.CanMove == true),
+            new RowAction("Remove", "Icon.Delete", () => (DataContext as SetupUiPage)?.RemovePageCommand, Shown: () => (DataContext as SetupUiPage)?.CanMove == true));
     }
 
     private void ShowCaption() { if (DataContext is SetupUiPage page && page.Expand(page.Caption) is var text && WindowCaption.Text != text) WindowCaption.Text = text; }
@@ -101,6 +146,8 @@ public partial class TablesView : UserControl
     public TablesView()
     {
         InitializeComponent();
+        PaneWidth.Remember(Layout);
+        RowMenu.Attach(Grid, new RowAction("Copy to a new row", "Icon.Copy", () => page?.CopyRowCommand), new RowAction("Remove", "Icon.Delete", () => page?.RemoveRowCommand, RowMenu.Delete));
         Grid.KeyDown += (_, e) => { if (e.Key == Key.Delete && page?.SelectedRow is not null) { page.RemoveRowCommand.Execute(null); e.Handled = true; } };
         Search.KeyDown += (_, e) => { if (e.Key == Key.Escape && page is { IsSearching: true }) { page.SearchText = ""; e.Handled = true; } };
         DetachedFromVisualTree += (_, _) => { if (page is not null) page.PropertyChanged -= OnPage; };
@@ -199,4 +246,40 @@ public partial class UserWarningView : UserControl
     }
 
     private void OnAccent(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (page is not null && sender is Control { DataContext: string color }) page.Settings.Accent = color; }
+}
+
+public partial class StoreSearchView : UserControl
+{
+    public StoreSearchView()
+    {
+        InitializeComponent();
+        Words.KeyDown += (_, e) => { if (e.Key == Key.Enter && DataContext is BrowserExtensionsPage page) { page.BrowseCommand.Execute(ExtensionSource.ChromeWebStore); e.Handled = true; } };
+        if (Open.Flyout is Avalonia.Controls.Primitives.PopupFlyoutBase flyout) flyout.Opened += (_, _) => Words.Focus();
+    }
+}
+
+public partial class BrowserExtensionsView : UserControl
+{
+    private Window? window;
+
+    public BrowserExtensionsView()
+    {
+        InitializeComponent();
+        AttachedToVisualTree += (_, _) =>
+        {
+            window = TopLevel.GetTopLevel(this) as Window;
+            if (window is not null) window.Activated += OnActivated;
+            if (DataContext is BrowserExtensionsPage page) page.ReadClipboard = ReadClipboardAsync;
+        };
+        DetachedFromVisualTree += (_, _) => { if (window is not null) window.Activated -= OnActivated; };
+    }
+
+    private async void OnActivated(object? sender, EventArgs e) => await (DataContext is BrowserExtensionsPage page ? page.ReturnedAsync() : Task.CompletedTask);
+
+    private async Task<string?> ReadClipboardAsync()
+    {
+        // Another program can hold the clipboard for a moment.
+        try { return window?.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null; }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or TimeoutException) { return null; }
+    }
 }

@@ -10,6 +10,8 @@ public sealed partial class ProductInfo : ObservableObject
     [ObservableProperty] public partial string Manufacturer { get; set; } = "My Company";
     [ObservableProperty] public partial string Version { get; set; } = "1.0.0";
     [ObservableProperty] public partial string Description { get; set; } = "";
+    /// <summary>Shown under Comments in Windows' list of installed programs. Without any, an MSI shows the description there.</summary>
+    [ObservableProperty] public partial string Comments { get; set; } = "";
     [ObservableProperty] public partial PackageArchitecture Architecture { get; set; } = PackageArchitecture.X64;
     [ObservableProperty] public partial string IconPath { get; set; } = "";
     [ObservableProperty] public partial string HelpUrl { get; set; } = "";
@@ -30,6 +32,7 @@ public sealed partial class MsiSettings : ObservableObject
     [ObservableProperty] public partial bool AllowDowngrade { get; set; }
     [ObservableProperty] public partial bool AllowSameVersion { get; set; }
     [ObservableProperty] public partial FileReplacement FileReplacement { get; set; }
+    [ObservableProperty] public partial RestartBehavior Restart { get; set; }
     /// <summary>An earlier version of the package. A build warns about files that an upgrade from it would not replace.</summary>
     [ObservableProperty] public partial string PreviousPackage { get; set; } = "";
     [ObservableProperty] public partial string DowngradeMessage { get; set; } = "A newer version of [ProductName] is already installed.";
@@ -136,6 +139,7 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<DriverItem> Drivers { get; set; } = [];
     public ObservableCollection<FirewallRuleItem> FirewallRules { get; set; } = [];
     public ObservableCollection<BrowserExtensionItem> BrowserExtensions { get; set; } = [];
+    public ObservableCollection<ComLibraryItem> ComLibraries { get; set; } = [];
     /// <summary>Programs and services that are out of the way during the installation.</summary>
     public ObservableCollection<ClosingItem> Closing { get; set; } = [];
     public ObservableCollection<PrerequisiteItem> Prerequisites { get; set; } = [];
@@ -197,7 +201,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, Fixups, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, BrowserExtensions, Closing, Prerequisites, SetupLanguages, SetupTranslations
+        Applications, Capabilities, Fixups, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, BrowserExtensions, ComLibraries, Closing, Prerequisites, SetupLanguages, SetupTranslations
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, Distribution, SetupDesign, Warning];

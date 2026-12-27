@@ -126,6 +126,9 @@ public static class MsiReader
                     Root = l.Int("Root") switch { 0 => RegistryRoot.ClassesRoot, 1 => RegistryRoot.CurrentUser, 2 => RegistryRoot.LocalMachine, 3 => RegistryRoot.Users, _ => RegistryRoot.MachineOrUser }
                 });
 
+        foreach (var r in database.ReadTable("SelfReg"))
+            if (project.Files.FirstOrDefault(f => f.Id == r.Text("File_")) is { } file) project.ComLibraries.Add(new() { Id = "com_" + file.Id, IsImported = true, FileId = file.Id, FeatureId = file.FeatureId, Method = ComRegistration.SelfRegister, Cost = r.IntOrNull("Cost") });
+
         ReadCustomActions(database, project);
         ReadWarning(database, project);
         ReadClosing(project);
@@ -139,7 +142,7 @@ public static class MsiReader
         var values = database.ReadTable("Property").ToDictionary(r => r.Text("Property"), r => r.Text("Value"));
         string Get(string name) => values.GetValueOrDefault(name, "");
         var (p, m) = (project.Product, project.Msi);
-        p.Name = Get("ProductName"); p.Manufacturer = Get("Manufacturer"); p.Version = Get("ProductVersion"); p.Description = Get("ARPCOMMENTS");
+        p.Name = Get("ProductName"); p.Manufacturer = Get("Manufacturer"); p.Version = Get("ProductVersion"); p.Comments = Get("ARPCOMMENTS");
         p.HelpUrl = Get("ARPHELPLINK"); p.SupportPhone = Get("ARPHELPTELEPHONE"); p.AboutUrl = Get("ARPURLINFOABOUT"); p.UpdateUrl = Get("ARPURLUPDATEINFO");
         m.ProductCode = Get("ProductCode"); m.UpgradeCode = Get("UpgradeCode");
         m.DisableRemove = Get("ARPNOREMOVE").Length > 0; m.DisableModify = Get("ARPNOMODIFY").Length > 0; m.DisableRepair = Get("ARPNOREPAIR").Length > 0; m.HideFromInstalledApps = Get("ARPSYSTEMCOMPONENT").Length > 0;
@@ -147,6 +150,7 @@ public static class MsiReader
         m.Language = int.TryParse(Get("ProductLanguage"), out var language) ? language : 1033;
         // Any other value stays an ordinary property.
         if (Get("REINSTALLMODE") == MsiGenerator.AlwaysReplaceMode) { m.FileReplacement = FileReplacement.Always; values.Remove("REINSTALLMODE"); }
+        if (MsiGenerator.RestartValues.FirstOrDefault(r => r.Value == Get("REBOOT")) is { Value: not null } restart) { m.Restart = restart.Choice; values.Remove("REBOOT"); }
         var secure = ProjectResolver.Split(Get("SecureCustomProperties")).ToHashSet();
         var hidden = ProjectResolver.Split(Get("MsiHiddenProperties")).ToHashSet();
         foreach (var (name, value) in values.Where(v => !MsiGenerator.ManagedProperties.Contains(v.Key)).OrderBy(v => v.Key, StringComparer.OrdinalIgnoreCase))

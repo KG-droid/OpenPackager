@@ -2,10 +2,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Avalonia.Data.Converters;
 using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Controls;
 using OpenPackager.App.Services;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
+using OpenPackager.Msi;
 
 namespace OpenPackager.App.ViewModels.Pages;
 
@@ -61,7 +64,7 @@ public sealed partial class BrowserExtensionsPage : PageViewModel
     public BrowserExtensionsPage(WorkspaceViewModel workspace) : base(workspace)
     {
         Editor = new(Model.BrowserExtensions, () => new() { InChrome = true, InEdge = false }, e => $"{e.Name} {e.ExtensionId}")
-        { AddLabel = "Add extension", EmptyTitle = "No browser extensions", EmptyText = "Paste the address of an extension's page in the Chrome Web Store or Edge Add-ons, and the browser installs it by itself." };
+        { AddLabel = "Add extension", EmptyTitle = "No browser extensions", EmptyText = "Find an extension in the Chrome Web Store or Edge Add-ons, copy the address of its page, and the browser installs it by itself." };
         Editor.SelectionChanged += Watch;
     }
 
@@ -75,6 +78,40 @@ public sealed partial class BrowserExtensionsPage : PageViewModel
     public ListEditor<BrowserExtensionItem> Editor { get; }
     public override void Reveal(string itemId) => Editor.SelectById(itemId);
     public override void ProjectChanged() { base.ProjectChanged(); Describe(); }
+
+    // ---- Finding one in a store ----------------------------------------------------------------------------------------------
+
+    /// <summary>What to look for in the store.</summary>
+    [ObservableProperty] public partial string StoreWords { get; set; } = "";
+    /// <summary>Set by the view, which knows the window.</summary>
+    public Func<Task<string?>>? ReadClipboard { get; set; }
+    private string? clipboardBefore;
+    private bool isBrowsing;
+
+    /// <summary>The stores only let people search them, not programs, so this opens the browser and waits for the address of an extension.</summary>
+    [RelayCommand]
+    private async Task Browse(ExtensionSource store)
+    {
+        clipboardBefore = ReadClipboard is null ? null : await ReadClipboard();
+        isBrowsing = true;
+        Shell.OpenWebPage(BrowserExtensions.SearchPage(store, StoreWords));
+    }
+
+    /// <summary>Called when people come back to the window. An address that they copied in the meantime becomes an extension.</summary>
+    public async Task ReturnedAsync()
+    {
+        if (!isBrowsing || ReadClipboard is null || await ReadClipboard() is not { } text || text == clipboardBefore || BrowserExtensions.ParseAddress(text) is not { } found) return;
+        isBrowsing = false;
+        if (Model.BrowserExtensions.FirstOrDefault(e => e.ExtensionId == found.Id) is { } present) { Editor.SelectById(present.Id); return; }
+        var isEdge = found.Source == ExtensionSource.EdgeAddons;
+        var item = new BrowserExtensionItem { Id = "browserextension_" + Guid.NewGuid().ToString("N")[..8], Name = found.Name, ExtensionId = found.Id, Source = found.Source, InChrome = !isEdge, InEdge = isEdge };
+        Model.BrowserExtensions.Add(item);
+        Editor.SelectById(item.Id);
+        Shell.Notify($"Added {(item.Name.Length > 0 ? item.Name : "the extension")} from the address that you copied.");
+    }
+
+    [RelayCommand] private void OpenStorePage() { if (Editor.Selected is { ExtensionId.Length: > 0 } item) Shell.OpenWebPage(BrowserExtensions.StorePage(item.Source, item.ExtensionId)); }
+    public bool HasStorePage => IsFromStore && BrowserExtensions.IsId(Editor.Selected?.ExtensionId ?? "");
 
     private BrowserExtensionItem? watched;
     private void Watch()
@@ -115,8 +152,98 @@ public sealed partial class BrowserExtensionsPage : PageViewModel
     [ObservableProperty] public partial string Details { get; set; } = "";
     private void Describe()
     {
-        foreach (var name in (string[])[nameof(IsFile), nameof(IsFromStore), nameof(CanUseChrome)]) OnPropertyChanged(name);
+        foreach (var name in (string[])[nameof(IsFile), nameof(IsFromStore), nameof(CanUseChrome), nameof(HasStorePage)]) OnPropertyChanged(name);
         Details = Editor.Selected is { Source: ExtensionSource.File } item && Read(item) is { } file ? $"{file.Name}\nVersion {file.Version}\n{file.Id}" : "";
+    }
+}
+
+public sealed partial class ComLibrariesPage : PageViewModel
+{
+    public ComLibrariesPage(WorkspaceViewModel workspace) : base(workspace)
+    {
+        Editor = new(Model.ComLibraries, Create, c => NameOf(c.FileId))
+        {
+            AddLabel = "Add COM library", EmptyTitle = "No COM libraries",
+            EmptyText = "Register DLLs, OCX controls and type libraries of this package, so that Office, scripts and other programs find them. You need no regsvr32."
+        };
+        Editor.SelectionChanged += Watch;
+    }
+
+    public override string Key => "com";
+    public override string Title => "COM libraries";
+    public override string Description => "Files that other programs find through the registry.";
+    public override string Icon => "Com";
+    public override string Group => "System";
+    public override PackageFormats Formats => PackageFormats.Msi;
+    public override int Count => Model.ComLibraries.Count;
+    public ListEditor<ComLibraryItem> Editor { get; }
+    public override void Reveal(string itemId) => Editor.SelectById(itemId);
+    public override void Activated() => Notify();
+    public override void ProjectChanged() { base.ProjectChanged(); Notify(); }
+
+    /// <summary>The files of the package that can be registered at all.</summary>
+    public IReadOnlyList<Choice> Files => [.. Workspace.FileChoices.Where(f => ComLibraries.CanBe(f.Name)).OrderBy(f => f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))];
+    private string NameOf(string fileId) => Workspace.FileChoices.FirstOrDefault(f => f.Id == fileId)?.Name ?? "";
+
+    /// <summary>The name for a row of the list: the file's id, and the files there are.</summary>
+    public static FuncMultiValueConverter<object?, string> RowName { get; } = new(v => v.ToArray() is [string id, IReadOnlyList<Choice> files] && files.FirstOrDefault(f => f.Id == id) is { } file ? file.Name : "Choose a file");
+
+    private ComLibraryItem? Create()
+    {
+        // Libraries come first. A program is only taken when somebody chooses it.
+        var free = Files.Where(f => !f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Model.ComLibraries.All(c => c.FileId != f.Id)).ToList();
+        if (Files.Count == 0) { Shell.Notify("Add the library on the Files page first."); return null; }
+        return new() { FileId = free.Count == 1 ? free[0].Id : "" };
+    }
+
+    private ComLibraryItem? watched;
+    private void Watch()
+    {
+        if (watched is not null) watched.PropertyChanged -= OnItem;
+        watched = Editor.Selected;
+        if (watched is not null) watched.PropertyChanged += OnItem;
+        Found = "";
+        Notify();
+        void OnItem(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName is nameof(ComLibraryItem.FileId) or nameof(ComLibraryItem.Method)) { Found = ""; Notify(); } }
+    }
+
+    private void Notify() { foreach (var n in (string[])[nameof(Files), nameof(IsProgram), nameof(CanChoose), nameof(CanLook), nameof(MethodHint)]) OnPropertyChanged(n); }
+
+    private string? SourceOf(string fileId)
+    {
+        if (Model.Files.FirstOrDefault(f => f.Id == fileId) is { } file) return file.SourcePath.Length > 0 ? Workspace.Paths.Resolve(file.SourcePath) : null;
+        foreach (var source in Model.FolderSources)
+        {
+            var folder = Workspace.Paths.Resolve(source.SourceFolder);
+            if (ProjectResolver.EnumerateFiles(source, folder).FirstOrDefault(r => ProjectResolver.FolderFileId(source, r) == fileId) is { } relative) return Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+        }
+        return null;
+    }
+
+    public bool IsProgram => NameOf(Editor.Selected?.FileId ?? "").EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+    public bool CanChoose => Editor.Selected is not null && !IsProgram;
+    public bool CanLook => CanChoose && Editor.Selected is { Method: ComRegistration.Package, FileId.Length: > 0 };
+    public string MethodHint => IsProgram ? "Setup starts the program with /regserver, and with /unregserver before it is removed. Not every program knows these."
+        : Editor.Selected?.Method == ComRegistration.SelfRegister ? "Setup runs the library's own code on every computer. A repair does not notice when something is missing, and setup fails when the code does."
+        : "Every build loads the library here to see what it registers, without changing this computer, and puts that into the package. Only use libraries that you trust.";
+
+    /// <summary>What the library registers, after somebody asked.</summary>
+    [ObservableProperty] public partial string Found { get; set; } = "";
+
+    [RelayCommand]
+    private async Task Look()
+    {
+        if (Editor.Selected is not { } item) return;
+        var (name, path, architecture) = (NameOf(item.FileId), SourceOf(item.FileId), Model.Product.Architecture);
+        if (ComLibraries.FindProblem(item, name, path, architecture) is { } problem) { Found = problem; return; }
+        ComContent? content = null;
+        try { content = await Task.Run(() => ComReader.Read(path!, architecture)); }
+        catch (Exception ex) when (ex is BuildException or IOException or UnauthorizedAccessException) { if (Editor.Selected == item) Found = ex.Message; return; }
+        if (Editor.Selected != item) return;
+        var (classes, count) = (content.Classes, content.Values.Count);
+        const int most = 12;
+        Found = (classes.Count == 0 ? "No classes" : $"{classes.Count} {(classes.Count == 1 ? "class" : "classes")}") + $", {count} registry {(count == 1 ? "entry" : "entries")} in all."
+            + string.Concat(classes.Take(most).Select(c => "\n" + c)) + (classes.Count > most ? $"\nand {classes.Count - most} more" : "");
     }
 }
 

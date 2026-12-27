@@ -38,6 +38,10 @@
         <Button DockPanel.Dock="Right" Content="Test" Command="{Binding TestPackageCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
         <StackPanel Spacing="4"><TextBlock Classes="section" Text="Test the installation" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Installs it in Windows Sandbox or in your own virtual machine, and shows the log." /></StackPanel>
       </DockPanel></Border>
+      <Border Classes="card" IsVisible="{Binding IsTransform}"><DockPanel>
+        <Button DockPanel.Dock="Right" Content="Review" Command="{Binding ReviewTransformCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
+        <StackPanel Spacing="4"><TextBlock Classes="section" Text="The vendor released a new version?" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Compares your changes with the new MSI, shows what no longer fits, and saves a transform for it." /></StackPanel>
+      </DockPanel></Border>
       <Border Classes="card"><DockPanel>
         <Button DockPanel.Dock="Right" Content="Compare" Command="{Binding CompareCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
         <StackPanel Spacing="4"><TextBlock Classes="section" Text="Compare with another version" /><TextBlock Classes="muted" Text="Lists what was added, removed and changed. The saved file is compared." /></StackPanel>

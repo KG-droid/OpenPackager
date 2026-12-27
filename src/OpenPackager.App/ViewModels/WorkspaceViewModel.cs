@@ -201,7 +201,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         pages =
         [
             new GeneralPage(this), new LogoPage(this), new FeaturesPage(this), new FilesPage(this), new FontsPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
-            new ServicesPage(this), new EnvironmentPage(this), new TasksPage(this), new CertificatesPage(this), new DriversPage(this), new FirewallPage(this), new BrowserExtensionsPage(this), new AccountsPage(this), new PermissionsPage(this),
+            new ServicesPage(this), new EnvironmentPage(this), new TasksPage(this), new CertificatesPage(this), new DriversPage(this), new FirewallPage(this), new BrowserExtensionsPage(this), new ComLibrariesPage(this), new AccountsPage(this), new PermissionsPage(this),
             new RequirementsPage(this), new ClosingPage(this), new UserWarningPage(this), new PropertiesPage(this), new ActionsPage(this), .. IsProject ? [new PrerequisitesPage(this), new SetupUiPage(this), new LanguagesPage(this)] : Array.Empty<PageViewModel>(), new TablesPage(this), new ApplicationsPage(this), new FixupsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
             new SigningPage(this), new BuildPage(this), new DistributePage(this)
         ];
@@ -420,6 +420,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public void RequestTest(string package, string transform = "") => TestRequested?.Invoke(package, transform);
     public event Action? CompareRequested;
     public void RequestCompare() => CompareRequested?.Invoke();
+    /// <summary>Asks to take the open transform to a new version of its package.</summary>
+    public event Action? ReviewRequested;
+    public void RequestReview() => ReviewRequested?.Invoke();
     /// <summary>Asks the main window to open another file.</summary>
     public event Action<string>? OpenRequested;
     public void RequestOpen(string path) => OpenRequested?.Invoke(path);

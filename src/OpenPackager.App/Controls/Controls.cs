@@ -67,6 +67,8 @@ public class ListDetail : TemplatedControl
     {
         base.OnPropertyChanged(change);
         if (change.Property == EditorProperty && this.IsAttachedToVisualTree()) Watch(Editor);
+        else if (change.Property == ListProperty && List is { } list)
+            RowMenu.Attach(list, new RowAction("Duplicate", "Icon.Copy", () => Editor?.DuplicateCommand), new RowAction("Remove", "Icon.Delete", () => Editor?.RemoveCommand, RowMenu.Delete));
     }
 
     private void Watch(IListEditor? editor)

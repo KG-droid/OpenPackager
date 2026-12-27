@@ -23,6 +23,7 @@ public static class ProjectValidator
         if (project.Msi.ProductCode.Length > 0 && !Guid.TryParse(project.Msi.ProductCode, out _)) Error("The product code must be a GUID or empty.", "general", null, msi, field: "Product code");
         CheckSource(project.Product.IconPath, "Product icon", "logo", null, PackageFormats.Both);
         CheckLanguages();
+        if (project.Msi.Restart != RestartBehavior.Default && project.Properties.FirstOrDefault(p => p.Name == "REBOOT") is { } reboot) Warn("The property REBOOT is used instead of the choice under 'When a restart is needed'.", "properties", reboot.Id, msi);
         if (project.Msi.Ui == InstallerUi.Wizard) CheckWizard();
         if (project.Warning.Enabled) CheckWarning();
 
@@ -31,13 +32,14 @@ public static class ProjectValidator
         if (features.Count == 0) Error("Add at least one feature.", "features", null, msi);
         var directories = project.Directories.Select(d => d.Id).ToHashSet();
         var files = project.Files.Select(f => f.Id).ToHashSet();
+        var mirrored = new Dictionary<string, string>();
         foreach (var source in project.FolderSources)
         {
             var folder = paths.Resolve(source.SourceFolder);
             if (!Directory.Exists(folder)) Error($"Folder not found: {folder}", "files", source.Id);
             else
             {
-                foreach (var relative in ProjectResolver.EnumerateFiles(source, folder)) files.Add(ProjectResolver.FolderFileId(source, relative));
+                foreach (var relative in ProjectResolver.EnumerateFiles(source, folder)) { var id = ProjectResolver.FolderFileId(source, relative); files.Add(id); mirrored[id] = Path.Combine(folder, relative); }
                 if ((target & msix) != 0 && ProjectResolver.EnumerateEmptyFolders(source, folder) is { Count: > 0 } empty) Warn($"{Path.GetFileName(Path.TrimEndingDirectorySeparator(folder))} has {(empty.Count == 1 ? $"an empty folder, {empty[0].Replace('/', '\\')}" : $"{empty.Count} empty folders")}. An MSIX cannot contain empty folders.", "files", source.Id, msix);
             }
         }
@@ -174,6 +176,7 @@ public static class ProjectValidator
             Error("Certificates, drivers, accounts, firewall rules, scheduled tasks, browser extensions and closing programs need a per-machine install.", "general", null, msi, field: "Install for");
 
         CheckExtensions();
+        CheckComLibraries();
         CheckClosing();
         foreach (var file in Fonts.Of(project))
         {
@@ -273,6 +276,7 @@ public static class ProjectValidator
         Skipped(project.Certificates.Count, "certificate", "certificates");
         Skipped(project.Drivers.Count, "driver", "drivers");
         Skipped(project.BrowserExtensions.Count, "browser extension", "extensions");
+        Skipped(project.ComLibraries.Count, "COM library registration", "com");
         Skipped(project.Users.Count + project.Groups.Count, "account", "users");
         Skipped(project.Permissions.Count, "permission", "permissions");
         Skipped(project.CustomActions.Count, "custom action", "actions");
@@ -321,6 +325,18 @@ public static class ProjectValidator
                 else if (item.Source == ExtensionSource.ChromeWebStore && item.InEdge) Warn($"{name}: on computers that no organization manages, Edge only installs extensions from Edge Add-ons this way.", section, item.Id, msi, field: "Browsers");
             }
             foreach (var group in project.BrowserExtensions.Where(e => e.Source != ExtensionSource.File && e.ExtensionId.Length > 0).GroupBy(e => e.ExtensionId).Where(g => g.Count() > 1)) Error($"The extension '{group.Key}' is there twice.", section, group.Last().Id, msi);
+        }
+        void CheckComLibraries()
+        {
+            const string section = "com";
+            foreach (var item in project.ComLibraries.Where(i => !i.IsImported))
+            {
+                var file = project.Files.FirstOrDefault(f => f.Id == item.FileId);
+                if (!files.Contains(item.FileId)) { Error("Choose a file from this package.", section, item.Id, msi, field: "File"); continue; }
+                var path = file is null ? mirrored[item.FileId] : file.SourcePath.Length > 0 ? paths.Resolve(file.SourcePath) : null;
+                if (ComLibraries.FindProblem(item, file?.Name ?? Path.GetFileName(path!), path, project.Product.Architecture) is { } reason) Error(reason, section, item.Id, msi, field: "File");
+            }
+            foreach (var group in project.ComLibraries.Where(i => i.FileId.Length > 0).GroupBy(i => i.FileId).Where(g => g.Count() > 1)) Error($"'{project.Files.FirstOrDefault(f => f.Id == group.Key)?.Name ?? group.Key}' is there twice.", section, group.Last().Id, msi);
         }
         void CheckClosing()
         {

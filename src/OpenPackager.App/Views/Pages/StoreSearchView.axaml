@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.StoreSearchView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" x:DataType="vm:BrowserExtensionsPage">
+  <Button x:Name="Open">
+    <Button.Flyout><Flyout Placement="BottomEdgeAlignedLeft"><StackPanel Width="340" Spacing="12" Margin="6">
+      <TextBox x:Name="Words" PlaceholderText="Name of the extension" Text="{Binding StoreWords}" />
+      <Grid ColumnDefinitions="*,8,*">
+        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Chrome Web Store" Command="{Binding BrowseCommand}" CommandParameter="{x:Static m:ExtensionSource.ChromeWebStore}" />
+        <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Edge Add-ons" Command="{Binding BrowseCommand}" CommandParameter="{x:Static m:ExtensionSource.EdgeAddons}" />
+      </Grid>
+      <TextBlock Classes="muted" FontSize="12" Text="The store opens in your browser. Copy the address of the extension's page and come back: it is added for you." />
+    </StackPanel></Flyout></Button.Flyout>
+    <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Search}" /><TextBlock Text="Find in a store" /></StackPanel>
+  </Button>
+</UserControl>

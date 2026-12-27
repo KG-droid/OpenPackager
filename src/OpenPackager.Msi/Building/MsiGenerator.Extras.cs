@@ -71,6 +71,50 @@ public sealed partial class MsiGenerator
         if (e.RemoveOnUninstall) AddRemoveCommand(id + "_rm", delete, $"${component}=2", add);
     }
 
+    // ---- COM libraries -----------------------------------------------------------------------------------------------------
+
+    /// <summary>Keys without values that COM libraries make. See RemoveEmptyKeys.</summary>
+    private readonly List<RegistryItem> comKeys = [];
+
+    private void WriteComLibraries()
+    {
+        foreach (var c in project.ComLibraries)
+        {
+            var component = FileComponent(c.FileId, "A COM library");
+            var file = files[c.FileId];
+            if (c.IsImported) { WriteSelfRegistration(c); continue; }
+            var content = file.SourcePath.Length > 0 ? ComLibraries.Inspect(file.SourcePath) : new(ComFileKind.Library, null);
+            if (content.Kind == ComFileKind.Program)
+            {
+                var id = Names.MsiIdentifier("com_" + c.FileId);
+                AddInstallCommand(id + "_undo", $"\"[#{c.FileId}]\" /unregserver", $"${component}=3 AND NOT Installed", ignoreExitCode: true, extraType: 0x100);
+                AddInstallCommand(id + "_add", $"\"[#{c.FileId}]\" /regserver", $"${component}=3");
+                AddRemoveCommand(id + "_rm", $"\"[#{c.FileId}]\" /unregserver", $"${component}=2", $"\"[#{c.FileId}]\" /regserver");
+                continue;
+            }
+            if (c.Method == ComRegistration.SelfRegister) { WriteSelfRegistration(c); continue; }
+
+            var architecture = content.Architecture ?? project.Product.Architecture;
+            if (ComLibraries.FindProblem(c, file.Name, file.SourcePath, project.Product.Architecture) is { } problem) throw new BuildException(problem);
+            var read = ComReader.Read(file.SourcePath, project.Product.Architecture);
+            foreach (var note in read.Notes) Diagnostics.Add(new(Severity.Warning, $"{file.Name}: {note}", "com", c.Id, PackageFormats.Msi));
+            foreach (var r in ComRows.Place(read, file.SourcePath, c.FileId, file.DirectoryId, project.Msi.Scope == InstallScope.PerUser, BitnessFlag != 0 && architecture == PackageArchitecture.X86))
+            {
+                Rows.Set("Registry", Names.MsiIdentifier($"com_{Names.Hash($"{c.FileId}|{r.Root}|{r.Key.ToLowerInvariant()}|{r.Name.ToLowerInvariant()}|{r.KeyAction}")}"), RootNumber(r.Root), r.Key, r.KeyAction ?? (r.Name.Length > 0 ? r.Name : null), r.KeyAction is null ? MsiEncoding.EncodeRegistry(r) : null, component);
+                if (r.KeyAction == "+") comKeys.Add(r);
+            }
+            EnsureStandardAction("WriteRegistryValues");
+            EnsureStandardAction("RemoveRegistryValues");
+        }
+
+        void WriteSelfRegistration(ComLibraryItem c)
+        {
+            Rows.Set("SelfReg", c.FileId, c.Cost);
+            EnsureStandardAction("SelfRegModules");
+            EnsureStandardAction("SelfUnregModules");
+        }
+    }
+
     // ---- Programs and services that are out of the way during the installation. See Native/Closing.c. ----------------------------
 
     internal const string ClosingName = "OpenPackagerClosing";

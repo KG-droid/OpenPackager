@@ -59,6 +59,7 @@ public sealed partial class MsiGenerator
         WriteDirectories();
         WriteFeatures();
         WriteFiles();
+        WriteComLibraries();
         WriteRegistry();
         WriteShortcuts();
         WriteEnvironment();
@@ -96,10 +97,10 @@ public sealed partial class MsiGenerator
         ("FindRelatedProducts", 25, null), ("AppSearch", 50, null), ("LaunchConditions", 100, null), ("ValidateProductID", 700, null),
         ("CostInitialize", 800, null), ("FileCost", 900, null), ("CostFinalize", 1000, null), ("MigrateFeatureStates", 1200, null),
         ("InstallValidate", 1400, null), ("InstallInitialize", 1500, null), ("RemoveExistingProducts", 1510, null), ("ProcessComponents", 1600, null),
-        ("UnpublishFeatures", 1800, null), ("StopServices", 1900, "VersionNT"), ("DeleteServices", 2000, "VersionNT"), ("UnregisterFonts", 2500, null), ("RemoveRegistryValues", 2600, null),
+        ("UnpublishFeatures", 1800, null), ("StopServices", 1900, "VersionNT"), ("DeleteServices", 2000, "VersionNT"), ("SelfUnregModules", 2200, null), ("UnregisterFonts", 2500, null), ("RemoveRegistryValues", 2600, null),
         ("RemoveShortcuts", 3200, null), ("RemoveEnvironmentStrings", 3300, null), ("RemoveFiles", 3500, null), ("RemoveFolders", 3600, null),
         ("CreateFolders", 3700, null), ("InstallFiles", 4000, null), ("CreateShortcuts", 4500, null), ("WriteRegistryValues", 5000, null),
-        ("WriteEnvironmentStrings", 5200, null), ("RegisterFonts", 5300, null), ("InstallServices", 5800, "VersionNT"), ("MsiConfigureServices", 5850, "VersionMsi >= \"5.00\""),
+        ("WriteEnvironmentStrings", 5200, null), ("RegisterFonts", 5300, null), ("SelfRegModules", 5600, null), ("InstallServices", 5800, "VersionNT"), ("MsiConfigureServices", 5850, "VersionMsi >= \"5.00\""),
         ("StartServices", 5900, "VersionNT"), ("RegisterUser", 6000, null), ("RegisterProduct", 6100, null), ("PublishFeatures", 6300, null),
         ("PublishProduct", 6400, null), ("InstallFinalize", 6600, null)
     ];
@@ -313,7 +314,7 @@ public sealed partial class MsiGenerator
     private void RemoveEmptyKeys()
     {
         var isPerUser = project.Msi.Scope == InstallScope.PerUser;
-        foreach (var group in project.Registry.Where(r => r.KeyAction == "+" && !r.KeepOnUninstall && !r.IsImported).GroupBy(r => r.Root == RegistryRoot.MachineOrUser ? isPerUser ? RegistryRoot.CurrentUser : RegistryRoot.LocalMachine : r.Root))
+        foreach (var group in project.Registry.Where(r => r.KeyAction == "+" && !r.KeepOnUninstall && !r.IsImported).Concat(comKeys).GroupBy(r => r.Root == RegistryRoot.MachineOrUser ? isPerUser ? RegistryRoot.CurrentUser : RegistryRoot.LocalMachine : r.Root))
         {
             // A command has a limited length.
             var (keys, length, number) = (new List<string>(), 0, 0);
@@ -847,6 +848,8 @@ public sealed partial class MsiGenerator
         "ARPCOMMENTS", "ARPNOREMOVE", "ARPNOMODIFY", "ARPNOREPAIR", "ARPSYSTEMCOMPONENT", "SecureCustomProperties", "MsiHiddenProperties"
     ];
 
+    internal static readonly (RestartBehavior Choice, string Value)[] RestartValues = [(RestartBehavior.Never, "ReallySuppress"), (RestartBehavior.NotAtTheEnd, "Suppress"), (RestartBehavior.Always, "Force")];
+
     private void WriteProperties()
     {
         void Set(string name, string? value) { if (!string.IsNullOrEmpty(value)) Rows.Set("Property", name, value); }
@@ -860,9 +863,10 @@ public sealed partial class MsiGenerator
         Set("ARPHELPTELEPHONE", product.SupportPhone);
         Set("ARPURLINFOABOUT", product.AboutUrl);
         Set("ARPURLUPDATEINFO", product.UpdateUrl);
-        Set("ARPCOMMENTS", product.Description);
+        Set("ARPCOMMENTS", product.Comments.Length > 0 ? product.Comments : product.Description);
         // The usual "omus" with the rule for older files replaced by one for all files.
         if (msi.FileReplacement == FileReplacement.Always) Set("REINSTALLMODE", AlwaysReplaceMode);
+        if (msi.Restart != RestartBehavior.Default) Set("REBOOT", RestartValues.First(r => r.Choice == msi.Restart).Value);
         if (msi.DisableRemove) Set("ARPNOREMOVE", "1");
         if (msi.DisableModify) Set("ARPNOMODIFY", "1");
         if (msi.DisableRepair) Set("ARPNOREPAIR", "1");

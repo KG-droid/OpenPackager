@@ -61,6 +61,9 @@ public sealed class AppSettings
     /// <summary>Whether the start page has offered the tour.</summary>
     public bool TourOffered { get; set; }
 
+    /// <summary>Panes that the user made wider or narrower, by page.</summary>
+    public Dictionary<string, double> PaneWidths { get; set; } = [];
+
     /// <summary>The virtual machine and the checkpoint that were used last.</summary>
     public string LastMachine { get; set; } = "";
     public string LastCheckpoint { get; set; } = "";

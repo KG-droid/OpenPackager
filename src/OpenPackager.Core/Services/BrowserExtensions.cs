@@ -30,6 +30,17 @@ public static partial class BrowserExtensions
         return (match.Groups["id"].Value, name, match.Groups["host"].Value.StartsWith("microsoft", StringComparison.OrdinalIgnoreCase) ? ExtensionSource.EdgeAddons : ExtensionSource.ChromeWebStore);
     }
 
+    /// <summary>The page of a store that lists what matches some words, or everything it has. Neither store lets other programs search it.</summary>
+    public static string SearchPage(ExtensionSource source, string words)
+    {
+        var text = Uri.EscapeDataString(words.Trim());
+        return source == ExtensionSource.EdgeAddons ? "https://microsoftedge.microsoft.com/addons/" + (text.Length > 0 ? "search/" + text : "Microsoft-Edge-Extensions-Home")
+            : "https://chromewebstore.google.com/" + (text.Length > 0 ? $"search/{text}?itemTypes=EXTENSION" : "category/extensions");
+    }
+
+    /// <summary>The page of one extension.</summary>
+    public static string StorePage(ExtensionSource source, string id) => (source == ExtensionSource.EdgeAddons ? "https://microsoftedge.microsoft.com/addons/detail/" : "https://chromewebstore.google.com/detail/") + id;
+
     /// <summary>Where the browser looks for the extension and its updates.</summary>
     public static string StoreUpdates(ExtensionSource source) => source == ExtensionSource.EdgeAddons ? "https://edge.microsoft.com/extensionwebstorebase/v1/crx" : "https://clients2.google.com/service/update2/crx";
 

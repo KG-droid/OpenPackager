@@ -507,6 +507,7 @@ public sealed class MsiDocument : PackageDocument
         }
 
         project.Formats = PackageFormats.Both;
+        (project.Product.Description, project.Product.Comments) = (project.Product.Comments, "");
         project.Msix.IdentityName = Names.MsixIdentity(project.Product.Manufacturer, project.Product.Name);
         project.Msix.Publisher = "CN=" + project.Product.Manufacturer.Replace(",", "").Replace("\"", "");
         foreach (var shortcut in project.Shortcuts.Where(s => s.TargetFileId.Length > 0).DistinctBy(s => s.TargetFileId))

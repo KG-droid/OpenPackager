@@ -10,6 +10,28 @@ public enum InstallerUi { None, Wizard }
 public enum CabCompression { None, MsZip, High }
 public enum UpgradeBehavior { MajorUpgrade, None }
 
+/// <summary>What happens when Windows can only finish the installation with a restart, because a file is in use.</summary>
+public enum RestartBehavior
+{
+    /// <summary>Windows Installer asks, and a silent installation restarts the computer by itself.</summary>
+    Default,
+    /// <summary>Never asks and never restarts. The exit code still says that a restart is needed.</summary>
+    Never,
+    /// <summary>No restart at the end. Only an action of the package that asks for one in the middle still gets it.</summary>
+    NotAtTheEnd,
+    /// <summary>Always at the end, needed or not.</summary>
+    Always
+}
+
+/// <summary>Who writes the registration of a COM library.</summary>
+public enum ComRegistration
+{
+    /// <summary>What it registers is read when the package is built, and becomes part of the package.</summary>
+    Package,
+    /// <summary>The library's own code runs on every computer.</summary>
+    SelfRegister
+}
+
 /// <summary>What happens when a file to install is already on the computer.</summary>
 public enum FileReplacement
 {

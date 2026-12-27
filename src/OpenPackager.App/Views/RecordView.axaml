@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.RecordView"
+             xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" x:DataType="vm:RecordViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="14" MaxWidth="760" HorizontalAlignment="Left">
+      <Border Classes="card"><StackPanel Spacing="16">
+        <c:Field Label="MSI"><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChoosePackageCommand}" AutomationProperties.Name="Choose the MSI" /><TextBox Text="{Binding Package}" IsReadOnly="True" PlaceholderText="Not chosen" ToolTip.Tip="{Binding Package}" /></DockPanel></c:Field>
+        <c:Field Label="Start from a transform" Hint="Optional. The windows then begin with what that transform sets, and your choices are added to it.">
+          <DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseTransformCommand}" AutomationProperties.Name="Choose a transform to start from" /><Button DockPanel.Dock="Right" Classes="quiet" Margin="6,0,0,0" Content="Clear" Command="{Binding ClearTransformCommand}" IsVisible="{Binding HasTransform}" /><TextBox Text="{Binding Transform}" IsReadOnly="True" PlaceholderText="None" /></DockPanel>
+        </c:Field>
+        <Border Classes="note"><TextBlock TextWrapping="Wrap" Text="Go through the windows as you would on the target computer, and press Install at the end. Nothing is installed: the windows come from a temporary copy without any installation steps." /></Border>
+        <Button Classes.accent="{Binding !IsDone}" HorizontalAlignment="Left" Content="{Binding StartText}" Command="{Binding StartCommand}" />
+      </StackPanel></Border>
+      <Border Classes="card" IsVisible="{Binding HasNothing}"><StackPanel Spacing="4">
+        <TextBlock Classes="section" Text="You kept every default" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Nothing you chose differs from what the setup does by itself, so there is nothing to put into a transform." />
+      </StackPanel></Border>
+      <Border Classes="card" IsVisible="{Binding HasRows}"><StackPanel Spacing="14">
+        <StackPanel Spacing="4"><TextBlock Classes="section" Text="What you chose" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="What is ticked goes into the transform." /></StackPanel>
+        <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:RecordedRow">
+          <DockPanel Margin="0,7">
+            <CheckBox VerticalAlignment="Top" Margin="0,-5,10,0" IsChecked="{Binding IsIncluded}" AutomationProperties.Name="{Binding Title}" />
+            <StackPanel Spacing="3">
+              <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Classes="item" Text="{Binding Title}" /><TextBlock Classes="detail" VerticalAlignment="Center" Text="{Binding Name}" /></StackPanel>
+              <Grid ColumnDefinitions="*,24,*">
+                <TextBlock Classes="detail" Text="{Binding Before}" TextWrapping="Wrap" /><PathIcon Grid.Column="1" Width="9" Height="9" Data="{StaticResource Icon.Right}" Foreground="{DynamicResource Op.Muted}" VerticalAlignment="Top" Margin="0,4,0,0" />
+                <TextBlock Grid.Column="2" FontSize="12" Text="{Binding After}" TextWrapping="Wrap" />
+              </Grid>
+              <TextBlock Classes="detail" Foreground="{DynamicResource Op.Warning}" TextWrapping="Wrap" Text="{Binding Note}" IsVisible="{Binding HasNote}" />
+            </StackPanel>
+          </DockPanel>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        <Button Classes="accent" HorizontalAlignment="Left" Content="Create the transform" Command="{Binding CreateCommand}" />
+      </StackPanel></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

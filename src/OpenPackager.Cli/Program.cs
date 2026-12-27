@@ -59,6 +59,12 @@ const string help = """
     Transforms
       opkg transform create <original.msi> <changed.msi> <out.mst>
       opkg transform apply <file.msi> <file.mst> <out.msi>
+      opkg transform review <old.msi> <file.mst> <new.msi> [--out <new.mst>] [--keep-mine | --use-new]
+                                                  Show what no longer fits a new version of the MSI, and make the
+                                                  transform again for it. Exit code 1 while something is undecided
+      opkg transform record <file.msi> <out.mst> [--with <file.mst>] [--passwords]
+                                                  Go through the setup's windows without installing anything, and
+                                                  put what you choose into a transform
 
     Signing
       opkg sign <package> (--pfx <file> | --thumbprint <hash> | --self-signed) [--timestamp <url>]
@@ -439,7 +445,48 @@ async Task<int> Run(string[] args)
                     document.Save(line.Next("output MSI"), progress, cancel.Token);
                     return 0;
                 }
-                default: throw new UsageException("Use 'transform create' or 'transform apply'.");
+                case "review":
+                {
+                    var (older, mst, newer, output) = (line.Next("MSI that the transform was made for"), line.Next("transform"), line.Next("new version of the MSI"), line.Option("out"));
+                    var (mine, theirs) = (line.Flag("keep-mine"), line.Flag("use-new"));
+                    if (mine && theirs) throw new UsageException("Use --keep-mine or --use-new, not both.");
+                    using var review = TransformReview.Open(older, mst, newer);
+                    Console.WriteLine($"{review.OldVersion} to {review.NewVersion}");
+                    if (review.IsOtherProduct) Console.WriteLine("These look like two different products.");
+                    foreach (var item in review.Items.Where(i => !i.IsDetail && i.Status is not (ReviewStatus.Fits or ReviewStatus.AlreadyThere)))
+                    {
+                        Console.WriteLine($"\n{(item.Status == ReviewStatus.Gone ? "left out" : "check")}: {item.Section}: {item.Title}\n  {item.Reason}");
+                        foreach (var (name, value) in new[] { ("before", item.Old), ("mine", item.Kind == ChangeKind.Removed ? "removed" : item.Mine), ("new version", item.New) }) if (value is not null) Console.WriteLine($"  {name + ":",-14}{value}");
+                    }
+                    foreach (var news in review.News) Console.WriteLine($"\nnew: {news.Section}: {news.Title}");
+                    var open = review.Items.Where(i => i.NeedsDecision).ToList();
+                    Console.WriteLine($"\n{review.Items.Count(i => !i.IsDetail && i.Status is ReviewStatus.Fits or ReviewStatus.AlreadyThere && !i.IsDetail)} changes fit, {open.Count} need a decision.");
+                    if (mine || theirs) foreach (var item in open) item.Keep = mine;
+                    else if (open.Count > 0) { if (output is not null) Console.WriteLine("Nothing was saved. Add --keep-mine or --use-new, or decide one by one in the app."); return 1; }
+                    if (output is null) return 0;
+                    foreach (var note in review.Save(output, progress).Notes) Console.WriteLine(note);
+                    return 0;
+                }
+                case "record":
+                {
+                    var (package, output, with) = (line.Next("MSI file"), line.Next("output .mst"), line.Option("with"));
+                    var passwords = line.Flag("passwords");
+                    using var recorder = new TransformRecorder(package, with);
+                    var recording = await recorder.RunAsync(progress, cancel.Token);
+                    if (!recording.Finished) { Console.WriteLine("The setup was cancelled, so nothing was recorded."); return 1; }
+                    var chosen = recording.Changes.Where(c => c.IsOwn && (passwords || !c.IsSecret)).ToList();
+                    foreach (var change in recording.Changes)
+                    {
+                        string Show(string? value) => string.IsNullOrEmpty(value) ? "nothing" : change.IsSecret ? "(hidden)" : value;
+                        Console.WriteLine($"{(chosen.Contains(change) ? "" : "left out: ")}{change.Name}: {Show(change.Before)} -> {Show(change.After)}");
+                    }
+                    if (chosen.Count == 0) { Console.WriteLine("Every default was kept, so there is no transform to create."); return 0; }
+                    using var document = MsiDocument.OpenTransform(package, with);
+                    TransformRecorder.Apply(document.Model, chosen);
+                    document.Save(output, progress, cancel.Token);
+                    return 0;
+                }
+                default: throw new UsageException("Use 'transform create', 'apply', 'review' or 'record'.");
             }
         }
 
@@ -536,8 +583,8 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep", "apply"];
-    private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "skip", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep", "apply", "keep-mine", "use-new", "passwords"];
+    private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "skip", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password", "with"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];
 

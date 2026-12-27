@@ -70,6 +70,36 @@ A transform (.mst) is a small file with your changes to somebody else's MSI. The
 
 To change an existing transform, open the .mst. The app asks for the MSI it belongs to.
 
+If you would rather choose in the setup's own windows than look for the right properties, record the transform. If the vendor released a new version of the MSI, review the transform. Both have their own topic.
+
+## Recording a transform <!-- record -->
+
+On the start page, press **Record a transform from a setup's windows** and choose the MSI.
+
+1. Press **Show the windows**. The setup opens as it would on somebody's computer.
+2. Choose the options, the folder and the features you want, and fill in the boxes. Press **Install** at the end.
+3. Back in the app you see what differs from the defaults. Clear what you do not want, and press **Create the transform**.
+4. Check it in the editor and save it.
+
+- Nothing is installed. The windows come from a temporary copy of the MSI that has no installation steps left. Small programs that belong to the windows themselves, such as one that checks a licence key, do run.
+- Passwords start out cleared, because anyone who has a transform can read what is in it.
+- Values that the setup worked out by itself also start out cleared. They may only be right for your computer.
+- An MSI without windows of its own cannot be recorded. Neither can a setup .exe that asks its questions before it starts the MSI.
+
+## Taking a transform to a new version <!-- review -->
+
+A transform belongs to one version of an MSI. When the vendor releases the next one, open your transform and press **Review** on the last page, or press **Take a transform to a new version** on the start page.
+
+Choose the MSI the transform was made for, the transform, and the new MSI. The app holds your changes against the vendor's:
+
+- **Fits**: the vendor left it alone. Your change is taken over, also when the row has another name in the new MSI.
+- **Needs a decision**: the vendor changed the same thing, or removed what you changed. You see how it was, yours and the new one. Keep yours, change it, or use the new one.
+- **Left out**: it needs something that is no longer there, such as a shortcut to a file that is gone.
+
+**New in this version** lists shortcuts, services, properties and requirements that did not exist when you made the transform.
+
+When everything is decided, press **Save transform**. You get a new .mst for the new MSI. The old one stays as it is. If your transform adds files, their .cab file is copied along. Test the result before you use it.
+
 ## Releasing a new version <!-- update -->
 
 1. Open the project and raise the version on the **General** page. An MSI only compares the first three numbers, so 1.2.3.4 and 1.2.3.5 count as the same.
@@ -100,6 +130,9 @@ The basics: name, manufacturer, version and how the package installs.
 - **Setup window** is either a plain progress window or the full wizard. **Design the setup wizard** takes you to its pages.
 - **When a file is already installed** normally follows version numbers: a newer file replaces an older one. If your files' versions do not always go up, choose **Always replace**.
 - **Upgrade code** and **Package identity** must stay the same for the life of the product. If they change, Windows installs a second copy instead of upgrading.
+- **Comments** are shown with the program in the classic Programs and Features window. Without any, the description is used.
+- **Product code** is under **More MSI settings**. Leave it empty: every build then gets a new one, which is what lets a new version replace the old one. Only fill it in when another tool needs a fixed code.
+- **When a restart is needed** decides what happens when a file is in use and Windows can only finish after a restart. For Intune and similar tools, choose **Never restart**. The exit code 3010 still says that one is needed.
 - **Previous version** is optional. It makes every build check that an upgrade from that MSI would work.
 
 **Installed apps** decides what people can do with the program in Windows' settings. You can disable **Uninstall**, **Change** and **Repair**, or leave the program out of the list. This only takes the buttons away: `msiexec /x` and tools such as Intune can still remove the program.
@@ -134,6 +167,9 @@ The folders on the left are places on the computer you install on. The one with 
 - **Another place** adds folders such as Program Files, AppData or Windows.
 - Select a file to choose its feature, its permissions, and whether it stays when the program is removed.
 - To let people change files in a folder, select it, press the lock above the folders, then **Change permissions**. A lock marks everything that has its own permissions.
+
+- To take something out of the package, select it and press Delete, or right-click it. That works in every list in the app.
+- Drag the line between the folders and the files to make either side wider. The app remembers it.
 
 In a package you opened, you can take out just the files you need. Select them, with Ctrl or Shift for several, then right-click and choose **Extract**. The search box finds a file in any folder.
 
@@ -205,11 +241,25 @@ Press **Add rule** and choose the program. Name the port if you know it, and onl
 
 Lets Google Chrome and Microsoft Edge install an extension by themselves, through the policy that administrators use for this. Paste the address of the extension's page in the Chrome Web Store or Edge Add-ons. The name and the ID come from it, and updates come from the store.
 
+To find that page, press **Find in a store**, type a name and choose the store. It opens in your browser. Copy the address of the extension there and come back: it is added for you. The stores do not let other programs search them, so this cannot happen inside the app.
+
 - **People can turn it off** leaves the choice to them. Otherwise the browser greys out the switch.
 - **A file in this package** is for extensions that are in no store. Choose the .crx file. It stays on the computer, and a new version of your package brings the new version of the extension.
 - On computers that no organization manages, each browser only takes extensions from its own store this way, and none from a file. Managed means joined to a domain or Entra ID, or enrolled in a tool such as Intune.
 - The browser reads its policies when it starts and now and then in between, so the extension appears a little later. Look at `chrome://policy` or `edge://policy` when it does not.
 - An MSIX cannot do this.
+
+## COM libraries <!-- com -->
+
+For .dll, .ocx and .tlb files that other programs use through COM, and for programs that work as a COM server. Without this, people would run `regsvr32` or `regasm` by hand.
+
+1. Press **Add** and choose the file. It has to be on the **Files** page already.
+2. Press **See what it registers** to check that the app can read it.
+
+- **By the package** is the better way. The build reads what the file registers and puts it into the MSI, so Windows Installer can repair and remove it.
+- **By the file itself** runs the file's own registration during setup. Use it when the build says that it could not read the file, for example because it needs other libraries.
+- Choose the 32-bit or 64-bit version of the library that the programs using it need.
+- An MSIX does this differently. Add a COM server on the **Manifest** page.
 
 ## Users and groups <!-- users -->
 

@@ -6,7 +6,7 @@
     <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding SearchResult}" VerticalAlignment="Center" Margin="14,0,4,0" IsVisible="{Binding IsSearching}" />
     <TextBox x:Name="Search" PlaceholderText="Search all tables" Text="{Binding SearchText}"><TextBox.InnerRightContent><Button Classes="quiet icon" Command="{Binding ClearSearchCommand}" IsVisible="{Binding IsSearching}" ToolTip.Tip="Clear (Esc)" AutomationProperties.Name="Clear search"><PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" /></Button></TextBox.InnerRightContent></TextBox>
   </DockPanel>
-  <Grid ColumnDefinitions="220,12,*,Auto" RowDefinitions="Auto,*">
+  <Grid x:Name="Layout" ColumnDefinitions="220,12,*,Auto" RowDefinitions="Auto,*">
     <Border Grid.RowSpan="2" Classes="card" Padding="0" ClipToBounds="True">
       <DockPanel>
         <TextBox DockPanel.Dock="Top" Margin="10" PlaceholderText="Find a table" Text="{Binding TableFilter}" />
@@ -21,6 +21,7 @@
         </ListBox>
       </DockPanel>
     </Border>
+    <GridSplitter Grid.Column="1" Grid.RowSpan="2" Classes="gap" ResizeDirection="Columns" AutomationProperties.Name="Width of the tables" />
     <Border Grid.Column="2" Grid.ColumnSpan="2" Classes="card" Padding="0" ClipToBounds="True" Margin="0,0,0,12" Height="210" IsVisible="{Binding Matches.Count}">
       <DataGrid x:Name="Found" ItemsSource="{Binding Matches}" SelectedItem="{Binding SelectedMatch}" SelectionMode="Single" IsReadOnly="True">
         <DataGrid.Columns>

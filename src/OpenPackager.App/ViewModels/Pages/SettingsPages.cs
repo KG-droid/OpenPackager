@@ -17,11 +17,22 @@ public sealed partial class GeneralPage : PageViewModel
 {
     public GeneralPage(WorkspaceViewModel workspace) : base(workspace)
     {
-        Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.FileReplacement)) OnPropertyChanged(nameof(CanCompare)); };
+        Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.FileReplacement)) OnPropertyChanged(nameof(CanCompare)); else if (e.PropertyName == nameof(MsiSettings.ProductCode)) { OnPropertyChanged(nameof(HasFixedProductCode)); OnPropertyChanged(nameof(ProductCodeHint)); } };
+        Product.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProductInfo.Description)) OnPropertyChanged(nameof(CommentsPlaceholder)); };
         if (!workspace.IsProject) return;
         Product.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProductInfo.Architecture)) MoveInstallFolder(); };
         Msi.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MsiSettings.Scope)) MoveInstallFolder(); };
     }
+
+    /// <summary>An MSI has only one text for this, its comments.</summary>
+    public bool HasDescription => Workspace.IsProject || Workspace.ShowMsix;
+    public string CommentsPlaceholder => Workspace.IsProject ? Product.Description.Length > 0 ? Product.Description : "Same as the description" : "";
+
+    public bool HasFixedProductCode => Workspace.IsProject && Msi.ProductCode.Length > 0;
+    public string ProductCodePlaceholder => Workspace.IsProject ? "A new one for every build" : "";
+    public string ProductCodeHint => !Workspace.IsProject ? "Identifies exactly this version. A new version that replaces this one needs a new code."
+        : HasFixedProductCode ? "Every build now has this code, so Windows sees them all as the same version and refuses to upgrade from one to the other. Clear it, unless you have a reason to keep it."
+        : "Leave this empty. Every build then gets a product code of its own, and that is what lets a new version replace the old one.";
 
     public bool CanCompare => Workspace.IsProject && Msi.FileReplacement != FileReplacement.Always;
     public override string Key => "general";
@@ -235,6 +246,14 @@ public sealed partial class BuildPage : PageViewModel
         if (Workspace.Document is MsiDocument { Kind: DocumentKind.Transform } transform) Workspace.RequestTest(transform.BasePath, path); else Workspace.RequestTest(path);
     }
     [RelayCommand] private void Compare() => Workspace.RequestCompare();
+    public bool IsTransform => Workspace.Document.Kind == DocumentKind.Transform;
+    [RelayCommand]
+    private async Task ReviewTransform()
+    {
+        // The saved file is what is reviewed, so it has to hold what is on screen.
+        if ((Workspace.IsDirty || Workspace.Document.FilePath is null) && !await Workspace.SaveCoreAsync(false)) return;
+        Workspace.RequestReview();
+    }
 
     [RelayCommand]
     private async Task ExtractAll()

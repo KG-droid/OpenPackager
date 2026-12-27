@@ -174,6 +174,10 @@
   <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" /></Style>
   <Style Selector="Border.card.flush"><Setter Property="Padding" Value="0" /></Style>
   <Style Selector="ui|ShimmerProgress"><Setter Property="Accent" Value="{DynamicResource Op.Accent}" /><Setter Property="TrackBrush" Value="{DynamicResource Op.Line}" /></Style>
+  <!-- The gap between two panes, which can be dragged. The line only shows where it is needed. -->
+  <Style Selector="GridSplitter.gap"><Setter Property="Background" Value="Transparent" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="ToolTip.Tip" Value="Drag to resize. Double-click for the usual width." />
+    <Setter Property="Template"><ControlTemplate><Border Background="Transparent"><Rectangle Name="Line" Width="3" RadiusX="1.5" RadiusY="1.5" Margin="0,8" HorizontalAlignment="Center" Fill="Transparent" /></Border></ControlTemplate></Setter></Style>
+  <Style Selector="GridSplitter.gap:pointerover /template/ Rectangle#Line, GridSplitter.gap:pressed /template/ Rectangle#Line, GridSplitter.gap:focus-visible /template/ Rectangle#Line"><Setter Property="Fill" Value="{DynamicResource Op.Accent}" /></Style>
   <Style Selector="Border.note"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="12,10" /></Style>
 
   <Style Selector="Button, ToggleButton"><Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="32" /><Setter Property="Padding" Value="12,5" /><Setter Property="BorderThickness" Value="1" /></Style>

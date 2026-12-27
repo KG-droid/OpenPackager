@@ -13,6 +13,7 @@ public sealed partial record RelatedContent(string Section, string? Table, strin
     private static readonly (string Section, string What, string[] Tables)[] Known =
     [
         ("associations", "file association|file associations", ["Extension"]), ("associations", "registered file type name|registered file type names", ["ProgId"]),
+        ("com", "COM class|COM classes", ["Class"]), ("com", "type library|type libraries", ["TypeLib"]),
         ("permissions", "permission|permissions", ["LockPermissions", "SecureObjects", "Wix4SecureObject"]),
         ("accounts", "user account|user accounts", ["User", "Wix4User"]), ("accounts", "group|groups", ["Group", "Wix4Group"]),
         ("certificates", "certificate|certificates", ["Certificate", "Wix4Certificate"]), ("drivers", "driver|drivers", ["MsiDriverPackages"]), ("firewall", "firewall rule|firewall rules", ["WixFirewallException", "Wix4FirewallException", "Wix5FirewallException"]),
@@ -31,6 +32,7 @@ public sealed partial record RelatedContent(string Section, string? Table, strin
         ("services", "services", Of(@"\bsc(\.exe)?""?\s+(create|config)\b|\bNew-Service\b")),
         ("environment", "environment variables", Of(@"\bsetx\b|SetEnvironmentVariable\b")),
         ("extensions", "browser extensions", Of(@"\\ExtensionSettings\b|\\ExtensionInstallForcelist\b")),
+        ("com", "COM libraries", Of(@"\bregsvr32\b|\bregasm\b|[/-]regserver\b")),
         ("registry", "registry values", Of(@"\breg(\.exe)?""?\s+(add|import)\b|\bregedit\b"))
     ];
 

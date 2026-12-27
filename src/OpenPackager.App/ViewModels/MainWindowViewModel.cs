@@ -73,6 +73,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand] private void Assistant() => ShowTool(new AssistantViewModel(this));
     [RelayCommand] private void Capture() => ShowTool(new CaptureViewModel(this));
     [RelayCommand] private void Compare() => ShowTool(new CompareViewModel(this));
+    [RelayCommand] private void Review() => ShowTool(new ReviewViewModel(this));
+    [RelayCommand] private void Record() => ShowTool(new RecordViewModel(this));
 
     public string WindowTitle => Workspace is { } w ? $"{w.DisplayTitle} - OpenPackager" : "OpenPackager";
 
@@ -85,6 +87,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         workspace.GuideRequested += topic => ShowTool(new GuideViewModel(this) { Topic = topic });
         workspace.TestRequested += async (package, transform) => await SandboxViewModel.RunAsync(this, package, transform);
         workspace.CompareRequested += () => ShowTool(new CompareViewModel(this) { After = document.FilePath ?? "" });
+        workspace.ReviewRequested += () => ShowTool(new ReviewViewModel(this) { OldMsi = ((MsiDocument)document).BasePath, Transform = document.FilePath ?? "" });
         workspace.Saved += path => { Settings.AddRecent(path); Home.Refresh(); OnPropertyChanged(nameof(WindowTitle)); };
         workspace.OpenRequested += async path => await OpenAsync(path);
         workspace.PropertyChanged += (_, e) =>
@@ -152,6 +155,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Home.Refresh();
         Show(document!);
         if (document is MsixDocument { RegistryProblem: { } problem }) await Shell.AskAsync("The registry could not be read", problem, "OK");
+    }
+
+    /// <summary>Opens a transform when it is known which package it belongs to.</summary>
+    public async Task OpenTransformAsync(string package, string transform)
+    {
+        if (!await CanLeaveAsync()) return;
+        MsiDocument? document = null;
+        if (!await Shell.RunAsync($"Opening {Path.GetFileName(transform)}", (progress, _) => Task.Run(() => document = MsiDocument.OpenTransform(package, transform, progress: progress)))) return;
+        Settings.AddRecent(transform);
+        Home.Refresh();
+        Show(document!);
     }
 
     [RelayCommand]

@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.BrowserExtensionsView"
-             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:p="using:OpenPackager.App.Views.Pages"
              x:DataType="vm:BrowserExtensionsPage">
   <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Extensions}">
     <c:ListDetail.List>
@@ -7,10 +7,13 @@
         <ListBox.ItemTemplate><DataTemplate DataType="m:BrowserExtensionItem"><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name, TargetNullValue=''}" /><TextBlock Classes="detail" Text="{Binding Source, Converter={x:Static s:Text.Enum}}" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
       </ListBox>
     </c:ListDetail.List>
+    <c:ListDetail.Tools><p:StoreSearchView /></c:ListDetail.Tools>
+    <c:ListDetail.EmptyTools><p:StoreSearchView /></c:ListDetail.EmptyTools>
     <c:ListDetail.Detail>
       <StackPanel Spacing="16">
         <c:Field Label="Where it comes from"><ComboBox ItemsSource="{x:Static s:Text.ExtensionSources}" SelectedItem="{Binding Editor.Selected.Source}" /></c:Field>
         <c:Field Label="ID or address" Hint="Paste the address of the extension's page in the store. The name and the ID come from it." IsVisible="{Binding IsFromStore}"><TextBox Classes="mono" Text="{Binding Editor.Selected.ExtensionId}" PlaceholderText="https://chromewebstore.google.com/detail/..." /></c:Field>
+        <Button Classes="quiet" HorizontalAlignment="Left" Margin="0,-8,0,0" Content="See it in the store" Command="{Binding OpenStorePageCommand}" IsVisible="{Binding HasStorePage}" />
         <c:Field Label="Extension file" Hint="A .crx file, packed with the browser's own developer mode." IsVisible="{Binding IsFile}"><c:PathBox Value="{Binding Editor.Selected.SourcePath}" Kind="{x:Static s:FileKind.Extension}" /></c:Field>
         <Border Classes="note" IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="12" LineHeight="19" /></Border>
         <c:Field Label="Name" Hint="Only for this list. Browsers show the extension's own name."><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>

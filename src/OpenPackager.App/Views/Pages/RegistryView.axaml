@@ -10,12 +10,13 @@
           <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding RenameKeyCommand}" ToolTip.Tip="Rename key" AutomationProperties.Name="Rename key"><PathIcon Data="{StaticResource Icon.Edit}" /></Button>
           <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding NewKeyCommand}" ToolTip.Tip="New key" AutomationProperties.Name="New key"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button>
         </DockPanel>
-        <TreeView ItemsSource="{Binding Roots}" SelectedItem="{Binding TreeSelection}" Margin="4,0,4,8">
+        <TreeView x:Name="Keys" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Roots}" SelectedItem="{Binding TreeSelection}" Margin="4,0,4,8">
           <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:KeyNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
-          <TreeView.ItemTemplate><TreeDataTemplate DataType="vm:KeyNode" ItemsSource="{Binding Children}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></TreeDataTemplate></TreeView.ItemTemplate>
+          <TreeView.ItemTemplate><TreeDataTemplate DataType="vm:KeyNode" ItemsSource="{Binding Children}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /></TreeDataTemplate></TreeView.ItemTemplate>
         </TreeView>
       </DockPanel>
     </Border>
+    <GridSplitter Grid.Column="1" Grid.RowSpan="2" Classes="gap" ResizeDirection="Columns" AutomationProperties.Name="Width of the keys" />
     <DockPanel Grid.Column="2" MinHeight="200">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
         <Button Classes="accent"><Button.Flyout><MenuFlyout>

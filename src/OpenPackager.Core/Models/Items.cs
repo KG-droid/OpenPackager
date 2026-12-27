@@ -236,6 +236,15 @@ public sealed partial class BrowserExtensionItem : PackageItem
     [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
 }
 
+/// <summary>A file of the package that other programs find through the registry: an ActiveX control, an automation library, an add-in.</summary>
+public sealed partial class ComLibraryItem : PackageItem
+{
+    [ObservableProperty] public partial string FileId { get; set; } = "";
+    [ObservableProperty] public partial ComRegistration Method { get; set; }
+    /// <summary>How much disk space the package said that it needs for this. Kept as it was.</summary>
+    public int? Cost { get; set; }
+}
+
 /// <summary>A program that is closed, or a service that is stopped, while the package is being installed.</summary>
 public sealed partial class ClosingItem : PackageItem
 {

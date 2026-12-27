@@ -4,6 +4,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenPackager.App.Controls;
+using OpenPackager.App.ViewModels.Pages;
 
 namespace OpenPackager.App.Views
 {
@@ -114,6 +115,8 @@ namespace OpenPackager.App.Views
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
     public partial class CompareView : UserControl { public CompareView() => InitializeComponent(); }
+    public partial class ReviewView : UserControl { public ReviewView() => InitializeComponent(); }
+    public partial class RecordView : UserControl { public RecordView() => InitializeComponent(); }
     public partial class AssistantView : UserControl
     {
         public AssistantView()
@@ -150,9 +153,16 @@ namespace OpenPackager.App.Views.Pages
     public partial class EnvironmentView : UserControl { public EnvironmentView() => InitializeComponent(); }
     public partial class DistributeView : UserControl { public DistributeView() => InitializeComponent(); }
     public partial class PrerequisitesView : UserControl { public PrerequisitesView() => InitializeComponent(); }
-    public partial class LanguagesView : UserControl { public LanguagesView() => InitializeComponent(); }
+    public partial class LanguagesView : UserControl
+    {
+        public LanguagesView()
+        {
+            InitializeComponent();
+            RowMenu.Attach(List, new RowAction("Remove", "Icon.Delete", () => (DataContext as LanguagesPage)?.RemoveCommand, Shown: () => (DataContext as LanguagesPage)?.IsExtra == true));
+        }
+    }
+    public partial class ComLibrariesView : UserControl { public ComLibrariesView() => InitializeComponent(); }
     public partial class FontsView : UserControl { public FontsView() => InitializeComponent(); }
-    public partial class BrowserExtensionsView : UserControl { public BrowserExtensionsView() => InitializeComponent(); }
     public partial class ClosingView : UserControl { public ClosingView() => InitializeComponent(); }
     public partial class FirewallView : UserControl { public FirewallView() => InitializeComponent(); }
     public partial class TasksView : UserControl { public TasksView() => InitializeComponent(); }

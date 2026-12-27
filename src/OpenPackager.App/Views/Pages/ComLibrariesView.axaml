@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ComLibrariesView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ComLibrariesPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Com}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:ComLibraryItem"><StackPanel Spacing="2">
+          <TextBlock Classes="item"><TextBlock.Text><MultiBinding Converter="{x:Static vm:ComLibrariesPage.RowName}"><Binding Path="FileId" /><Binding Path="$parent[UserControl].((vm:ComLibrariesPage)DataContext).Workspace.FileChoices" /></MultiBinding></TextBlock.Text></TextBlock>
+          <TextBlock Classes="detail" Text="{Binding Method, Converter={x:Static s:Text.Enum}}" />
+        </StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="File" Hint="A DLL, OCX, type library or COM program from the Files page. For .NET 5 and newer, choose the .comhost.dll."><c:ChoiceBox ItemsSource="{Binding Files}" Value="{Binding Editor.Selected.FileId}" PlaceholderText="Choose a file" /></c:Field>
+        <c:Field Label="Registered" Hint="{Binding MethodHint}" IsVisible="{Binding CanChoose}"><ComboBox ItemsSource="{x:Static s:Text.ComRegistrations}" SelectedItem="{Binding Editor.Selected.Method}" /></c:Field>
+        <TextBlock Classes="muted" Text="{Binding MethodHint}" IsVisible="{Binding IsProgram}" />
+        <StackPanel Spacing="10" IsVisible="{Binding CanLook}">
+          <Button Content="See what it registers" Command="{Binding LookCommand}" />
+          <SelectableTextBlock Text="{Binding Found}" TextWrapping="Wrap" IsVisible="{Binding Found, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

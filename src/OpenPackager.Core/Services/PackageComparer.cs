@@ -45,6 +45,7 @@ public static class PackageComparer
         Of<DriverItem>("drivers", "Drivers", p => p.Drivers, (_, i) => FileName(i.InfPath)),
         Of<FirewallRuleItem>("firewall", "Firewall rules", p => p.FirewallRules, (_, i) => i.Name),
         Of<BrowserExtensionItem>("extensions", "Browser extensions", p => p.BrowserExtensions, (_, i) => i.Name.Length > 0 ? i.Name : i.ExtensionId),
+        Of<ComLibraryItem>("com", "COM libraries", p => p.ComLibraries, (p, i) => p.Files.FirstOrDefault(f => f.Id == i.FileId)?.Name ?? i.FileId),
         Of<ClosingItem>("closing", "Close while installing", p => p.Closing, (_, i) => i.Name),
         Of<UserItem>("users", "Users and groups", p => p.Users, (_, i) => i.Name),
         Of<GroupItem>("users", "Users and groups", p => p.Groups, (_, i) => i.Name),

@@ -7,7 +7,7 @@
           <c:Field Label="Main language"><ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Main}" IsTextSearchEnabled="True" /></c:Field>
           <c:Field Label="Add a language"><ComboBox ItemsSource="{Binding Additions}" SelectedItem="{Binding Adding}" PlaceholderText="Choose" IsTextSearchEnabled="True" /></c:Field>
         </StackPanel>
-        <ListBox Classes="items" ItemsSource="{Binding Languages}" SelectedItem="{Binding Selected}">
+        <ListBox x:Name="List" Classes="items" ItemsSource="{Binding Languages}" SelectedItem="{Binding Selected}">
           <ListBox.ItemTemplate><DataTemplate DataType="vm:LanguagesPage+Language"><StackPanel Spacing="1"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Note}" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
       </DockPanel>

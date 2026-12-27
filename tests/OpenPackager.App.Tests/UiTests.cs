@@ -304,7 +304,7 @@ public sealed class UiTests : IDisposable
         var workspace = main.Workspace!;
         Assert.All(workspace.Groups.SelectMany(g => g.Pages), page => Assert.NotNull(Guide.Find(page.Key)));
         Assert.Equal(Guide.Topics.Count, Guide.Topics.Select(t => t.Key).Distinct().Count());
-        Assert.All((ToolViewModel[])[new AssistantViewModel(main), new CaptureViewModel(main), new CompareViewModel(main), new CompanyViewModel(main), new LogViewModel(main)], tool => Assert.NotNull(Guide.Find(tool.GuideKey)));
+        Assert.All((ToolViewModel[])[new AssistantViewModel(main), new CaptureViewModel(main), new CompareViewModel(main), new ReviewViewModel(main), new RecordViewModel(main), new CompanyViewModel(main), new LogViewModel(main)], tool => Assert.NotNull(Guide.Find(tool.GuideKey)));
 
         workspace.ToggleGuideCommand.Execute(null);
         workspace.NavigateTo("services");
@@ -318,7 +318,7 @@ public sealed class UiTests : IDisposable
         guide.SearchText = "transform";
         Assert.Equal("transform", guide.Topic.Key);
         await Shoot(window, "guide");
-        guide.SearchText = "no such words";
+        guide.SearchText = "xyzzy";
         Assert.True(guide.NothingFound);
     });
 
@@ -372,6 +372,168 @@ public sealed class UiTests : IDisposable
         Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
     });
 
+    /// <summary>Right-clicks the middle of a row and presses an entry of the menu that opens.</summary>
+    private static void ChooseFromRowMenu(MainWindow window, Control row, string entry)
+    {
+        var point = row.TranslatePoint(new Point(Math.Min(60, row.Bounds.Width / 2), row.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Right);
+        window.MouseUp(point, MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+        var menu = row.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.ContextMenu).First(m => m is not null)!;
+        Assert.True(menu.IsOpen);
+        var item = menu.Items.OfType<MenuItem>().Single(i => (string?)i.Header == entry);
+        Assert.True(item is { IsVisible: true, IsEnabled: true });
+        item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public Task Rows_can_be_removed_with_a_right_click() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        async Task Remove<T>(string page, Func<PackageProject, int> count, Func<T, bool> which, string entry = "Remove") where T : Control
+        {
+            workspace.NavigateTo(page);
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(30);
+            Dispatcher.UIThread.RunJobs();
+            var before = count(workspace.Model);
+            ChooseFromRowMenu(window, window.GetVisualDescendants().OfType<T>().First(r => r.IsEffectivelyVisible && which(r)), entry);
+            Assert.True(before - 1 == count(workspace.Model), page);
+        }
+        await Remove<ListBoxItem>("extensions", m => m.BrowserExtensions.Count, r => r.DataContext is BrowserExtensionItem);
+        await Remove<ListBoxItem>("certificates", m => m.Certificates.Count, r => r.DataContext is CertificateItem);
+        await Remove<ListBoxItem>("services", m => m.Services.Count, r => r.DataContext is ServiceItem);
+        // The row under the mouse goes, not the one that was selected.
+        workspace.NavigateTo("shortcuts");
+        workspace.CurrentPage!.Reveal("s1");
+        await Remove<ListBoxItem>("shortcuts", m => m.Shortcuts.Count, r => r.DataContext is ShortcutItem { Id: "s2" });
+        Assert.Equal("s1", workspace.Model.Shortcuts.Single().Id);
+        await Remove<TreeViewItem>("registry", m => m.Registry.Count(r => r.Id == "r3"), r => r.DataContext is KeyNode { Name: "Servers" });
+        workspace.NavigateTo("registry");
+        workspace.CurrentPage!.Reveal("r1");
+        await Remove<DataGridRow>("registry", m => m.Registry.Count, r => r.DataContext is RegistryItem { Id: "r2" });
+        Assert.Equal("r1", workspace.Model.Registry.Single().Id);
+
+        // Beside the rows there is nothing to remove.
+        workspace.NavigateTo("shortcuts");
+        Dispatcher.UIThread.RunJobs();
+        var list = window.GetVisualDescendants().OfType<ListBox>().First(l => l.IsEffectivelyVisible && l.ContextMenu is not null);
+        var empty = list.TranslatePoint(new Point(60, list.Bounds.Height - 12), window)!.Value;
+        window.MouseDown(empty, MouseButton.Right);
+        window.MouseUp(empty, MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(list.ContextMenu!.IsOpen);
+    });
+
+    [Fact]
+    public Task The_folder_pane_can_be_made_wider() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        var deep = project.GetOrAddDirectory(@"INSTALLDIR\Resources and templates of the program\Another folder with quite a long name");
+        for (var i = 0; i < 3; i++) project.Files.Add(new() { Id = "deep" + i, Name = $"deep{i}.txt", DirectoryId = deep.Id, SourcePath = Path.Combine(folder, "readme.txt") });
+        main.Show(new ProjectDocument(project));
+        main.Workspace!.NavigateTo("files");
+        await Shoot(window, "files-narrow-pane");
+        var view = window.GetVisualDescendants().OfType<OpenPackager.App.Views.Pages.FilesView>().Single();
+        var tree = view.GetVisualDescendants().OfType<TreeView>().First();
+        // Nothing sticks out: the count of files at the end of every row is inside the pane.
+        foreach (var row in tree.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
+            Assert.True(row.TranslatePoint(new Point(row.Bounds.Width, 0), tree)!.Value.X <= tree.Bounds.Width + 0.5, row.Text);
+        var splitter = view.GetVisualDescendants().OfType<GridSplitter>().First();
+        var before = tree.Bounds.Width;
+        var from = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 200), window)!.Value;
+        window.MouseDown(from, MouseButton.Left);
+        for (var x = 10; x <= 120; x += 10) window.MouseMove(from + new Point(x, 0));
+        window.MouseUp(from + new Point(120, 0), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.InRange(tree.Bounds.Width - before, 100, 125);
+        await Shoot(window, "files-wide-pane");
+        // It stays like that on the next visit.
+        var wide = tree.Bounds.Width;
+        main.Workspace.NavigateTo("general");
+        Dispatcher.UIThread.RunJobs();
+        main.Workspace.NavigateTo("files");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(wide, window.GetVisualDescendants().OfType<OpenPackager.App.Views.Pages.FilesView>().Single().GetVisualDescendants().OfType<TreeView>().First().Bounds.Width, 1.0);
+        Assert.Single(main.Settings.PaneWidths);
+    });
+
+    [Fact]
+    public Task A_COM_library_says_what_it_registers() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        main.Workspace!.NavigateTo("com");
+        var page = Assert.IsType<ComLibrariesPage>(main.Workspace.CurrentPage);
+        page.Reveal("m1");
+        Assert.Contains(page.Files, f => f.Name == "Contoso.dll");
+        Assert.DoesNotContain(page.Files, f => f.Name == "readme.txt");
+        await page.LookCommand.ExecuteAsync(null);
+        Assert.Contains("Scripting.FileSystemObject", page.Found);
+        await Shoot(window, "com");
+        page.Editor.Selected!.Method = ComRegistration.SelfRegister;
+        Assert.Equal((false, ""), (page.CanLook, page.Found));
+        page.Editor.Selected.FileId = main.Workspace.ProgramChoices[0].Id;
+        Assert.True(page.IsProgram);
+        await Shoot(window, "com-program");
+    });
+
+    [Fact]
+    public Task An_extension_comes_from_the_address_that_was_copied_in_the_store() => Run(async () =>
+    {
+        var (window, _) = Open();
+        // The real one would open a browser.
+        var main = new MainWindowViewModel(new PickingShell(folder, _ => 0), new AppSettings());
+        window.DataContext = main;
+        opened.Add((window, main));
+        main.Show(new ProjectDocument(Sample()));
+        main.Workspace!.NavigateTo("extensions");
+        await Shoot(window, "extensions-list");
+        var page = Assert.IsType<BrowserExtensionsPage>(main.Workspace.CurrentPage);
+        var clipboard = "https://chromewebstore.google.com/detail/old-one/" + new string('b', 32);
+        page.ReadClipboard = () => Task.FromResult<string?>(clipboard);
+        // An address that was already there says nothing.
+        await page.ReturnedAsync();
+        Assert.Single(main.Workspace.Model.BrowserExtensions);
+        var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "Open" && b.IsEffectivelyVisible);
+        button.Flyout!.ShowAt(button);
+        await Shoot(window, "extensions-find");
+        button.Flyout.Hide();
+        await page.BrowseCommand.ExecuteAsync(ExtensionSource.EdgeAddons);
+        await page.ReturnedAsync();
+        Assert.Single(main.Workspace.Model.BrowserExtensions);
+        clipboard = "https://microsoftedge.microsoft.com/addons/detail/contoso-tools/" + new string('a', 32);
+        await page.ReturnedAsync();
+        var added = main.Workspace.Model.BrowserExtensions[^1];
+        Assert.Equal((new string('a', 32), "Contoso tools", ExtensionSource.EdgeAddons, false, true), (added.ExtensionId, added.Name, added.Source, added.InChrome, added.InEdge));
+        Assert.Same(added, page.Editor.Selected);
+        await page.ReturnedAsync();
+        Assert.Equal(2, main.Workspace.Model.BrowserExtensions.Count);
+        Assert.Equal("https://chromewebstore.google.com/search/ad%20blocker?itemTypes=EXTENSION", BrowserExtensions.SearchPage(ExtensionSource.ChromeWebStore, " ad blocker "));
+    });
+
+    [Fact]
+    public Task General_explains_the_product_code() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var page = Assert.IsType<GeneralPage>(main.Workspace!.CurrentPage);
+        page.Msi.ProductCode = "";
+        Assert.Contains("a new version replace", page.ProductCodeHint);
+        Dispatcher.UIThread.RunJobs();
+        window.GetVisualDescendants().OfType<Expander>().First(e => (string?)e.Header == "More MSI settings").IsExpanded = true;
+        await Shoot(window, "general-more");
+        page.NewProductCodeCommand.Execute(null);
+        Assert.True(page.HasFixedProductCode);
+        page.ClearProductCodeCommand.Execute(null);
+        Assert.False(page.HasFixedProductCode);
+    });
+
     private PackageProject Sample()
     {
         var app = Directory.CreateDirectory(Path.Combine(folder, "publish")).FullName;
@@ -401,6 +563,9 @@ public sealed class UiTests : IDisposable
         File.WriteAllBytes(Path.Combine(folder, "ContosoSans.ttf"), Font("Contoso Sans"));
         p.Files.Add(new() { Id = "font", Name = "ContosoSans.ttf", DirectoryId = p.GetOrAddDirectory("FontsFolder").Id, SourcePath = Path.Combine(folder, "ContosoSans.ttf") });
         p.BrowserExtensions.Add(new() { Id = "x1", Name = "Contoso Clipper", ExtensionId = "ddkjiahejlhfcafbddmgiahcphecmpfh" });
+        File.Copy(Path.Combine(Environment.SystemDirectory, "scrrun.dll"), Path.Combine(folder, "ContosoCom.dll"), true);
+        p.Files.Add(new() { Id = "comdll", Name = "ContosoCom.dll", DirectoryId = "INSTALLDIR", SourcePath = Path.Combine(folder, "ContosoCom.dll") });
+        p.ComLibraries.Add(new() { Id = "m1", FileId = "comdll" });
         p.Closing.Add(new() { Id = "k1", Name = "winword.exe" });
         p.Closing.Add(new() { Id = "k2", Kind = ClosingKind.Service, Name = "Spooler" });
         p.Prerequisites.Add(PrerequisitePresets.For(PackageArchitecture.X64)[1]);
@@ -447,6 +612,99 @@ public sealed class UiTests : IDisposable
         Assert.Same(workspace, main.Workspace);
         main.CloseTool();
         Assert.Same(workspace, main.Current);
+    });
+
+    [Fact]
+    public Task A_transform_is_reviewed_against_a_new_version() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var (window, main) = Open();
+        var project = Sample();
+        project.Certificates.Clear();
+        project.ComLibraries.Clear();
+        project.Msi.Compression = CabCompression.MsZip;
+        project.Properties.Add(new() { Id = "SERVER", Name = "SERVER", Value = "old.contoso.com" });
+        project.Registry.Add(new() { Id = "upd", Key = "Software\\Contoso\\Desk", Name = "AutoUpdate", Value = "1" });
+        var (old, mine, now) = (Path.Combine(folder, "desk-1.msi"), Path.Combine(folder, "customized.msi"), Path.Combine(folder, "desk-2.msi"));
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = old, Sign = false });
+        using (var document = MsiDocument.Open(old))
+        {
+            document.Model.Properties.Single(p => p.Name == "SERVER").Value = "ours.example.com";
+            document.Model.Properties.Add(new() { Id = "LICENSEKEY", Name = "LICENSEKEY", Value = "ABC-123" });
+            document.Model.Registry.Single(r => r.Name == "AutoUpdate").Value = "0";
+            document.Save(mine);
+        }
+        project.Product.Version = "2.5.0";
+        project.Msi.ProductCode = "";
+        project.Properties.Single(p => p.Name == "SERVER").Value = "cloud.contoso.com";
+        project.Properties.Add(new() { Id = "CHANNEL", Name = "CHANNEL", Value = "stable" });
+        project.Registry.Remove(project.Registry.Single(r => r.Name == "AutoUpdate"));
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = now, Sign = false });
+
+        main.ReviewCommand.Execute(null);
+        var tool = Assert.IsType<ReviewViewModel>(Assert.IsType<ToolHost>(main.Current).Tool);
+        await Shoot(window, "61-review-empty");
+        Assert.False(tool.SaveCommand.CanExecute(null));
+        (tool.OldMsi, tool.Transform, tool.NewMsi) = (old, Path.Combine(folder, "desk.mst"), now);
+        tool.Show(TransformReview.Compare(old, mine, now));
+        await Shoot(window, "62-review");
+        Assert.Equal((2, "To check"), (tool.Open, tool.View));
+        Assert.False(tool.SaveCommand.CanExecute(null));
+        var server = tool.Lines.Select(l => l.Row).OfType<ReviewRow>().Single(r => r.Title == "SERVER");
+        Assert.Equal(("old.contoso.com", "ours.example.com", "cloud.contoso.com"), (server.Old, server.MineText, server.New));
+        // The choice is made by pressing it.
+        var choices = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.IsEffectivelyVisible && l.DataContext == server);
+        choices.SelectedItem = server.KeepText;
+        await Shoot(window, "63-review-edit");
+        Assert.True(server.CanEditValue);
+        window.GetVisualDescendants().OfType<TextBox>().Single(t => t.IsEffectivelyVisible && t.DataContext == server).Text = "ours2.example.com";
+        Assert.Equal("ours2.example.com", server.Item.Edited);
+        tool.KeepAllCommand.Execute(null);
+        Assert.True(tool.SaveCommand.CanExecute(null));
+        tool.View = "All changes";
+        await Shoot(window, "64-review-all");
+        Assert.Contains(tool.Lines, l => l.Row?.Title == "LICENSEKEY");
+        tool.View = "New in this version";
+        await Shoot(window, "65-review-new");
+        Assert.Contains(tool.Lines, l => l.News?.Title == "CHANNEL");
+        main.CloseTool();
+    });
+
+    [Fact]
+    public Task Recorded_choices_become_a_transform() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var (window, main) = Open();
+        var project = Sample();
+        project.Certificates.Clear();
+        project.ComLibraries.Clear();
+        project.Msi.Compression = CabCompression.MsZip;
+        project.Properties.Add(new() { Id = "SENDREPORTS", Name = "SENDREPORTS", Value = "1" });
+        var msi = Path.Combine(folder, "desk.msi");
+        await new MsiBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = msi, Sign = false });
+        main.RecordCommand.Execute(null);
+        var tool = Assert.IsType<RecordViewModel>(Assert.IsType<ToolHost>(main.Current).Tool);
+        Assert.False(tool.StartCommand.CanExecute(null));
+        tool.Package = msi;
+        Assert.True(tool.StartCommand.CanExecute(null));
+        await Shoot(window, "66-record");
+        tool.Show(new Recording(true,
+        [
+            new(false, "INSTALLDIR", "C:\\Program Files\\Contoso Desk\\", "D:\\Apps\\Desk\\", false, true, "Install to"),
+            new(false, "SENDREPORTS", "1", null, false, true, "Send reports"),
+            new(false, "DBPASSWORD", null, "hush", true, true, "Database password"),
+            new(false, "FOUNDSERVER", null, "PC-17", false, false, "")
+        ]));
+        await Shoot(window, "67-recorded");
+        Assert.Equal([true, true, false, false], tool.Rows.Select(r => r.IsIncluded));
+        Assert.DoesNotContain("hush", tool.Rows[2].After);
+        await tool.CreateCommand.ExecuteAsync(null);
+        await Shoot(window, "68-recorded-transform");
+        var model = main.Workspace!.Model;
+        Assert.Equal(DocumentKind.Transform, main.Workspace.Document.Kind);
+        Assert.Equal("D:\\Apps\\Desk\\", model.Properties.Single(p => p.Name == "INSTALLDIR").Value);
+        Assert.DoesNotContain(model.Properties, p => p.Name is "SENDREPORTS" or "DBPASSWORD");
+        Assert.True(main.Workspace.IsDirty);
     });
 
     [Fact]
@@ -747,7 +1005,7 @@ public sealed class UiTests : IDisposable
         {
             workspace.CurrentPage = page;
             if (page is TablesPage) await Task.Delay(300);
-            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "fonts" => "font", "extensions" => "x1", "closing" => "k1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
+            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "fonts" => "font", "extensions" => "x1", "closing" => "k1", "com" => "m1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
             if (id is not null) page.Reveal(id);
             await Shoot(window, $"{i + 10}-{page.Key}");
             Assert.Equal(before, ProjectSerializer.Serialize(workspace.Model));
@@ -755,7 +1013,8 @@ public sealed class UiTests : IDisposable
             foreach (var list in window.GetVisualDescendants().OfType<ListDetail>().Where(l => l.IsEffectivelyVisible && l.Editor is { IsEmpty: false }))
             {
                 Assert.NotEmpty(list.GetVisualDescendants().OfType<ListBoxItem>());
-                Assert.Contains(list.GetVisualDescendants().OfType<TextBox>(), t => t.IsEffectivelyVisible && t.PlaceholderText != "Filter this list" && !string.IsNullOrEmpty(t.Text));
+                // A COM library only has choices.
+                if (page is not ComLibrariesPage) Assert.Contains(list.GetVisualDescendants().OfType<TextBox>(), t => t.IsEffectivelyVisible && t.PlaceholderText != "Filter this list" && !string.IsNullOrEmpty(t.Text));
             }
         }
         Assert.False(workspace.IsDirty, "Showing pages must not change the project.");
