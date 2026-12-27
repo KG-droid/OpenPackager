@@ -563,8 +563,8 @@ public sealed class UiTests : IDisposable
         File.WriteAllBytes(Path.Combine(folder, "ContosoSans.ttf"), Font("Contoso Sans"));
         p.Files.Add(new() { Id = "font", Name = "ContosoSans.ttf", DirectoryId = p.GetOrAddDirectory("FontsFolder").Id, SourcePath = Path.Combine(folder, "ContosoSans.ttf") });
         p.BrowserExtensions.Add(new() { Id = "x1", Name = "Contoso Clipper", ExtensionId = "ddkjiahejlhfcafbddmgiahcphecmpfh" });
-        File.Copy(Path.Combine(Environment.SystemDirectory, "scrrun.dll"), Path.Combine(folder, "ContosoCom.dll"), true);
-        p.Files.Add(new() { Id = "comdll", Name = "ContosoCom.dll", DirectoryId = "INSTALLDIR", SourcePath = Path.Combine(folder, "ContosoCom.dll") });
+        File.Copy(Path.Combine(Environment.SystemDirectory, "scrrun.dll"), Path.Combine(folder, "scrrun.dll"), true);
+        p.Files.Add(new() { Id = "comdll", Name = "scrrun.dll", DirectoryId = "INSTALLDIR", SourcePath = Path.Combine(folder, "scrrun.dll") });
         p.ComLibraries.Add(new() { Id = "m1", FileId = "comdll" });
         p.Closing.Add(new() { Id = "k1", Name = "winword.exe" });
         p.Closing.Add(new() { Id = "k2", Kind = ClosingKind.Service, Name = "Spooler" });
