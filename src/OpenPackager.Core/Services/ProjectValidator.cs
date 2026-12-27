@@ -215,12 +215,14 @@ public static class ProjectValidator
         foreach (var item in project.FileAssociations)
         {
             if (item.Extension.Trim('.').Length == 0) Error("A file association has no extension.", "associations", item.Id, field: "Extension");
-            if (!files.Contains(item.FileId)) Error($"The .{item.Extension.Trim('.')} association needs an app from this package.", "associations", item.Id, field: "Opens with");
+            if (!files.Contains(item.FileId) && !(item.FileId.Length == 0 && item.Imported?.Has("Extension") == true)) Error($"The .{item.Extension.Trim('.')} association needs an app from this package.", "associations", item.Id, field: "Opens with");
+            if (item.IconFileId.Length > 0 && !files.Contains(item.IconFileId)) Error($"The file with the icon of the .{item.Extension.Trim('.')} files is no longer in the package.", "associations", item.Id, field: "Icon");
         }
         foreach (var item in project.Protocols)
         {
             if (item.Scheme.Length < 2 || item.Scheme.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c is not ('+' or '-' or '.'))) Error($"'{item.Scheme}' is not a valid link scheme. Use lower-case letters and digits.", "associations", item.Id, field: "Link starts with");
             if (!files.Contains(item.FileId)) Error($"The {item.Scheme}: link needs an app from this package.", "associations", item.Id, field: "Opens with");
+            if (item.IconFileId.Length > 0 && !files.Contains(item.IconFileId)) Error($"The file with the icon of the {item.Scheme}: links is no longer in the package.", "associations", item.Id, field: "Icon");
         }
 
         // Permissions
@@ -342,7 +344,7 @@ public static class ProjectValidator
         void CheckComLibraries()
         {
             const string section = "com";
-            foreach (var item in project.ComLibraries.Where(i => !i.IsImported))
+            foreach (var item in project.ComLibraries.Where(i => i.Imported is { } from ? !from.IsUnchanged(i) : !i.IsImported))
             {
                 var file = project.Files.FirstOrDefault(f => f.Id == item.FileId);
                 if (!files.Contains(item.FileId)) { Error("Choose a file from this package.", section, item.Id, msi, field: "File"); continue; }

@@ -80,9 +80,10 @@ public sealed partial class MsiGenerator
     {
         foreach (var c in project.ComLibraries)
         {
+            if (Keep(c)) continue;
             var component = FileComponent(c.FileId, "A COM library");
             var file = files[c.FileId];
-            if (c.IsImported) { WriteSelfRegistration(c); continue; }
+            if (c is { IsImported: true, Imported: null }) { WriteSelfRegistration(c); continue; }
             var content = file.SourcePath.Length > 0 ? ComLibraries.Inspect(file.SourcePath) : new(ComFileKind.Library, null);
             if (content.Kind == ComFileKind.Program)
             {

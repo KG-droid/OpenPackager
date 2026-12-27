@@ -12,7 +12,7 @@ namespace OpenPackager.Msi;
 /// original file is only touched by <see cref="Save"/>.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class MsiDocument : PackageDocument
+public sealed partial class MsiDocument : PackageDocument
 {
     private readonly string work = Directory.CreateTempSubdirectory("openpackager-").FullName;
     private MsiDatabase database = null!;
@@ -178,7 +178,7 @@ public sealed class MsiDocument : PackageDocument
     private void Apply(RowSet.Change change)
     {
         var table = change.Table;
-        var schema = MsiSchema.Tables[table];
+        var schema = change.Columns;
         if (!database.HasTable(table)) { if (change.After is null) return; CreateTable(table); }
         var actual = database.GetColumns(table);
         object?[] Keys(object?[] row) => [.. actual.Where(c => c.IsKey).Select(c => row[IndexOf(c.Name)])];
@@ -229,7 +229,7 @@ public sealed class MsiDocument : PackageDocument
     /// <summary>Removes or repairs components whose last file or registry value was deleted.</summary>
     private void RemoveOrphans(List<RowSet.Change> changes)
     {
-        var touched = changes.Where(c => c.After is null).Select(c => (Row: c.Before!, Index: MsiSchema.Tables[c.Table].ToList().FindIndex(x => x.Name == "Component_"), c.Table)).Where(c => c.Index >= 0 && c.Table is not "FeatureComponents").Select(c => c.Row[c.Index] as string).OfType<string>().Distinct().ToList();
+        var touched = changes.Where(c => c.After is null).Select(c => (Row: c.Before!, Index: c.Columns.ToList().FindIndex(x => x.Name == "Component_"), c.Table)).Where(c => c.Index >= 0 && c.Table is not "FeatureComponents").Select(c => c.Row[c.Index] as string).OfType<string>().Distinct().ToList();
         if (touched.Count == 0) return;
         var owners = database.GetTables().Where(t => t is not ("Component" or "FeatureComponents" or "_Validation"))
             .Select(t => (Table: t, Columns: database.GetColumns(t))).Where(t => t.Columns.Any(c => c.Name == "Component_"))
@@ -426,7 +426,7 @@ public sealed class MsiDocument : PackageDocument
             project.Product.IconPath = "icon" + Path.GetExtension(icon);
             File.Copy(icon, Path.Combine(folder, project.Product.IconPath), true);
         }
-        ReadFirewallRules(project);
+        ConvertImported(project, folder, notes);
         NoteOmissions(notes);
 
         // Packages may use folders every computer has without listing them.
@@ -452,7 +452,7 @@ public sealed class MsiDocument : PackageDocument
         var shortcutComponents = project.Shortcuts.Select(s => s.ComponentId).ToHashSet();
         foreach (var value in project.Registry.Where(r => r.Root == RegistryRoot.CurrentUser && shortcutComponents.Contains(r.ComponentId)).ToList()) project.Registry.Remove(value);
 
-        foreach (var item in project.AllCollections().SelectMany(c => c.Cast<PackageItem>())) { item.IsImported = false; item.ComponentId = null; }
+        foreach (var item in project.AllCollections().SelectMany(c => c.Cast<PackageItem>())) { item.IsImported = false; item.ComponentId = null; item.Imported = null; }
         foreach (var feature in project.Features) { feature.Level = null; feature.ConfigurableDirectory = null; feature.Display = null; feature.ExtraAttributes = 0; }
         foreach (var shortcut in project.Shortcuts) { shortcut.ImportedTarget = null; shortcut.ImportedIcon = null; }
         foreach (var service in project.Services) { service.ControlId = null; service.ExtraControlEvents = 0; }
@@ -529,6 +529,9 @@ public sealed class MsiDocument : PackageDocument
                 foreach (var s in project.Shortcuts.Where(s => s.TargetFileId == file.Id)) s.TargetFileId = kept.Id;
                 foreach (var s in project.Services.Where(s => s.FileId == file.Id)) s.FileId = kept.Id;
                 foreach (var a in project.CustomActions.Where(a => a.Source == file.Id)) a.Source = kept.Id;
+                foreach (var t in project.FileAssociations) { if (t.FileId == file.Id) t.FileId = kept.Id; if (t.IconFileId == file.Id) t.IconFileId = kept.Id; }
+                foreach (var l in project.Protocols) { if (l.FileId == file.Id) l.FileId = kept.Id; if (l.IconFileId == file.Id) l.IconFileId = kept.Id; }
+                foreach (var f in project.FirewallRules.Where(f => f.FileId == file.Id)) f.FileId = kept.Id;
                 foreach (var p in project.Permissions.Where(p => p.Target == PermissionTarget.File && p.TargetId == file.Id).ToList()) p.TargetId = kept.Id;
                 foreach (var r in project.Registry) r.Value = r.Value.Replace($"[#{file.Id}]", $"[#{kept.Id}]").Replace($"[!{file.Id}]", $"[!{kept.Id}]");
             }
@@ -536,41 +539,21 @@ public sealed class MsiDocument : PackageDocument
         }
     }
 
-    private static readonly string[] FirewallTables = ["WixFirewallException", "Wix4FirewallException", "Wix5FirewallException"];
-
-    /// <summary>WiX keeps firewall rules in a table of its own that its custom actions work through.</summary>
-    private void ReadFirewallRules(PackageProject project)
-    {
-        foreach (var r in FirewallTables.Where(t => database.GetTables().Contains(t)).SelectMany(t => database.ReadTable(t)))
-        {
-            string Text(string column) => r.TextOrNull(column) ?? "";
-            var program = System.Text.RegularExpressions.Regex.Match(Text("Program"), @"^\[[#!](.+)\]$") is { Success: true } m && project.Files.Any(f => f.Id == m.Groups[1].Value) ? m.Groups[1].Value : "";
-            var profile = int.TryParse(Text("Profile"), out var bits) ? bits : int.MaxValue;
-            // One-byte columns can come back with the bits above filled in.
-            var protocol = int.TryParse(Text("Protocol"), out var number) ? number & 0xFF : 0;
-            var addresses = Text("RemoteAddresses");
-            project.FirewallRules.Add(new()
-            {
-                Id = $"firewall_{project.FirewallRules.Count + 1}", Name = Text("Name").Replace("\"", ""), FileId = program, Direction = Text("Direction") == "2" ? FirewallDirection.Outbound : FirewallDirection.Inbound,
-                Protocol = protocol switch { 6 => FirewallProtocol.Tcp, 17 => FirewallProtocol.Udp, _ => FirewallProtocol.Any }, Ports = Text("Port") == "*" ? "" : Text("Port"), RemoteAddresses = addresses is "*" ? "" : addresses,
-                OnDomain = (profile & 1) != 0, OnPrivate = (profile & 2) != 0, OnPublic = (profile & 4) != 0
-            });
-        }
-    }
-
     private void NoteOmissions(ICollection<string>? notes)
     {
         if (notes is null) return;
-        var filled = database.GetTables().Where(t => t[0] != '_' && database.ReadTable(t).Any()).ToList();
+        var held = RelatedContent.Held(Model);
+        var filled = database.GetTables().Where(t => t[0] != '_' && database.ReadTable(t).Any(r => !held.Contains(RelatedContent.KeyOf(t, r)))).ToList();
         if (filled.Any(Dialogs.Contains)) notes.Add("The setup windows were left out. Design new ones on the Setup wizard page.");
         var conditional = database.ReadTable("Component").Count(r => r.TextOrNull("Condition") is not null);
         if (conditional > 0) notes.Add($"{conditional} component{(conditional == 1 ? " was" : "s were")} installed only under a condition. The project always installs what is in {(conditional == 1 ? "it" : "them")}.");
         var fonts = Fonts.Of(Model).Select(f => f.Id).ToHashSet();
         if (filled.Contains("Font") && database.ReadTable("Font").Count(r => !fonts.Contains(r.Text("File_"))) is > 0 and var others) notes.Add($"{others} font{(others == 1 ? " is" : "s are")} not in the Fonts folder of Windows, and {(others == 1 ? "is" : "are")} installed like any other file.");
+        foreach (var rule in MsiReader.FirewallTables.Where(filled.Contains).SelectMany(t => database.ReadTable(t).Where(r => !held.Contains(RelatedContent.KeyOf(t, r))))) notes.Add($"The firewall rule '{rule.Text("Name")}' was left out, because projects cannot express it.");
         // Tables that authoring tools add for their own use mean nothing without their custom actions.
         var standard = filled.Where(t => !Carried.Contains(t) && !Dialogs.Contains(t) && MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
         if (standard.Count > 0) notes.Add($"These tables were left out: {string.Join(", ", standard)}.");
-        var custom = filled.Where(t => !MsiSchema.Tables.ContainsKey(t) && !FirewallTables.Contains(t)).Order(StringComparer.Ordinal).ToList();
+        var custom = filled.Where(t => !MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
         if (custom.Count > 0) notes.Add($"These tables of the original authoring tool were left out: {string.Join(", ", custom)}.");
     }
 

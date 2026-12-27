@@ -16,6 +16,9 @@ public abstract partial class PackageItem : ObservableObject
 
     /// <summary>Feature that installs the item. Empty means the first feature.</summary>
     [ObservableProperty] public partial string FeatureId { get; set; } = "";
+
+    /// <summary>The rows of an opened MSI the item was read from, when the package does it in another way than OpenPackager would.</summary>
+    public ImportedContent? Imported { get; set; }
 }
 
 public sealed partial class DirectoryItem : PackageItem
@@ -396,6 +399,10 @@ public sealed partial class FileAssociationItem : PackageItem
     [ObservableProperty] public partial string ContentType { get; set; } = "";
     [ObservableProperty] public partial string FileId { get; set; } = "";
     [ObservableProperty] public partial string Arguments { get; set; } = "\"%1\"";
+    /// <summary>The file with the icon of the documents. Empty for the program itself.</summary>
+    [ObservableProperty] public partial string IconFileId { get; set; } = "";
+    /// <summary>Which of the icons in that file it is.</summary>
+    [ObservableProperty] public partial int IconIndex { get; set; }
 }
 
 public sealed partial class ProtocolItem : PackageItem
@@ -404,6 +411,9 @@ public sealed partial class ProtocolItem : PackageItem
     [ObservableProperty] public partial string Description { get; set; } = "";
     [ObservableProperty] public partial string FileId { get; set; } = "";
     [ObservableProperty] public partial string Arguments { get; set; } = "\"%1\"";
+    /// <summary>The file with the icon. Empty for the program itself.</summary>
+    [ObservableProperty] public partial string IconFileId { get; set; } = "";
+    [ObservableProperty] public partial int IconIndex { get; set; }
 }
 
 /// <summary>An MSIX application entry: one tile in the Start menu.</summary>

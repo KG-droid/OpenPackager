@@ -40,9 +40,15 @@ public sealed partial record RelatedContent(string Section, string? Table, strin
     [GeneratedRegex(@"^SOFTWARE\\Policies\\(Google\\Chrome|Microsoft\\Edge)\\Extension(Settings|InstallForcelist)", RegexOptions.IgnoreCase)] private static partial Regex ExtensionPolicy();
     private static Regex Of(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>The rows of other ways to do something that the model has as items of its own.</summary>
+    internal static HashSet<string> Held(PackageProject model) => [.. model.AllCollections().SelectMany(c => c.Cast<PackageItem>()).SelectMany(i => i.Imported?.Rows ?? [])
+        .Select(r => r.Table + '\t' + MsiRow.KeyOf(r.Columns.Index().Where(c => c.Item[0] == '*').Select(c => (object?)r.Values[c.Index])))];
+    internal static string KeyOf(string table, MsiRow row) => table + '\t' + MsiRow.KeyOf(row.Keys);
+
     public static IReadOnlyList<RelatedContent> Find(MsiDatabase database, PackageProject model)
     {
         var found = new List<RelatedContent>();
+        var held = Held(model);
         foreach (var table in database.GetTables().Order(StringComparer.Ordinal))
         {
             var (section, what, _) = Known.FirstOrDefault(k => k.Tables.Contains(table));
@@ -57,7 +63,7 @@ public sealed partial record RelatedContent(string Section, string? Table, strin
                     _ => (null!, null!)
                 };
             if (section is null) continue;
-            var count = database.ReadTable(table).Count();
+            var count = database.ReadTable(table).Count(r => !held.Contains(KeyOf(table, r)));
             if (count > 0) found.Add(new(section, table, null, $"{count} {what.Split('|')[count == 1 ? 0 : 1]} in the table {table}"));
         }
         if (model.Registry.Count(r => r.IsImported && ExtensionPolicy().IsMatch(r.Key)) is > 0 and var policies) found.Add(new("extensions", "Registry", null, $"{policies} registry {(policies == 1 ? "value installs a browser extension" : "values install browser extensions")}"));

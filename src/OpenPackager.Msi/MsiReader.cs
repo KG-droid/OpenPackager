@@ -7,7 +7,7 @@ namespace OpenPackager.Msi;
 
 /// <summary>Reads an MSI database into the editable model.</summary>
 [SupportedOSPlatform("windows")]
-public static class MsiReader
+public static partial class MsiReader
 {
     public static PackageProject Read(MsiDatabase database)
     {
@@ -133,6 +133,7 @@ public static class MsiReader
         ReadWarning(database, project);
         ReadClosing(project);
         ReadLinks();
+        ReadOtherWays(database, project, Feature, KeyFile);
         return project;
 
         void ReadLinks()

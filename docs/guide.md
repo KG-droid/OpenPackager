@@ -21,7 +21,7 @@ You can change everything later. Nothing is installed on your computer until you
 ## Finding your way around <!-- window -->
 
 - The switch at the top left shows the pages for MSI, for MSIX or for both. It only changes what you see, not what you build.
-- A number next to a page says how much the package has of it. In a package you opened, pages with nothing in them are dimmed. A plus means the package also does it in a way that page cannot edit. The page then tells you where to look.
+- A number next to a page says how much the package has of it. In a package you opened, pages with nothing in them are dimmed. A plus means the package also does it in a way that page cannot edit. The page then tells you where to look. Other tools have their own ways to add file types, firewall rules, tasks, COM classes and web shortcuts. Where OpenPackager understands them, they are in the lists like your own.
 - A red dot marks a page with something to fix.
 - The line at the bottom left says whether the package is ready. Press it to see every problem, and press a problem to go to it.
 - A star next to the name means there are changes you have not saved. They are also copied as you work, so a crash does not lose them.
@@ -220,6 +220,9 @@ Makes your program open certain documents or web links.
 
 - For documents, press **Add file type** and type the extension without the dot. `%1` in the arguments stands for the file.
 - For links such as `myapp:something`, press **Add link type** and type the part before the colon.
+- **Icon** is the program's own unless you choose another file. A file can have several icons, which are numbered from 0.
+
+In an MSI you opened, file types are in the list whether the package keeps them in the tables of Windows Installer or in the registry, and changes go back to the same place. What the package has beyond the fields, such as **Print** in the right-click menu or an icon inside the package, stays, and is named below them. **Import** turns them into ordinary file types of the project.
 
 Windows lets people choose their own default program, so yours may be offered instead of opening straight away.
 
@@ -242,6 +245,8 @@ Programs that Windows starts at set times or when somebody signs in. Choose the 
 
 If you already have the task on a computer, right-click it in Task Scheduler and choose **Export**. Then press **Import** here and choose the .xml file. OpenPackager picks the program from your package when it has one of that name, and tells you what it could not take over.
 
+In an MSI you opened, tasks added by a `schtasks` command are in the list too. Those added by a script stay on the **Custom actions** page.
+
 ## Certificates <!-- certificates -->
 
 Adds certificates to the computer, for example so that it trusts your company's own programs. Be careful with Trusted Root: the computer then trusts everything that certificate signs.
@@ -253,6 +258,8 @@ Choose the .inf file of the driver. Everything in its folder is packaged with it
 ## Firewall rules <!-- firewall -->
 
 Press **Add rule** and choose the program. Name the port if you know it, and only allow the networks you need. A rule for all ports on public networks is rarely right.
+
+In an MSI you opened, the list includes rules made with WiX and rules added by a `netsh` command. They stay as they are until you change one. A changed rule is added the way OpenPackager does it.
 
 ## Browser extensions <!-- extensions -->
 
@@ -275,6 +282,8 @@ For .dll, .ocx and .tlb files that other programs use through COM, and for progr
 
 - **By the package** is the better way. The build reads what the file registers and puts it into the MSI, so Windows Installer can repair and remove it.
 - **By the file itself** runs the file's own registration during setup. Use it when the build says that it could not read the file, for example because it needs other libraries.
+
+In an MSI you opened, libraries that the package registers through its tables are in the list, with their classes. When you import such a package, the classes go to the **Registry** page, because reading them again would mean running the library.
 - Choose the 32-bit or 64-bit version of the library that the programs using it need.
 - An MSIX does this differently. Add a COM server on the **Manifest** page.
 

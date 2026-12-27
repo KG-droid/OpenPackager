@@ -13,14 +13,13 @@ public static class MsiSchema
         {
             if (line.Length == 0 || line[0] == '#') continue;
             var colon = line.IndexOf(':');
-            tables[line[..colon]] = [.. line[(colon + 1)..].Split(',', StringSplitOptions.TrimEntries).Select(c =>
-            {
-                var parts = c.TrimStart('*').Split('=');
-                return new MsiColumn(parts[0], parts[1], c[0] == '*');
-            })];
+            tables[line[..colon]] = [.. line[(colon + 1)..].Split(',', StringSplitOptions.TrimEntries).Select(ParseColumn)];
         }
         return tables;
     }
+
+    /// <summary>Reads a column such as "*Verb=s32", where the star marks a key.</summary>
+    internal static MsiColumn ParseColumn(string text) { var parts = text.TrimStart('*').Split('='); return new(parts[0], parts[1], text[0] == '*'); }
 
     /// <summary>
     /// The table a column refers to, or null. MSI's convention is that foreign keys are named after the target table

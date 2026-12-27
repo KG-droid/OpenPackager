@@ -110,6 +110,7 @@ public sealed partial class AssociationsPage : PageViewModel
     {
         Types = new(Model.FileAssociations, () => new() { Extension = "", Description = $"{Model.Product.Name} document", FileId = Workspace.ProgramChoices.FirstOrDefault()?.Id ?? "" }, a => $"{a.Extension} {a.Description}")
         { AddLabel = "Add file type", EmptyTitle = "No file types", EmptyText = "Open documents with your program when someone double-clicks them." };
+        Types.SelectionChanged += () => { OnPropertyChanged(nameof(TypeNote)); OnPropertyChanged(nameof(CanChooseIcon)); };
         Links = new(Model.Protocols, () => new() { Description = $"{Model.Product.Name} link", FileId = Workspace.ProgramChoices.FirstOrDefault()?.Id ?? "" }, p => $"{p.Scheme} {p.Description}")
         { AddLabel = "Add link type", EmptyTitle = "No link types", EmptyText = "Start your program from links such as contoso:open." };
     }
@@ -122,6 +123,24 @@ public sealed partial class AssociationsPage : PageViewModel
     public override int Count => Model.FileAssociations.Count + Model.Protocols.Count;
     public ListEditor<FileAssociationItem> Types { get; }
     public ListEditor<ProtocolItem> Links { get; }
+
+    /// <summary>Windows Installer has a table for file types, with an icon that is in the package itself.</summary>
+    private ImportedContent? InTable => Types.Selected?.Imported is { } from && from.Has("Extension") ? from : null;
+    public bool CanChooseIcon => Workspace.ShowMsi && InTable is null;
+    /// <summary>What an opened package has for this type and the fields do not show.</summary>
+    public string TypeNote
+    {
+        get
+        {
+            if (InTable is not { } from) return "";
+            var others = from.Rows.Where(r => r.Table == "Verb").OrderBy(r => int.TryParse(r["Sequence"], out var n) ? n : int.MaxValue).Skip(1).Select(v => (v["Command"] ?? v["Verb"] ?? "").Replace("&", "")).ToList();
+            return string.Join(" ", new[]
+            {
+                others.Count > 0 ? $"The right-click menu also has: {string.Join(", ", others)}." : "",
+                from.Rows.Any(r => r.Table == "ProgId" && r["ProgId"] == Types.Selected!.ProgId && r["Icon_"] is not null) ? "These files have an icon of their own in the package." : ""
+            }.Where(t => t.Length > 0));
+        }
+    }
     [ObservableProperty] public partial int Tab { get; set; }
     public override void Reveal(string itemId) { Tab = Model.Protocols.Any(p => p.Id == itemId) ? 1 : 0; Types.SelectById(itemId); Links.SelectById(itemId); }
 }

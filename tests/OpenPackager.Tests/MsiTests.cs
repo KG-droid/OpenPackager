@@ -404,7 +404,8 @@ public class MsiTests
             db.Commit();
         }
         using var document = MsiDocument.Open(path);
-        Assert.Contains(RelatedContent.Find(document.Database, document.Model), r => r is { Section: "firewall", Table: "WixFirewallException" });
+        Assert.DoesNotContain(RelatedContent.Find(document.Database, document.Model), r => r is { Section: "firewall", Table: "WixFirewallException" });
+        Assert.Equal("NotesExe", document.Model.FirewallRules.Single(r => r.Id == "a").FileId);
         var project = document.ConvertToProject(Path.Combine(sample.Folder, "imported"), Token);
         var rule = Assert.Single(project.FirewallRules);
         Assert.Equal(("Notes", "NotesExe", "22", "", FirewallProtocol.Tcp, false, true, false), (rule.Name, rule.FileId, rule.Ports, rule.RemoteAddresses, rule.Protocol, rule.OnDomain, rule.OnPrivate, rule.OnPublic));

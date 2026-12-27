@@ -1848,6 +1848,43 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task File_types_of_an_opened_msi_are_edited_like_our_own() => Run(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");
+        var project = Sample();
+        project.FileAssociations.Clear();
+        project.Certificates.Clear();
+        project.ScheduledTasks.Clear();
+        project.Drivers.Clear();
+        var msi = (await new Msi.MsiBuilder().BuildAsync(project, new(folder), new())).Path;
+        using (var db = MsiDatabase.Open(msi, MsiOpenMode.Transact))
+        {
+            foreach (var table in (string[])["Extension", "ProgId", "Verb"]) db.CreateTable(table, MsiSchema.Tables[table]);
+            var file = db.ReadTable("File").First(f => f.Text("FileName").EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+            db.Execute("INSERT INTO `Extension` (`Extension`, `Component_`, `ProgId_`, `Feature_`) VALUES ('scp', ?, 'Suite.Project', ?)", file.Text("Component_"), db.ReadTable("Feature")[0].Text("Feature"));
+            db.Execute("INSERT INTO `ProgId` (`ProgId`, `Description`, `Icon_`, `IconIndex`) VALUES ('Suite.Project', 'Suite project', 'suite.ico', 0)");
+            db.Execute("INSERT INTO `Verb` (`Extension_`, `Verb`, `Sequence`, `Command`, `Argument`) VALUES ('scp', 'open', 0, '&Open', '\"%1\"')");
+            db.Execute("INSERT INTO `Verb` (`Extension_`, `Verb`, `Sequence`, `Command`, `Argument`) VALUES ('scp', 'print', 1, '&Print', '/p \"%1\"')");
+            db.Commit();
+        }
+        var (window, main) = Open();
+        await main.OpenAsync(msi);
+        main.Workspace!.NavigateTo("associations");
+        var page = Assert.IsType<AssociationsPage>(main.Workspace.CurrentPage);
+        Assert.False(page.HasRelated);
+        page.Types.Selected = Assert.Single(page.Types.Visible);
+        Assert.Equal(("scp", "Suite project"), (page.Types.Selected.Extension, page.Types.Selected.Description));
+        Assert.Equal("The right-click menu also has: Print. These files have an icon of their own in the package.", page.TypeNote);
+        Assert.False(page.CanChooseIcon);
+        await Shoot(window, "151-file-types-of-an-msi");
+        page.Types.Selected.Description = "Suite file";
+        Assert.True(main.Workspace.IsDirty);
+        page.Types.AddCommand.Execute(null);
+        Assert.True(page is { CanChooseIcon: true, TypeNote: "" });
+        await Shoot(window, "152-own-file-type");
+    });
+
+    [Fact]
     public Task Navigation_shows_what_an_opened_msi_contains() => Run(async () =>
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows Installer.");

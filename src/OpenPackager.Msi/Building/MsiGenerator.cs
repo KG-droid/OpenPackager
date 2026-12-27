@@ -127,6 +127,8 @@ public sealed partial class MsiGenerator
                 foreach (var action in imported.Values.Where(a => a.Placement == a.ImportedPlacement))
                     if (number(action) is { } value) builder.AddFixed(action.Name, action.Condition, value);
             }
+            foreach (var item in project.FirewallRules.Cast<PackageItem>().Concat(project.ScheduledTasks).Where(i => i.Imported?.IsUnchanged(i) == true))
+                foreach (var row in item.Imported!.Rows.Where(r => r.Table == "InstallExecuteSequence")) execute.AddFixed(row["Action"]!, row["Condition"], int.Parse(row["Sequence"]!));
             return;
         }
         foreach (var (action, number, condition) in StandardExecute) execute.AddFixed(action, condition, number);
@@ -358,6 +360,7 @@ public sealed partial class MsiGenerator
     {
         foreach (var s in project.Shortcuts)
         {
+            if (Keep(s)) continue;
             var component = UserProfileComponent(s, s.DirectoryId, "lnk:" + project.GetDisplayPath(s.DirectoryId) + "\\" + s.Name);
             var icon = s.ImportedIcon;
             var target = s.ImportedTarget ?? (s.TargetFileId.Length > 0 ? $"[#{s.TargetFileId}]" : s.CustomTarget);
@@ -372,7 +375,7 @@ public sealed partial class MsiGenerator
             if (s.IconPath.Length > 0) icon = AddIcon(s.Id, s.IconPath);
             Rows.Set("Shortcut", s.Id, s.DirectoryId, shortNames.Format("L|" + s.DirectoryId, s.Name), component,
                 target, s.Arguments, s.Description, s.Hotkey, icon, s.IconIndex ?? (s.IconPath.Length > 0 ? 0 : null), s.ShowCommand, s.WorkingDirectoryId);
-            if (s.IsImported) continue;
+            if (s is { IsImported: true, Imported: null }) continue;
             foreach (var d in project.GetDirectoryChain(s.DirectoryId).Where(d => WellKnownFolders.Find(d.Id) is null && !d.IsImported && d.Id != DirectoryExtensions.Root))
                 Rows.Set("RemoveFile", Names.MsiIdentifier("rm_" + d.Id + "_" + s.Id), component, null, d.Id, 2);
             foreach (var action in (string[])["CreateShortcuts", "RemoveShortcuts", "WriteRegistryValues", "RemoveRegistryValues", "RemoveFiles"]) EnsureStandardAction(action);
@@ -583,6 +586,7 @@ public sealed partial class MsiGenerator
     {
         foreach (var t in project.ScheduledTasks)
         {
+            if (Keep(t)) continue;
             var component = t.FileId.Length > 0 && t.CustomCommand.Length == 0 ? FileComponent(t.FileId, $"Task '{t.Name}'") : null;
             var program = component is not null ? $"[#{t.FileId}]" : t.CustomCommand;
             var run = $"\\\"{program}\\\"" + (t.Arguments.Length > 0 ? " " + t.Arguments.Replace("\"", "\\\"") : "");
@@ -613,7 +617,8 @@ public sealed partial class MsiGenerator
     {
         foreach (var r in project.FirewallRules)
         {
-            var component = r.FileId.Length > 0 ? FileComponent(r.FileId, $"Firewall rule '{r.Name}'") : null;
+            if (Keep(r)) continue;
+            var component = r.FileId.Length == 0 ? null : r is { Imported: not null, ComponentId: { } own } ? own : FileComponent(r.FileId, $"Firewall rule '{r.Name}'");
             var program = component is null ? "" : $" program=\"[#{r.FileId}]\"";
             const string tool = "\"[WindowsFolder]System32\\netsh.exe\" advfirewall firewall";
             var ports = FirewallPorts.Normalize(r.Ports) ?? "";
@@ -636,29 +641,39 @@ public sealed partial class MsiGenerator
 
     private void WriteAssociations()
     {
-        void Value(string id, string fileId, string key, string? name, string? value) =>
-            Rows.Set("Registry", Names.MsiIdentifier(id), project.Msi.Scope == InstallScope.PerUser ? 1 : 2, "Software\\Classes\\" + key, name, value, FileComponent(fileId, "An association"));
+        // An opened package keeps its values where they are, so that conditions of the package go on deciding about them.
+        void Value(PackageItem item, string fileId, string suffix, string key, string? name, string? value, bool optional = false)
+        {
+            var from = item.Imported?.Rows.Where(r => r.Table == "Registry").ToList() ?? [];
+            var row = from.FirstOrDefault(r => (r["Name"] ?? "").Equals(name ?? "", StringComparison.OrdinalIgnoreCase) && (r["Key"]!.Equals(key, StringComparison.OrdinalIgnoreCase) || r["Key"]!.EndsWith("\\" + key, StringComparison.OrdinalIgnoreCase)));
+            if (optional && row is null && from.Count > 0) return;
+            var root = from.Count > 0 ? int.Parse(from[0]["Root"]!) : project.Msi.Scope == InstallScope.PerUser ? 1 : 2;
+            Rows.Set("Registry", row?["Registry"] ?? Names.MsiIdentifier(item.Id + suffix), root, (root == 0 ? "" : "Software\\Classes\\") + key, name, value, row?["Component_"] ?? from.FirstOrDefault()?["Component_"] ?? FileComponent(fileId, "An association"));
+        }
 
-        foreach (var a in project.FileAssociations)
+        // Types can share a program entry. What somebody changed counts, so it is written last.
+        var ours = WriteImportedAssociations();
+        static bool Changed(PackageItem item) => item.Imported?.IsUnchanged(item) != true;
+        foreach (var a in project.FileAssociations.Where(ours.Contains).OrderBy(Changed))
         {
             var extension = a.Extension.Trim('.', ' ').ToLowerInvariant();
             var progId = a.ProgId.Length > 0 ? a.ProgId : Names.MsiIdentifier($"{project.Product.Name}.{extension}").Replace('_', '.');
-            Value(a.Id + "_ext", a.FileId, "." + extension, null, progId);
+            Value(a, a.FileId, "_ext", "." + extension, null, progId);
             // OpenWithProgids is what current Windows versions use to offer the app in "Open with".
-            Value(a.Id + "_open", a.FileId, $".{extension}\\OpenWithProgids", progId, "");
-            if (a.ContentType.Length > 0) Value(a.Id + "_type", a.FileId, "." + extension, "Content Type", a.ContentType);
-            Value(a.Id + "_prog", a.FileId, progId, null, a.Description.Length > 0 ? a.Description : $"{extension.ToUpperInvariant()} file");
-            Value(a.Id + "_icon", a.FileId, progId + "\\DefaultIcon", null, $"\"[#{a.FileId}]\",0");
-            Value(a.Id + "_cmd", a.FileId, progId + "\\shell\\open\\command", null, $"\"[#{a.FileId}]\" {a.Arguments}".Trim());
+            Value(a, a.FileId, "_open", $".{extension}\\OpenWithProgids", progId, "", optional: true);
+            if (a.ContentType.Length > 0) Value(a, a.FileId, "_type", "." + extension, "Content Type", a.ContentType);
+            Value(a, a.FileId, "_prog", progId, null, a.Description.Length > 0 ? a.Description : $"{extension.ToUpperInvariant()} file");
+            Value(a, a.FileId, "_icon", progId + "\\DefaultIcon", null, $"\"[#{(a.IconFileId.Length > 0 ? a.IconFileId : a.FileId)}]\",{a.IconIndex}", optional: a is { IconFileId: "", IconIndex: 0 });
+            Value(a, a.FileId, "_cmd", progId + "\\shell\\open\\command", null, $"\"[#{a.FileId}]\" {a.Arguments}".Trim());
         }
-        foreach (var p in project.Protocols)
+        foreach (var p in project.Protocols.Where(ours.Contains).OrderBy(Changed))
         {
-            Value(p.Id + "_name", p.FileId, p.Scheme, null, "URL:" + (p.Description.Length > 0 ? p.Description : p.Scheme));
-            Rows.Set("Registry", Names.MsiIdentifier(p.Id + "_url"), project.Msi.Scope == InstallScope.PerUser ? 1 : 2, "Software\\Classes\\" + p.Scheme, "URL Protocol", null, FileComponent(p.FileId, "A link"));
-            Value(p.Id + "_icon", p.FileId, p.Scheme + "\\DefaultIcon", null, $"\"[#{p.FileId}]\",0");
-            Value(p.Id + "_cmd", p.FileId, p.Scheme + "\\shell\\open\\command", null, $"\"[#{p.FileId}]\" {p.Arguments}".Trim());
+            Value(p, p.FileId, "_name", p.Scheme, null, "URL:" + (p.Description.Length > 0 ? p.Description : p.Scheme));
+            Value(p, p.FileId, "_url", p.Scheme, "URL Protocol", null);
+            Value(p, p.FileId, "_icon", p.Scheme + "\\DefaultIcon", null, $"\"[#{(p.IconFileId.Length > 0 ? p.IconFileId : p.FileId)}]\",{p.IconIndex}", optional: p is { IconFileId: "", IconIndex: 0 });
+            Value(p, p.FileId, "_cmd", p.Scheme + "\\shell\\open\\command", null, $"\"[#{p.FileId}]\" {p.Arguments}".Trim());
         }
-        if (project.FileAssociations.Count + project.Protocols.Count > 0) { EnsureStandardAction("WriteRegistryValues"); EnsureStandardAction("RemoveRegistryValues"); }
+        if (ours.Count > 0) { EnsureStandardAction("WriteRegistryValues"); EnsureStandardAction("RemoveRegistryValues"); }
     }
 
     // ---- Conditions, custom actions, upgrades and properties ---------------------------------------------------------------

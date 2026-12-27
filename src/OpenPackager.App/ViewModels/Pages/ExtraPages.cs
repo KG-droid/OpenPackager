@@ -286,7 +286,8 @@ public sealed partial class ComLibrariesPage : PageViewModel
         if (watched is not null) watched.PropertyChanged -= OnItem;
         watched = Editor.Selected;
         if (watched is not null) watched.PropertyChanged += OnItem;
-        Found = "";
+        // An opened package says in its tables what the library registers.
+        Found = InTables ? Describe([.. watched!.Imported!.Rows.Where(r => r.Table == "Class").Select(r => $"{r["Description"] ?? r["ProgId_Default"]} {r["CLSID"]}".Trim())], null) : "";
         Notify();
         void OnItem(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName is nameof(ComLibraryItem.FileId) or nameof(ComLibraryItem.Method)) { Found = ""; Notify(); } }
     }
@@ -306,8 +307,9 @@ public sealed partial class ComLibrariesPage : PageViewModel
 
     public bool IsProgram => NameOf(Editor.Selected?.FileId ?? "").EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
     public bool CanChoose => Editor.Selected is not null && !IsProgram;
-    public bool CanLook => CanChoose && Editor.Selected is { Method: ComRegistration.Package, FileId.Length: > 0 };
-    public string MethodHint => IsProgram ? "Setup starts the program with /regserver, and with /unregserver before it is removed. Not every program knows these."
+    private bool InTables => Editor.Selected is { Imported: { } from } item && from.IsUnchanged(item);
+    public bool CanLook => CanChoose && !InTables && Editor.Selected is { Method: ComRegistration.Package, FileId.Length: > 0 };
+    public string MethodHint => InTables ? "The package has a list of everything that belongs to this file, and Windows Installer writes it to the registry." : IsProgram ? "Setup starts the program with /regserver, and with /unregserver before it is removed. Not every program knows these."
         : Editor.Selected?.Method == ComRegistration.SelfRegister ? "Setup runs the library's own code on every computer. A repair does not notice when something is missing, and setup fails when the code does."
         : "Every build loads the library here to see what it registers, without changing this computer, and puts that into the package. Only use libraries that you trust.";
 
@@ -324,9 +326,13 @@ public sealed partial class ComLibrariesPage : PageViewModel
         try { content = await Task.Run(() => ComReader.Read(path!, architecture)); }
         catch (Exception ex) when (ex is BuildException or IOException or UnauthorizedAccessException) { if (Editor.Selected == item) Found = ex.Message; return; }
         if (Editor.Selected != item) return;
-        var (classes, count) = (content.Classes, content.Values.Count);
+        Found = Describe(content.Classes, content.Values.Count);
+    }
+
+    private static string Describe(IReadOnlyList<string> classes, int? count)
+    {
         const int most = 12;
-        Found = (classes.Count == 0 ? "No classes" : $"{classes.Count} {(classes.Count == 1 ? "class" : "classes")}") + $", {count} registry {(count == 1 ? "entry" : "entries")} in all."
+        return (classes.Count == 0 ? "No classes" : $"{classes.Count} {(classes.Count == 1 ? "class" : "classes")}") + (count is null ? "." : $", {count} registry {(count == 1 ? "entry" : "entries")} in all.")
             + string.Concat(classes.Take(most).Select(c => "\n" + c)) + (classes.Count > most ? $"\nand {classes.Count - most} more" : "");
     }
 }
