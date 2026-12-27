@@ -41,7 +41,7 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
     /// <summary>The items that match the search box and <see cref="Filter"/>.</summary>
     public ObservableCollection<T> Visible { get; } = [];
     public Func<T, bool>? Filter { get; set; }
-    public bool IsEmpty => items.Count == 0;
+    public bool IsEmpty => Filter is null ? items.Count == 0 : !items.Any(Filter);
     public bool HasSelection => Selected is not null;
 
     [ObservableProperty]
@@ -101,8 +101,9 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
         // Touch only what differs so the list keeps its scroll position.
         for (var i = Visible.Count - 1; i >= 0; i--) if (!wanted.Contains(Visible[i])) Visible.RemoveAt(i);
         for (var i = 0; i < wanted.Count; i++) if (i >= Visible.Count || !ReferenceEquals(Visible[i], wanted[i])) { Visible.Remove(wanted[i]); Visible.Insert(i, wanted[i]); }
+        if (Filter is not null) OnPropertyChanged(nameof(IsEmpty));
         if (selected is not null) Selected = wanted.Contains(selected) ? selected : null;
     }
 
-    public void SelectById(string id) { if (items.FirstOrDefault(i => i.Id == id) is { } item) { SearchText = ""; Selected = item; } }
+    public void SelectById(string id) { if (items.FirstOrDefault(i => i.Id == id && (Filter?.Invoke(i) ?? true)) is { } item) { SearchText = ""; Selected = item; } }
 }

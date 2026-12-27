@@ -155,7 +155,7 @@ public class UserWarningTests
         var popup = JsonSerializer.Deserialize(stored, OpenPackager.Popup.Json.Default.WarningSettings)!;
         Assert.Equal((warning.Message, 20, 3, Fallback.Stop, true), (popup.Message, popup.Minutes, popup.DelayDays, popup.WhenLocked, popup.WaitForCalls));
         using var json = JsonDocument.Parse(stored);
-        Assert.Equal(typeof(WarningSettings).GetProperties().Select(p => p.Name).Where(n => n is not (nameof(WarningSettings.ProgramNames) or "EqualityContract")).Order(), json.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(typeof(WarningSettings).GetProperties().Select(p => p.Name).Where(n => n is not (nameof(WarningSettings.ProgramNames) or nameof(WarningSettings.AlsoCloses) or "EqualityContract")).Order(), json.RootElement.EnumerateObject().Select(p => p.Name).Order());
 
         var project = document.ConvertToProject(Path.Combine(sample.Folder, "imported"), TestContext.Current.CancellationToken);
         Assert.Equal("a picture", File.ReadAllText(Path.Combine(sample.Folder, "imported", project.Warning.LogoPath)));

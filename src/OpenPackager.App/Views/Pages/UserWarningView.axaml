@@ -73,8 +73,9 @@
             <c:Field Label="Programs" Hint="File names with semicolons between them. The message shows the ones that are running."><TextBox Classes="mono" Text="{Binding Settings.Programs}" PlaceholderText="teams.exe; outlook.exe" /></c:Field>
             <StackPanel IsEnabled="{Binding HasPrograms}">
               <CheckBox Content="No message when none of them is running" IsChecked="{Binding Settings.OnlyWhenRunning}" />
-              <CheckBox Content="Close them when the installation starts" IsChecked="{Binding Settings.ClosePrograms}" ToolTip.Tip="They are asked to close first. After half a minute they are ended, and unsaved work is lost." />
+              <CheckBox Content="Close them when the installation starts" IsEnabled="{Binding HasOwnPrograms}" IsChecked="{Binding Settings.ClosePrograms}" ToolTip.Tip="They are asked to close first. After half a minute they are ended, and unsaved work is lost." />
             </StackPanel>
+            <DockPanel><Button DockPanel.Dock="Right" Classes="link" Content="Close while installing" Command="{Binding OpenClosingCommand}" VerticalAlignment="Center" Margin="12,0,0,0" /><TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding ClosingText}" /></DockPanel>
           </StackPanel></Border>
 
           <Border Classes="card"><StackPanel Spacing="16">

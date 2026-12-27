@@ -59,6 +59,16 @@ public enum ActionPosition { After, Before }
 /// <summary>SelfSigned makes a certificate on this computer when it is needed, for testing.</summary>
 public enum SigningSource { None, PfxFile, CertificateStore, SelfSigned }
 
+/// <summary>Where a browser gets an extension from, and its updates.</summary>
+public enum ExtensionSource
+{
+    ChromeWebStore, EdgeAddons,
+    /// <summary>A .crx file that is part of the package.</summary>
+    File
+}
+
+public enum ClosingKind { Program, Service }
+
 public enum FirewallDirection { Inbound, Outbound }
 public enum FirewallAction { Allow, Block }
 public enum FirewallProtocol { Any, Tcp, Udp }

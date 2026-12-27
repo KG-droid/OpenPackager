@@ -170,8 +170,17 @@ public static class ProjectValidator
             if (LooksLikePlainPassword(item.Password)) Warn($"The password for user '{item.Name}' is readable by anyone who opens the MSI. Use a property such as [USERPASSWORD].", "users", item.Id, msi, field: "Password");
         }
         foreach (var item in project.Groups) if (item.Name.Length == 0) Error("A group has no name.", "users", item.Id, msi, field: "Group name");
-        if (perUser && project.Certificates.Count + project.Drivers.Count + project.Users.Count + project.Groups.Count + project.ScheduledTasks.Count + project.FirewallRules.Count > 0)
-            Error("Certificates, drivers, accounts, firewall rules and scheduled tasks need a per-machine install.", "general", null, msi, field: "Install for");
+        if (perUser && project.Certificates.Count + project.Drivers.Count + project.Users.Count + project.Groups.Count + project.ScheduledTasks.Count + project.FirewallRules.Count + project.BrowserExtensions.Count + project.Closing.Count > 0)
+            Error("Certificates, drivers, accounts, firewall rules, scheduled tasks, browser extensions and closing programs need a per-machine install.", "general", null, msi, field: "Install for");
+
+        CheckExtensions();
+        CheckClosing();
+        foreach (var file in Fonts.Of(project))
+        {
+            if (perUser) Error($"A per-user install cannot add the font '{file.Name}'.", "fonts", file.Id, msi);
+            if (Path.GetExtension(file.Name).Equals(".fon", StringComparison.OrdinalIgnoreCase)) Warn($"An MSIX cannot share '{file.Name}', because it is not a TrueType or OpenType font.", "fonts", file.Id, msix);
+            else if (paths.Resolve(file.SourcePath) is var path && file.SourcePath.Length > 0 && File.Exists(path) && Fonts.ReadNames(path).Count == 0) Error($"'{file.Name}' is not a font that Windows can use.", "fonts", file.Id);
+        }
 
         foreach (var item in project.Properties)
         {
@@ -254,6 +263,7 @@ public static class ProjectValidator
         Skipped(project.ScheduledTasks.Count, "scheduled task", "tasks");
         Skipped(project.Certificates.Count, "certificate", "certificates");
         Skipped(project.Drivers.Count, "driver", "drivers");
+        Skipped(project.BrowserExtensions.Count, "browser extension", "extensions");
         Skipped(project.Users.Count + project.Groups.Count, "account", "users");
         Skipped(project.Permissions.Count, "permission", "permissions");
         Skipped(project.CustomActions.Count, "custom action", "actions");
@@ -282,6 +292,42 @@ public static class ProjectValidator
                 CheckSource(language.LicensePath, $"Licence in {SetupTexts.NameOf(language.Code)}", section, language.Id, msi);
                 if (SetupTexts.Missing(project, language.Code) is { Count: > 0 } missing) Warn($"{missing.Count} {(missing.Count == 1 ? "text has" : "texts have")} no translation in {SetupTexts.NameOf(language.Code)}: {missing[0].Split('\n')[0]}{(missing.Count > 1 ? " and others" : "")}", section, language.Id, msi);
             }
+        }
+        void CheckExtensions()
+        {
+            const string section = "extensions";
+            foreach (var item in project.BrowserExtensions)
+            {
+                var name = item.Name.Length > 0 ? item.Name : item.ExtensionId.Length > 0 ? item.ExtensionId : "The extension";
+                if (!item.InChrome && !item.InEdge) Error($"{name}: choose a browser.", section, item.Id, msi, field: "Browsers");
+                if (item.Source == ExtensionSource.File)
+                {
+                    CheckSource(item.SourcePath, name, section, item.Id, msi, required: true, field: "Extension file");
+                    var path = paths.Resolve(item.SourcePath);
+                    if (File.Exists(path)) try { BrowserExtensions.Read(path); } catch (Exception ex) when (ex is BuildException or IOException or UnauthorizedAccessException) { Error(ex.Message, section, item.Id, msi, field: "Extension file"); }
+                    Warn($"{name}: Chrome and Edge only install extensions from a file on computers that an organization manages.", section, item.Id, msi, field: "Extension file");
+                }
+                else if (!BrowserExtensions.IsId(item.ExtensionId)) Error($"{name} needs the ID or the address of its page in the store.", section, item.Id, msi, field: "ID or address");
+                else if (item.Source == ExtensionSource.EdgeAddons && item.InChrome) Error($"{name}: Chrome cannot install extensions from Edge Add-ons. Use the one in the Chrome Web Store.", section, item.Id, msi, field: "Browsers");
+                else if (item.Source == ExtensionSource.ChromeWebStore && item.InEdge) Warn($"{name}: on computers that no organization manages, Edge only installs extensions from Edge Add-ons this way.", section, item.Id, msi, field: "Browsers");
+            }
+            foreach (var group in project.BrowserExtensions.Where(e => e.Source != ExtensionSource.File && e.ExtensionId.Length > 0).GroupBy(e => e.ExtensionId).Where(g => g.Count() > 1)) Error($"The extension '{group.Key}' is there twice.", section, group.Last().Id, msi);
+        }
+        void CheckClosing()
+        {
+            const string section = "closing";
+            foreach (var item in project.Closing)
+            {
+                var name = item.Name.Trim();
+                var isProgram = item.Kind == ClosingKind.Program;
+                if (name.Length == 0) Error(isProgram ? "Choose which program to close." : "Choose which service to stop.", section, item.Id, msi, field: "Name");
+                else if (name.AsSpan().ContainsAny("\\/:*?\"<>|")) Error(isProgram ? $"'{name}' is not the file name of a program, such as winword.exe." : $"'{name}' is not the short name of a service.", section, item.Id, msi, field: "Name");
+                else if (ClosingLimits.IsNeeded(item)) Error($"Windows or the installation itself needs '{name}', so it cannot be {(isProgram ? "closed" : "stopped")}.", section, item.Id, msi, field: "Name");
+                else if (isProgram && name.Contains('.') && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) Warn($"'{name}' does not end in .exe, so '{name}.exe' is closed.", section, item.Id, msi, field: "Name");
+            }
+            foreach (var group in project.Closing.Where(c => c.Name.Trim().Length > 0).GroupBy(c => (c.Kind, ClosingLimits.Plain(c.Name))).Where(g => g.Count() > 1)) Error($"'{group.First().Name}' is there twice.", section, group.Last().Id, msi);
+            if (project.Closing.Count > ClosingLimits.Most) Error($"An installation can close up to {ClosingLimits.Most} programs and services.", section, null, msi);
+            if (project.Closing.Any(c => c.Kind == ClosingKind.Program) && !project.Warning.Enabled) Warn("People are not told before their programs are closed. Turn on the user warning, so that they can save their work first.", section, null, msi);
         }
         void CheckWarning()
         {

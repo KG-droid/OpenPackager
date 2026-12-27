@@ -127,6 +127,7 @@ public static class MsiReader
 
         ReadCustomActions(database, project);
         ReadWarning(database, project);
+        ReadClosing(project);
         return project;
     }
 
@@ -215,6 +216,14 @@ public static class MsiReader
         project.Warning = warning;
         project.CustomActions.Remove(action);
         project.Properties.Remove(settings);
+    }
+
+    private static void ReadClosing(PackageProject project)
+    {
+        if (project.Properties.FirstOrDefault(p => p.Name == MsiGenerator.ClosingName) is not { } settings || ProjectSerializer.DeserializeClosing(settings.Value) is not { } items) return;
+        foreach (var item in items) project.Closing.Add(item);
+        project.Properties.Remove(settings);
+        foreach (var action in project.CustomActions.Where(a => a.Name.StartsWith(MsiGenerator.ClosingName, StringComparison.Ordinal)).ToList()) project.CustomActions.Remove(action);
     }
 
     internal static List<SequenceRow> ReadSequence(MsiDatabase database, string table) =>

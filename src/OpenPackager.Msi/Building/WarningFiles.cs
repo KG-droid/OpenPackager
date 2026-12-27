@@ -18,14 +18,17 @@ internal static class WarningFiles
         return folder;
     });
 
-    private static readonly Lazy<string> library = new(() =>
+    private static readonly Lazy<string> library = new(() => Extract("Warning.dll"));
+
+    /// <summary>Copies one of the small native files that are part of this library to a place where it can be read as a file.</summary>
+    public static string Extract(string name)
     {
-        var path = Path.Combine(Folder.Value, "Warning.dll");
-        using var source = typeof(WarningFiles).Assembly.GetManifestResourceStream("Warning.dll")!;
+        var path = Path.Combine(Folder.Value, name);
+        using var source = typeof(WarningFiles).Assembly.GetManifestResourceStream(name)!;
         using var target = File.Create(path);
         source.CopyTo(target);
         return path;
-    });
+    }
 
     private static readonly Lazy<string> cabinet = new(() =>
     {

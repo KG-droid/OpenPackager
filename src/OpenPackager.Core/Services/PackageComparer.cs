@@ -44,6 +44,8 @@ public static class PackageComparer
         Of<CertificateItem>("certificates", "Certificates", p => p.Certificates, (_, i) => FileName(i.SourcePath)),
         Of<DriverItem>("drivers", "Drivers", p => p.Drivers, (_, i) => FileName(i.InfPath)),
         Of<FirewallRuleItem>("firewall", "Firewall rules", p => p.FirewallRules, (_, i) => i.Name),
+        Of<BrowserExtensionItem>("extensions", "Browser extensions", p => p.BrowserExtensions, (_, i) => i.Name.Length > 0 ? i.Name : i.ExtensionId),
+        Of<ClosingItem>("closing", "Close while installing", p => p.Closing, (_, i) => i.Name),
         Of<UserItem>("users", "Users and groups", p => p.Users, (_, i) => i.Name),
         Of<GroupItem>("users", "Users and groups", p => p.Groups, (_, i) => i.Name),
         Of<PermissionItem>("permissions", "Permissions", p => p.Permissions, (p, i) => Target(p, i.TargetId)),

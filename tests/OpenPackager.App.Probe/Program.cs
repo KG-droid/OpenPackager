@@ -35,7 +35,7 @@ internal static partial class Program
             if (Environment.GetEnvironmentVariable("OPENPACKAGER_SOFTWARE_RENDERING") == "1") builder = builder.With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software], CompositionMode = [Win32CompositionMode.RedirectionSurface] });
             return builder.AfterSetup(_ => Dispatcher.UIThread.Post(() => Begin(mode), DispatcherPriority.Background)).StartWithClassicDesktopLifetime([]);
         });
-        if (mode == "survive") { Check("closes normally", code == 0); Directory.Delete(Folder, true); }
+        if (mode == "survive") { Check("closes normally", code == 0); if (failures > 0) Console.WriteLine(Log); Directory.Delete(Folder, true); }
         else { Check($"{mode}: closes with an error code", code == 1); Check($"{mode}: is in the log", Log.Contains("OpenPackager had to close") && Log.Contains("probe " + mode)); }
         Console.WriteLine(failures == 0 ? "Everything worked." : $"{failures} check(s) failed.");
         return failures;
@@ -119,17 +119,33 @@ internal static partial class Program
         await Click(Add("works", () => worked = true));
         for (var i = 0; i < 30 && !worked; i++) await Task.Delay(100);
         Check($"buttons still work ({panel.Children[^1].Bounds}, dialog {window.Shell.HasDialog}, over {window.InputHitTest(panel.Children[^1].TranslatePoint(new(5, 5), window)!.Value)})", worked);
-        if (failures > 0) Console.WriteLine(Log);
         window.Close();
     }
 
-    /// <summary>What Windows does when something is dropped on the window. The text on the clipboard stands in for what is dragged.</summary>
-    private static async Task Drop(MainWindow window, nint handle)
+    private static bool PutText(nint window, string text)
     {
-        await window.Shell.CopyAsync("dragged");
-        await Task.Delay(300);
+        const uint movable = 2, unicodeText = 13;
+        for (var i = 0; !OpenClipboard(window); i++) { if (i == 20) return false; Thread.Sleep(50); }
+        try
+        {
+            EmptyClipboard();
+            var memory = GlobalAlloc(movable, (nuint)(text.Length + 1) * 2);
+            Marshal.Copy((text + '\0').ToCharArray(), 0, GlobalLock(memory), text.Length + 1);
+            GlobalUnlock(memory);
+            return SetClipboardData(unicodeText, memory) != 0;
+        }
+        finally { CloseClipboard(); }
+    }
+
+    /// <summary>What Windows does when something is dropped on the window. The text on the clipboard stands in for what is dragged.</summary>
+    private static Task Drop(MainWindow window, nint handle)
+    {
+        // Not through the app: Windows wraps an object of the same process, and Avalonia then takes the wrapper for its own object.
+        // What is really dropped comes from another program.
+        Check("dropping: the clipboard takes the text", PutText(handle, "dragged"));
         var target = GetProp(handle, "OleDropTargetInterface");
         Check("dropping: the window takes drops", target != 0 && OleGetClipboard(out var data) == 0 && DropOn(target, data));
+        return Task.CompletedTask;
         static unsafe bool DropOn(nint target, nint data)
         {
             var methods = *(nint**)target;
@@ -168,6 +184,13 @@ internal static partial class Program
 
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostMessage(nint window, uint message, nint w, nint l);
     [LibraryImport("user32.dll", EntryPoint = "GetPropW", StringMarshalling = StringMarshalling.Utf16)] private static partial nint GetProp(nint window, string name);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool OpenClipboard(nint window);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool EmptyClipboard();
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool CloseClipboard();
+    [LibraryImport("user32.dll")] private static partial nint SetClipboardData(uint format, nint memory);
+    [LibraryImport("kernel32.dll")] private static partial nint GlobalAlloc(uint flags, nuint size);
+    [LibraryImport("kernel32.dll")] private static partial nint GlobalLock(nint memory);
+    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(nint memory);
     [LibraryImport("ole32.dll")] private static partial int OleGetClipboard(out nint data);
     [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindow(string? type, string title);
 }

@@ -360,7 +360,7 @@ public sealed class MsiDocument : PackageDocument
     // What the project model covers, and tables that only support it or are written again by the build.
     private static readonly HashSet<string> Carried = new(StringComparer.Ordinal)
     {
-        "AppSearch", "Component", "CustomAction", "Directory", "Environment", "Feature", "FeatureComponents", "File", "LaunchCondition", "MsiLockPermissionsEx", "MsiServiceConfig", "Property", "RegLocator", "Registry", "ServiceControl",
+        "AppSearch", "Component", "CustomAction", "Directory", "Environment", "Feature", "FeatureComponents", "File", "Font", "LaunchCondition", "MsiLockPermissionsEx", "MsiServiceConfig", "Property", "RegLocator", "Registry", "ServiceControl",
         "ServiceInstall", "Shortcut", "Media", "MsiFileHash", "Upgrade", "Icon", "Binary", "CreateFolder", "RemoveFile", "Signature", "Error", "ActionText", "UIText", "TextStyle", "InstallExecuteSequence", "InstallUISequence", "AdminExecuteSequence",
         "AdminUISequence", "AdvtExecuteSequence", "MsiDigitalCertificate", "MsiDigitalSignature", "MsiPackageCertificate", "MsiPatchCertificate", "MsiPatchHeaders", "ModuleSignature", "ModuleComponents", "ModuleDependency", "ModuleExclusion"
     };
@@ -525,6 +525,8 @@ public sealed class MsiDocument : PackageDocument
         if (filled.Any(Dialogs.Contains)) notes.Add("The setup windows were left out. Design new ones on the Setup wizard page.");
         var conditional = database.ReadTable("Component").Count(r => r.TextOrNull("Condition") is not null);
         if (conditional > 0) notes.Add($"{conditional} component{(conditional == 1 ? " was" : "s were")} installed only under a condition. The project always installs what is in {(conditional == 1 ? "it" : "them")}.");
+        var fonts = Fonts.Of(Model).Select(f => f.Id).ToHashSet();
+        if (filled.Contains("Font") && database.ReadTable("Font").Count(r => !fonts.Contains(r.Text("File_"))) is > 0 and var others) notes.Add($"{others} font{(others == 1 ? " is" : "s are")} not in the Fonts folder of Windows, and {(others == 1 ? "is" : "are")} installed like any other file.");
         // Tables that authoring tools add for their own use mean nothing without their custom actions.
         var standard = filled.Where(t => !Carried.Contains(t) && !Dialogs.Contains(t) && MsiSchema.Tables.ContainsKey(t)).Order(StringComparer.Ordinal).ToList();
         if (standard.Count > 0) notes.Add($"These tables were left out: {string.Join(", ", standard)}.");

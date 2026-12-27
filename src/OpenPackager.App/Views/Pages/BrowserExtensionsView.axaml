@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.BrowserExtensionsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:BrowserExtensionsPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Extensions}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:BrowserExtensionItem"><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name, TargetNullValue=''}" /><TextBlock Classes="detail" Text="{Binding Source, Converter={x:Static s:Text.Enum}}" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <c:Field Label="Where it comes from"><ComboBox ItemsSource="{x:Static s:Text.ExtensionSources}" SelectedItem="{Binding Editor.Selected.Source}" /></c:Field>
+        <c:Field Label="ID or address" Hint="Paste the address of the extension's page in the store. The name and the ID come from it." IsVisible="{Binding IsFromStore}"><TextBox Classes="mono" Text="{Binding Editor.Selected.ExtensionId}" PlaceholderText="https://chromewebstore.google.com/detail/..." /></c:Field>
+        <c:Field Label="Extension file" Hint="A .crx file, packed with the browser's own developer mode." IsVisible="{Binding IsFile}"><c:PathBox Value="{Binding Editor.Selected.SourcePath}" Kind="{x:Static s:FileKind.Extension}" /></c:Field>
+        <Border Classes="note" IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="12" LineHeight="19" /></Border>
+        <c:Field Label="Name" Hint="Only for this list. Browsers show the extension's own name."><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+        <c:Field Label="Browsers"><StackPanel><CheckBox Content="Google Chrome" IsChecked="{Binding Editor.Selected.InChrome}" IsEnabled="{Binding CanUseChrome}" /><CheckBox Content="Microsoft Edge" IsChecked="{Binding Editor.Selected.InEdge}" /></StackPanel></c:Field>
+        <StackPanel>
+          <CheckBox Content="People can turn it off" IsChecked="{Binding Editor.Selected.CanBeTurnedOff}" />
+          <CheckBox Content="Remove when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" />
+        </StackPanel>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="The browser installs it the next time it reads its policies, which is at the latest when it starts. On computers that no organization manages, each browser only does this with extensions from its own store." />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

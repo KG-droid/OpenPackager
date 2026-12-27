@@ -220,6 +220,33 @@ public sealed partial class FirewallRuleItem : PackageItem
     public string? MsixProblem => Action == FirewallAction.Block ? "it blocks connections" : FileId.Length == 0 ? "it is not for one program" : RemoteAddresses.Trim().Length > 0 ? "it is limited to certain addresses" : Ports.Contains('[') ? "its ports are chosen during setup" : null;
 }
 
+/// <summary>An extension that Chrome or Edge installs by itself, because a policy says so.</summary>
+public sealed partial class BrowserExtensionItem : PackageItem
+{
+    /// <summary>Only for the list. Browsers show the extension's own name.</summary>
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    /// <summary>32 letters from a to p, the last part of the address in the store.</summary>
+    [ObservableProperty] public partial string ExtensionId { get; set; } = "";
+    [ObservableProperty] public partial ExtensionSource Source { get; set; }
+    /// <summary>The .crx file.</summary>
+    [ObservableProperty] public partial string SourcePath { get; set; } = "";
+    [ObservableProperty] public partial bool InChrome { get; set; } = true;
+    [ObservableProperty] public partial bool InEdge { get; set; } = true;
+    [ObservableProperty] public partial bool CanBeTurnedOff { get; set; }
+    [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
+}
+
+/// <summary>A program that is closed, or a service that is stopped, while the package is being installed.</summary>
+public sealed partial class ClosingItem : PackageItem
+{
+    [ObservableProperty] public partial ClosingKind Kind { get; set; }
+    /// <summary>A file name such as winword.exe, or the short name of a service.</summary>
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    /// <summary>The program cannot be opened, or the service is disabled, until the installation has finished.</summary>
+    [ObservableProperty] public partial bool KeepClosed { get; set; } = true;
+    [ObservableProperty] public partial bool WhenUninstalling { get; set; } = true;
+}
+
 /// <summary>Something that has to be on the computer before the MSI is installed. The setup .exe takes care of it.</summary>
 public sealed partial class PrerequisiteItem : PackageItem
 {

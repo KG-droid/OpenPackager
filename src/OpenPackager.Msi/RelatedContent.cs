@@ -7,7 +7,7 @@ namespace OpenPackager.Msi;
 /// <param name="Section">The page it belongs to, for example "drivers".</param>
 /// <param name="Table">The table that holds it, or null when a custom action does it.</param>
 /// <param name="ActionId">The custom action that does it, or null when it is in a table.</param>
-public sealed record RelatedContent(string Section, string? Table, string? ActionId, string Text)
+public sealed partial record RelatedContent(string Section, string? Table, string? ActionId, string Text)
 {
     // Tables of Windows Installer itself and of the WiX extensions.
     private static readonly (string Section, string What, string[] Tables)[] Known =
@@ -30,9 +30,11 @@ public sealed record RelatedContent(string Section, string? Table, string? Actio
         ("permissions", "permissions", Of(@"\bicacls\b|\bcacls\b|\bSet-Acl\b")),
         ("services", "services", Of(@"\bsc(\.exe)?""?\s+(create|config)\b|\bNew-Service\b")),
         ("environment", "environment variables", Of(@"\bsetx\b|SetEnvironmentVariable\b")),
+        ("extensions", "browser extensions", Of(@"\\ExtensionSettings\b|\\ExtensionInstallForcelist\b")),
         ("registry", "registry values", Of(@"\breg(\.exe)?""?\s+(add|import)\b|\bregedit\b"))
     ];
 
+    [GeneratedRegex(@"^SOFTWARE\\Policies\\(Google\\Chrome|Microsoft\\Edge)\\Extension(Settings|InstallForcelist)", RegexOptions.IgnoreCase)] private static partial Regex ExtensionPolicy();
     private static Regex Of(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<RelatedContent> Find(MsiDatabase database, PackageProject model)
@@ -55,6 +57,7 @@ public sealed record RelatedContent(string Section, string? Table, string? Actio
             var count = database.ReadTable(table).Count();
             if (count > 0) found.Add(new(section, table, null, $"{count} {what.Split('|')[count == 1 ? 0 : 1]} in the table {table}"));
         }
+        if (model.Registry.Count(r => r.IsImported && ExtensionPolicy().IsMatch(r.Key)) is > 0 and var policies) found.Add(new("extensions", "Registry", null, $"{policies} registry {(policies == 1 ? "value installs a browser extension" : "values install browser extensions")}"));
         foreach (var action in model.CustomActions.Where(a => a.IsImported))
             foreach (var (section, what, pattern) in Commands)
                 if (pattern.IsMatch(action.Target) || pattern.IsMatch(action.Source)) found.Add(new(section, null, action.Id, $"The custom action {action.Name} works with {what}"));

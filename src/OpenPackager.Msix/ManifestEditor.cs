@@ -11,9 +11,9 @@ namespace OpenPackager.Msix;
 public static class ManifestEditor
 {
     private const string Base = "http://schemas.microsoft.com/appx/manifest/";
-    private static readonly XNamespace F = Base + "foundation/windows10", Uap = Base + "uap/windows10", Uap3 = Base + "uap/windows10/3", Uap11 = Base + "uap/windows10/11",
+    private static readonly XNamespace F = Base + "foundation/windows10", Uap = Base + "uap/windows10", Uap3 = Base + "uap/windows10/3", Uap4 = Base + "uap/windows10/4", Uap11 = Base + "uap/windows10/11",
         Desktop = Base + "desktop/windows10", Desktop2 = Base + "desktop/windows10/2", Desktop6 = Base + "desktop/windows10/6", Rescap = Base + "foundation/windows10/restrictedcapabilities";
-    private static readonly (string Prefix, XNamespace Namespace)[] Prefixes = [("uap", Uap), ("uap3", Uap3), ("uap11", Uap11), ("desktop", Desktop), ("desktop2", Desktop2), ("desktop6", Desktop6), ("rescap", Rescap)];
+    private static readonly (string Prefix, XNamespace Namespace)[] Prefixes = [("uap", Uap), ("uap3", Uap3), ("uap4", Uap4), ("uap11", Uap11), ("desktop", Desktop), ("desktop2", Desktop2), ("desktop6", Desktop6), ("rescap", Rescap)];
     private const string FullTrust = "Windows.FullTrustApplication";
     public const string Square150 = @"Assets\Square150x150Logo.png", Square44 = @"Assets\Square44x44Logo.png", Store = @"Assets\StoreLogo.png";
 
@@ -70,6 +70,7 @@ public static class ManifestEditor
         UpdateApplications(root, f, before, after, pathOfFile);
         UpdateCapabilities(root, f, before, after);
         UpdateFirewallRules(root, f, before, after, pathOfFile);
+        UpdateFonts(root, f, before, after);
 
         static void SetElement(XElement parent, XName name, string value) { if (parent.Element(name) is { } e) e.Value = value; else parent.Add(new XElement(name, value)); }
     }
@@ -224,6 +225,23 @@ public static class ManifestEditor
         element.RemoveNodes();
         element.Add(wanted.OrderBy(c => c.Kind switch { "" => 0, "uap" => 1, "device" => 3, _ => 2 }).Select(c => new XElement((c.Kind switch { "" => f, "device" => f, _ => root.GetNamespaceOfPrefix(c.Kind) ?? Rescap }) + (c.Kind == "device" ? "DeviceCapability" : "Capability"), new XAttribute("Name", c.Name))));
         if (!element.HasElements) element.Remove();
+    }
+
+    /// <summary>Lets other programs use the fonts in the package. That belongs to an application, so the first one gets it.</summary>
+    private static void UpdateFonts(XElement root, XNamespace f, PackageProject? before, PackageProject after)
+    {
+        static List<string> Of(PackageProject? project) => project is null ? [] : [.. Fonts.Of(project).Where(x => !x.Name.EndsWith(".fon", StringComparison.OrdinalIgnoreCase)).Select(x => $"{project.GetMsixPath(x.DirectoryId)}\\{x.Name}")];
+        var (old, now) = (Of(before), Of(after));
+        foreach (var font in root.Descendants().Where(e => e.Name.LocalName == "Font" && e.Parent?.Name.LocalName == "SharedFonts" && old.Except(now, StringComparer.OrdinalIgnoreCase).Contains((string?)e.Attribute("File") ?? "", StringComparer.OrdinalIgnoreCase)).ToList())
+        {
+            var list = font.Parent!;
+            font.Remove();
+            if (!list.HasElements) list.Parent!.Remove();
+        }
+        var added = now.Except(old, StringComparer.OrdinalIgnoreCase).Select(p => new XElement(Uap4 + "Font", new XAttribute("File", p))).ToList();
+        if (added.Count == 0) return;
+        if (root.Descendants().FirstOrDefault(e => e.Name.LocalName == "SharedFonts") is { } shared) shared.Add(added);
+        else if (root.Element(f + "Applications")?.Elements(f + "Application").FirstOrDefault() is { } application) AddExtension(application, Uap4 + "Extension", "windows.sharedFonts", null, new XElement(Uap4 + "SharedFonts", added));
     }
 
     private static void UpdateFirewallRules(XElement root, XNamespace f, PackageProject? before, PackageProject after, Func<string, string?> pathOfFile)

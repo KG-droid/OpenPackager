@@ -31,6 +31,7 @@ public static class Text
         [CustomActionSequence.Execute] = "Every install", [CustomActionSequence.UserInterface] = "Only when the wizard is shown", [CustomActionSequence.Both] = "Both", [CustomActionSequence.NotScheduled] = "Never (not scheduled)",
         [ActionPosition.After] = "After", [ActionPosition.Before] = "Before",
         [FirewallDirection.Inbound] = "Incoming", [FirewallDirection.Outbound] = "Outgoing", [FirewallAction.Allow] = "Allow", [FirewallAction.Block] = "Block", [FirewallProtocol.Any] = "Any", [FirewallProtocol.Tcp] = "TCP", [FirewallProtocol.Udp] = "UDP",
+        [ExtensionSource.ChromeWebStore] = "Chrome Web Store", [ExtensionSource.EdgeAddons] = "Edge Add-ons", [ExtensionSource.File] = "A file in this package", [ClosingKind.Program] = "Close a program", [ClosingKind.Service] = "Stop a service",
         [PrerequisiteCheck.Registry] = "In the registry", [PrerequisiteCheck.VersionFolder] = "A folder named after its version", [PrerequisiteCheck.File] = "A file", [PrerequisiteSource.Download] = "Download it when needed", [PrerequisiteSource.Include] = "Put it into the setup .exe", [PrerequisiteSource.Beside] = "Put it next to the setup .exe",
         [SetupQuestionKind.TextBox] = "Text box", [SetupQuestionKind.Password] = "Password", [SetupQuestionKind.CheckBox] = "Check box", [SetupQuestionKind.RadioButtons] = "Options", [SetupQuestionKind.DropDown] = "Drop-down list", [SetupQuestionKind.Text] = "Text only",
         [PermissionTarget.Folder] = "Folder", [PermissionTarget.File] = "File", [PermissionTarget.RegistryKey] = "Registry key", [PermissionTarget.Service] = "Service",
@@ -63,6 +64,8 @@ public static class Text
 
     public static PrerequisiteCheck[] PrerequisiteChecks { get; } = System.Enum.GetValues<PrerequisiteCheck>();
     public static PrerequisiteSource[] PrerequisiteSources { get; } = System.Enum.GetValues<PrerequisiteSource>();
+    public static ExtensionSource[] ExtensionSources { get; } = System.Enum.GetValues<ExtensionSource>();
+    public static ClosingKind[] ClosingKinds { get; } = System.Enum.GetValues<ClosingKind>();
     public static FirewallDirection[] FirewallDirections { get; } = System.Enum.GetValues<FirewallDirection>();
     public static FirewallAction[] FirewallActions { get; } = System.Enum.GetValues<FirewallAction>();
     public static FirewallProtocol[] FirewallProtocols { get; } = [FirewallProtocol.Tcp, FirewallProtocol.Udp, FirewallProtocol.Any];

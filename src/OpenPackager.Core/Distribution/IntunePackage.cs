@@ -69,14 +69,15 @@ public static class IntunePackage
                 using var target = File.Create(encrypted);
                 target.Write(new byte[32]);
                 target.Write(aes.IV);
-                using (var crypto = new CryptoStream(target, aes.CreateEncryptor(), CryptoStreamMode.Write, leaveOpen: true)) source.CopyTo(crypto);
-                target.Flush();
-                target.Position = 32;
-                mac = HMACSHA256.HashData(macKey, target);
-                encrypting.Add(target.Length);
-                target.Position = 0;
-                target.Write(mac);
+                using var crypto = new CryptoStream(target, aes.CreateEncryptor(), CryptoStreamMode.Write);
+                source.CopyTo(crypto);
             }
+            using (var written = encrypting.OpenRead(encrypted))
+            {
+                written.Position = 32;
+                mac = HMACSHA256.HashData(macKey, written);
+            }
+            using (var target = File.OpenWrite(encrypted)) target.Write(mac);
             cancellationToken.ThrowIfCancellationRequested();
 
             XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance", xsd = "http://www.w3.org/2001/XMLSchema";

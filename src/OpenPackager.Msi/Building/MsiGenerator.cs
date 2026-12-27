@@ -69,11 +69,14 @@ public sealed partial class MsiGenerator
         WriteServices();
         WriteTasks();
         WriteFirewallRules();
+        WriteFonts();
+        WriteBrowserExtensions();
         WriteAssociations();
         WriteEmptyFolders();
         WritePermissions();
         WriteConditions();
         WriteCustomActions();
+        WriteClosing();
         WriteWarning();
         if (existing is null)
         {
@@ -93,10 +96,10 @@ public sealed partial class MsiGenerator
         ("FindRelatedProducts", 25, null), ("AppSearch", 50, null), ("LaunchConditions", 100, null), ("ValidateProductID", 700, null),
         ("CostInitialize", 800, null), ("FileCost", 900, null), ("CostFinalize", 1000, null), ("MigrateFeatureStates", 1200, null),
         ("InstallValidate", 1400, null), ("InstallInitialize", 1500, null), ("RemoveExistingProducts", 1510, null), ("ProcessComponents", 1600, null),
-        ("UnpublishFeatures", 1800, null), ("StopServices", 1900, "VersionNT"), ("DeleteServices", 2000, "VersionNT"), ("RemoveRegistryValues", 2600, null),
+        ("UnpublishFeatures", 1800, null), ("StopServices", 1900, "VersionNT"), ("DeleteServices", 2000, "VersionNT"), ("UnregisterFonts", 2500, null), ("RemoveRegistryValues", 2600, null),
         ("RemoveShortcuts", 3200, null), ("RemoveEnvironmentStrings", 3300, null), ("RemoveFiles", 3500, null), ("RemoveFolders", 3600, null),
         ("CreateFolders", 3700, null), ("InstallFiles", 4000, null), ("CreateShortcuts", 4500, null), ("WriteRegistryValues", 5000, null),
-        ("WriteEnvironmentStrings", 5200, null), ("InstallServices", 5800, "VersionNT"), ("MsiConfigureServices", 5850, "VersionMsi >= \"5.00\""),
+        ("WriteEnvironmentStrings", 5200, null), ("RegisterFonts", 5300, null), ("InstallServices", 5800, "VersionNT"), ("MsiConfigureServices", 5850, "VersionMsi >= \"5.00\""),
         ("StartServices", 5900, "VersionNT"), ("RegisterUser", 6000, null), ("RegisterProduct", 6100, null), ("PublishFeatures", 6300, null),
         ("PublishProduct", 6400, null), ("InstallFinalize", 6600, null)
     ];
@@ -505,7 +508,7 @@ public sealed partial class MsiGenerator
     }
 
     /// <summary>Adds a supporting file to a hidden-from-the-user folder next to the product.</summary>
-    private (string FileId, string Component) AddSupportFile(PackageItem item, string id, string folder, string source)
+    private (string FileId, string Component) AddSupportFile(PackageItem item, string id, string folder, string source, int attributes = 0)
     {
         var baseFolder = RegistryDirectory();
         var directory = baseFolder;
@@ -518,7 +521,7 @@ public sealed partial class MsiGenerator
         var fileName = Path.GetFileName(source);
         var component = Names.MsiIdentifier("c_" + id);
         var facts = FileFacts.Read(source);
-        Rows.Set("Component", component, Names.StableGuid(scope, "support:" + folder + "\\" + fileName), directory, BitnessFlag, null, id);
+        Rows.Set("Component", component, Names.StableGuid(scope, "support:" + folder + "\\" + fileName), directory, BitnessFlag | attributes, null, id);
         Rows.Set("FeatureComponents", item.FeatureId.Length > 0 ? item.FeatureId : DefaultFeature, component);
         Rows.Set("File", id, component, shortNames.Format("F|" + directory, fileName), (int)facts.Size, facts.Version, facts.Language, 0x200, (existing?.LastFileSequence ?? 0) + Payloads.Count + 1);
         if (facts.Hash is { } hash) Rows.Set("MsiFileHash", id, 0, hash[0], hash[1], hash[2], hash[3]);
@@ -794,7 +797,7 @@ public sealed partial class MsiGenerator
     {
         var warning = project.Warning;
         if (!warning.Enabled) return;
-        Rows.Set("Property", WarningFiles.Name, ProjectSerializer.SerializeWarning(warning));
+        Rows.Set("Property", WarningFiles.Name, ProjectSerializer.SerializeWarning(warning, [.. project.Closing.Where(c => c.Kind == ClosingKind.Program).Select(c => ProgramName(c.Name))]));
         Rows.Set("Binary", WarningFiles.Name, new StreamFile(WarningFiles.Library));
         Rows.Set("Binary", WarningFiles.Files, new StreamFile(WarningFiles.PopupCabinet));
         // A logo that came with an opened package stays where it is.

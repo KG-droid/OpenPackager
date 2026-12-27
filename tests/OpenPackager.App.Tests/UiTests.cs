@@ -321,6 +321,56 @@ public sealed class UiTests : IDisposable
         Assert.True(guide.NothingFound);
     });
 
+    /// <summary>A font with a name and nothing else.</summary>
+    private static byte[] Font(string name) =>
+    [
+        0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, .. "name"u8, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 0,
+        0, 0, 0, 1, 0, 18, 0, 3, 0, 1, 4, 9, 0, 4, 0, (byte)(name.Length * 2), 0, 0, .. System.Text.Encoding.BigEndianUnicode.GetBytes(name)
+    ];
+
+    [Fact]
+    public Task Fonts_extensions_and_closing_help_with_their_forms() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        T Page<T>(string key) where T : PageViewModel { workspace.NavigateTo(key); return Assert.IsType<T>(workspace.CurrentPage); }
+
+        var fonts = Page<FontsPage>("fonts");
+        Assert.Equal(1, fonts.Count);
+        fonts.Reveal("font");
+        Assert.Equal("Programs show it as Contoso Sans.", fonts.Details);
+        fonts.Editor.RemoveCommand.Execute(null);
+        Assert.True(fonts.Editor.IsEmpty);
+        Assert.NotEmpty(workspace.Model.Files);
+        await Shoot(window, "fonts-none");
+
+        var extensions = Page<BrowserExtensionsPage>("extensions");
+        extensions.Reveal("x1");
+        var item = extensions.Editor.Selected!;
+        item.ExtensionId = "https://microsoftedge.microsoft.com/addons/detail/contoso-tools/" + new string('a', 32);
+        Assert.Equal((new string('a', 32), "Contoso tools", ExtensionSource.EdgeAddons, false, true), (item.ExtensionId, item.Name, item.Source, item.InChrome, item.InEdge));
+        item.Source = ExtensionSource.File;
+        await Shoot(window, "extensions-file");
+        Assert.True(extensions.IsFile);
+
+        var closing = Page<ClosingPage>("closing");
+        Assert.True(closing.AsksNobody && !closing.AsksFirst);
+        closing.Reveal("k2");
+        Assert.False(closing.IsProgram);
+        await Shoot(window, "closing-service");
+        closing.OpenWarningCommand.Execute(null);
+        var warning = Assert.IsType<UserWarningPage>(workspace.CurrentPage);
+        Assert.Contains("winword.exe", warning.ClosingText);
+        workspace.Model.Warning.Enabled = true;
+        await Shoot(window, "warning-with-closing");
+        warning.OpenClosingCommand.Execute(null);
+        Assert.True(closing.AsksFirst && !closing.AsksNobody);
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        await Shoot(window, "closing-dark");
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+    });
+
     private PackageProject Sample()
     {
         var app = Directory.CreateDirectory(Path.Combine(folder, "publish")).FullName;
@@ -347,6 +397,11 @@ public sealed class UiTests : IDisposable
         p.Environment.Add(new() { Id = "e1", Name = "PATH", Value = "[INSTALLDIR]", Action = EnvironmentAction.Append });
         p.ScheduledTasks.Add(new() { Id = "t1", Name = "Contoso cleanup", FileId = exe, Arguments = "/cleanup", Trigger = TaskTrigger.Weekly });
         p.FirewallRules.Add(new() { Id = "f1", Name = "Contoso Sync", FileId = sync, Ports = "8443", OnPublic = false });
+        File.WriteAllBytes(Path.Combine(folder, "ContosoSans.ttf"), Font("Contoso Sans"));
+        p.Files.Add(new() { Id = "font", Name = "ContosoSans.ttf", DirectoryId = p.GetOrAddDirectory("FontsFolder").Id, SourcePath = Path.Combine(folder, "ContosoSans.ttf") });
+        p.BrowserExtensions.Add(new() { Id = "x1", Name = "Contoso Clipper", ExtensionId = "ddkjiahejlhfcafbddmgiahcphecmpfh" });
+        p.Closing.Add(new() { Id = "k1", Name = "winword.exe" });
+        p.Closing.Add(new() { Id = "k2", Kind = ClosingKind.Service, Name = "Spooler" });
         p.Prerequisites.Add(PrerequisitePresets.For(PackageArchitecture.X64)[1]);
         p.Users.Add(new() { Id = "u1", Name = "svc_contoso", FullName = "Contoso service", Password = "[USERPASSWORD]", Groups = "Users" });
         p.LaunchConditions.Add(new() { Id = "l1", Condition = "Installed OR VersionNT64", Message = "[ProductName] needs a 64-bit version of Windows." });
@@ -691,7 +746,7 @@ public sealed class UiTests : IDisposable
         {
             workspace.CurrentPage = page;
             if (page is TablesPage) await Task.Delay(300);
-            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
+            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "fonts" => "font", "extensions" => "x1", "closing" => "k1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
             if (id is not null) page.Reveal(id);
             await Shoot(window, $"{i + 10}-{page.Key}");
             Assert.Equal(before, ProjectSerializer.Serialize(workspace.Model));
@@ -1578,7 +1633,7 @@ public sealed class UiTests : IDisposable
         (page.Settings.Programs, page.Settings.LogoPath) = ("teams.exe; outlook.exe; Contoso Customer Desktop.exe", "missing.png");
         page.SelectedIcon = page.Icons.First(i => i.Name == "Network");
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(("Network", 2, 3), (page.Settings.Icon, card.Warning.DaysLeft, card.Warning.Programs.Count));
+        Assert.Equal(("Network", 2, 4), (page.Settings.Icon, card.Warning.DaysLeft, card.Warning.Programs.Count));
         Assert.Contains("The upgrade starts by itself in 20 minutes", Find<TextBlock>("Countdown").Text);
         Assert.False(Find<Panel>("Tab").IsVisible);
         page.Settings.WhenTimeIsUp = WarningFallback.Stop;

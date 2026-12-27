@@ -7,11 +7,12 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
 - **Import MSIs made with other tools.** Unpack an MSI from WiX, Advanced Installer, InstallShield or anything else into a new project. The app lists what could not be carried over.
 - **One picture for every logo.** Choose a logo and the app makes the MSI icon and all MSIX sizes, with a preview of each. Replace any of them with your own.
-- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, firewall rules, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
+- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, firewall rules, fonts, browser extensions, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
 - **Compare two versions.** See which files, registry values, services and settings were added, removed or changed.
 - **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI. Extras get a check box with their size.
+- **Install without getting in the way.** Tell people before a silent installation starts, and let them delay it. Close the programs and stop the services that use your files, keep them closed until the installation has finished, and put everything back afterwards.
 - **Any size.** A package that is too large for one MSI gets `.cab` files next to it, without any setting.
 - **Distribute.** Create the `.intunewin` file for Intune with the commands and the detection rule to fill in, a winget manifest, or an `.appinstaller` file that keeps an MSIX up to date from a web address or a share.
 - **Learn as you go.** A tour makes a small practice package with you. Every page has its part of the [guide](docs/guide.md) next to it.

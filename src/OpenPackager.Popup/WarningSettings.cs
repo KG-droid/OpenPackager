@@ -21,10 +21,12 @@ public sealed record WarningSettings
     public string Programs { get; init; } = "";
     public bool OnlyWhenRunning { get; init; }
     public bool ClosePrograms { get; init; }
+    /// <summary>Programs that the installation itself closes afterwards.</summary>
+    public string AlsoCloses { get; init; } = "";
 
     /// <summary>Process names, without .exe.</summary>
     [JsonIgnore]
-    public IReadOnlyList<string> ProgramNames => field ??= Split(Programs);
+    public IReadOnlyList<string> ProgramNames => field ??= Split(Programs + ";" + AlsoCloses);
 
     public static IReadOnlyList<string> Split(string programs) =>
         [.. programs.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(p => p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];

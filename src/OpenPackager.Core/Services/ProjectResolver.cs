@@ -15,6 +15,7 @@ public static class ProjectResolver
         foreach (var folder in project.FolderSources) folder.SourceFolder = paths.Resolve(folder.SourceFolder);
         foreach (var item in project.Shortcuts) item.IconPath = paths.Resolve(item.IconPath);
         foreach (var item in project.Certificates) item.SourcePath = paths.Resolve(item.SourcePath);
+        foreach (var item in project.BrowserExtensions) item.SourcePath = paths.Resolve(item.SourcePath);
         foreach (var item in project.Drivers) item.InfPath = paths.Resolve(item.InfPath);
         foreach (var item in project.Prerequisites) item.SourcePath = paths.Resolve(item.SourcePath);
         foreach (var item in project.CustomActions)

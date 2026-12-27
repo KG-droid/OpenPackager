@@ -265,6 +265,13 @@ $m.Applications[0].Arguments = 'from-start'
 $m.Registry = @(@{ Id = 'r1'; Key = $key; Name = 'Name'; Value = 'from the msix' })
 $m.FileAssociations = @(@{ Id = 'a1'; Extension = 'opmodern'; Description = 'Modern document'; FileId = $exe; Arguments = 'open "%1"' })
 $m.Protocols = @(@{ Id = 'l1'; Scheme = 'opmodern'; Description = 'Modern link'; FileId = $exe })
+# A copy of a font under a name that no computer has.
+$latin = [System.Text.Encoding]::Latin1
+$text = $latin.GetString([System.IO.File]::ReadAllBytes("$env:WINDIR\Fonts\arial.ttf"))
+foreach ($encoding in $latin, [System.Text.Encoding]::BigEndianUnicode) { $text = $text.Replace($latin.GetString($encoding.GetBytes('Arial')), $latin.GetString($encoding.GetBytes('Opkgy'))) }
+[System.IO.File]::WriteAllBytes("$work\opkgy.ttf", $latin.GetBytes($text))
+$m.Directories += @{ Id = 'FontsFolder'; ParentId = 'TARGETDIR'; Name = '.' }
+$m.Files += @{ Id = 'font'; SourcePath = 'opkgy.ttf'; DirectoryId = 'FontsFolder'; Name = 'opkgy.ttf' }
 $m.Services = @(@{ Id = 'svc'; Name = 'OpModernSvc'; DisplayName = 'Op Modern Service'; FileId = $exe; Arguments = 'service' })
 $m | ConvertTo-Json -Depth 20 | Set-Content modern.opkg
 Opkg build modern.opkg --msix --out "$work\modern"
@@ -274,6 +281,9 @@ Check 'installs' { Add-AppxPackage -Path $msix -ErrorAction Stop; $true }
 $package = Get-AppxPackage | Where-Object Name -like '*OpModern*'
 Check 'app starts with its arguments and sees its own registry' { Start-Process explorer.exe "shell:AppsFolder\$($package.PackageFamilyName)!$($m.Applications[0].Id)"; Said 'started|from-start|*|from the msix' }
 Check 'the registry stays inside the package' { -not (Test-Path "HKLM:\$key") }
+Check 'other programs see its font' {
+    for ($i = 0; $i -lt 10; $i++) { if ((powershell -NoProfile -Command 'Add-Type -AssemblyName System.Drawing; [System.Drawing.Text.InstalledFontCollection]::new().Families.Name') -contains 'Opkgy') { return $true }; Start-Sleep 1 }
+}
 Check 'command name' { & "$env:LOCALAPPDATA\Microsoft\WindowsApps\opmodern.exe" by-name; Said 'started|*by-name|*|from the msix' }
 'x' | Set-Content "$work\a document.opmodern"
 Check 'file type opens the app' { Invoke-Item "$work\a document.opmodern"; Said 'started|open+*a document.opmodern|*' }

@@ -34,10 +34,12 @@ public static class ProjectSerializer
     private static readonly JsonSerializerOptions Compact = new(Options) { WriteIndented = false };
 
     /// <summary>The settings of the warning as they go into an MSI, without what only matters on this computer.</summary>
-    public static string SerializeWarning(UserWarning warning)
+    /// <param name="closing">Programs that the installation closes by itself. The message counts them with its own.</param>
+    public static string SerializeWarning(UserWarning warning, IReadOnlyList<string> closing)
     {
         var json = JsonSerializer.SerializeToNode(warning, Compact)!.AsObject();
         foreach (var name in (string[])[nameof(UserWarning.Enabled), nameof(UserWarning.LogoPath), nameof(UserWarning.LogoInPackage)]) json.Remove(name);
+        if (closing.Count > 0) json["AlsoCloses"] = string.Join("; ", closing);
         return json.ToJsonString(Compact);
     }
 
@@ -47,6 +49,16 @@ public static class ProjectSerializer
         try { return JsonSerializer.Deserialize<UserWarning>(json, Compact); }
         catch (JsonException) { return null; }
     }
+
+    public static string SerializeClosing(IEnumerable<ClosingItem> items) => JsonSerializer.Serialize(items.Select(i => new ClosingEntry(i.Id, i.Kind, i.Name, i.KeepClosed, i.WhenUninstalling)), Compact);
+
+    /// <summary>Null when the text is not from us.</summary>
+    public static IReadOnlyList<ClosingItem>? DeserializeClosing(string json)
+    {
+        try { return JsonSerializer.Deserialize<ClosingEntry[]>(json, Compact)?.Select(e => new ClosingItem { Id = e.Id, IsImported = true, Kind = e.Kind, Name = e.Name, KeepClosed = e.KeepClosed, WhenUninstalling = e.WhenUninstalling }).ToList(); }
+        catch (JsonException) { return null; }
+    }
+    private sealed record ClosingEntry(string Id, ClosingKind Kind, string Name, bool KeepClosed, bool WhenUninstalling);
 
     public static PackageProject Clone(PackageProject project)
     {

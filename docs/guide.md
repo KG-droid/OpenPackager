@@ -127,6 +127,14 @@ The folders on the left are places on the computer you install on. The one with 
 
 In a package you opened, you can take out just the files you need. Select them, with Ctrl or Shift for several, then right-click and choose **Extract**. The search box finds a file in any folder.
 
+## Fonts <!-- fonts -->
+
+Adds fonts for every program on the computer. Choose .ttf, .otf, .ttc or .fon files. They go into the Fonts folder of Windows and are registered, so they work without a restart. An uninstall removes them again, unless you choose **Keep it when uninstalling**.
+
+- A font that only your own program uses is better off as an ordinary file next to it.
+- In an MSIX, the fonts belong to the first application, and other programs can use them while the package is installed. Fonts in the old .fon format are left out.
+- Many fonts may not be passed on. Check the licence.
+
 ## Registry <!-- registry -->
 
 Choose a root and a key on the left, then press **Add value**. If you already have the values on your computer, export them with Registry Editor and press **Import**, or drop the .reg file on the page.
@@ -183,6 +191,16 @@ Choose the .inf file of the driver. Everything in its folder is packaged with it
 
 Press **Add rule** and choose the program. Name the port if you know it, and only allow the networks you need. A rule for all ports on public networks is rarely right.
 
+## Browser extensions <!-- extensions -->
+
+Lets Google Chrome and Microsoft Edge install an extension by themselves, through the policy that administrators use for this. Paste the address of the extension's page in the Chrome Web Store or Edge Add-ons. The name and the ID come from it, and updates come from the store.
+
+- **People can turn it off** leaves the choice to them. Otherwise the browser greys out the switch.
+- **A file in this package** is for extensions that are in no store. Choose the .crx file. It stays on the computer, and a new version of your package brings the new version of the extension.
+- On computers that no organization manages, each browser only takes extensions from its own store this way, and none from a file. Managed means joined to a domain or Entra ID, or enrolled in a tool such as Intune.
+- The browser reads its policies when it starts and now and then in between, so the extension appears a little later. Look at `chrome://policy` or `edge://policy` when it does not.
+- An MSIX cannot do this.
+
 ## Users and groups <!-- users -->
 
 Creates accounts on the computer itself, not in your company's directory. Keep a property such as `[USERPASSWORD]` in the password box and pass the value when you install. Think twice before you choose to delete an account when uninstalling: its files stay, but nobody can sign in as it.
@@ -222,6 +240,23 @@ Checks the computer before anything is installed, and stops with your message if
 - **Registry searches** look for something in the registry and keep what they find in a property, which a condition can then use.
 
 To install what is missing instead of stopping, use **Prerequisites**.
+
+## Close while installing <!-- closing -->
+
+Windows cannot replace a file that a program is using. It then waits for a restart. List the programs and services that use your files, and they are out of the way until the installation has finished.
+
+- **A program** is asked to close, as if its window were closed. After half a minute it is ended, and unsaved work in it is lost.
+- **Keep it from being opened** also stops people from opening it again too early. Whoever tries sees a message that it is being updated, and the program opens by itself afterwards.
+- **A service** is stopped, together with the ones that need it. When it is also disabled, nothing can start it in between. Afterwards it starts the way it did before, and runs again if it was running.
+- **Also when uninstalling** does the same when the package is removed.
+
+Everything is put back when the installation has finished, and also when it fails, is cancelled or is cut off. If the computer is turned off in the middle, a scheduled task puts it back when Windows starts.
+
+Together with the **User warning**, people are asked first: the message appears when one of the programs is open, and the programs are closed once they agree. When none is open, the installation starts without a message.
+
+- It works for installations with and without windows, and needs administrator rights.
+- To keep a program closed, Windows is told to start something else in its place, with the registry key *Image File Execution Options*. Security software may ask about that. Say yes for your own packages, or turn off **Keep it from being opened**.
+- Programs that Windows or the installation itself needs, such as Explorer, cannot be closed.
 
 ## User warning <!-- warning -->
 

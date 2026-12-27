@@ -29,7 +29,7 @@ public static class Errors
             lock (Gate)
             {
                 // Something that fails with every frame would fill the disk.
-                var same = error.GetType() + error.Message + error.StackTrace;
+                var same = where + error.GetType() + error.Message + error.StackTrace;
                 var times = Seen[same] = Seen.GetValueOrDefault(same) + 1;
                 if (times > Repeats) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);

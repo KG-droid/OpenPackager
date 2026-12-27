@@ -10,6 +10,7 @@
     <EmbeddedResource Include="Building\schema.txt" LogicalName="schema.txt" />
     <EmbeddedResource Include="Native\ScriptHost.dll" LogicalName="ScriptHost.dll" />
     <EmbeddedResource Include="Native\Warning.dll" LogicalName="Warning.dll" />
+    <EmbeddedResource Include="Native\Closing.exe" LogicalName="Closing.exe" />
     <EmbeddedResource Include="Native\Setup.exe" LogicalName="Setup.exe" />
     <EmbeddedResource Include="Native\Setup.manifest" LogicalName="Setup.manifest" />
   </ItemGroup>

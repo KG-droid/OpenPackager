@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.FontsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:FontsPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Fonts}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:FileItem"><TextBlock Classes="item" Text="{Binding Name}" /></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Details}" IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <c:Field Label="Font file" IsVisible="{Binding CanReplace}"><c:PathBox Value="{Binding Editor.Selected.SourcePath}" Kind="{x:Static s:FileKind.Font}" /></c:Field>
+        <CheckBox Content="Keep it when uninstalling" IsChecked="{Binding Editor.Selected.KeepOnUninstall}" ToolTip.Tip="For fonts that documents or other programs may have started to use" />
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Many fonts may not be passed on to others. Check the font's licence first." />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ClosingView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:ClosingPage">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,14" IsVisible="{Binding AsksNobody}">
+      <DockPanel><Button DockPanel.Dock="Right" Classes="link" Content="User warning" Command="{Binding OpenWarningCommand}" VerticalAlignment="Center" Margin="12,0,0,0" /><TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Text="Programs are closed without telling anyone. With the user warning, people can save their work first, or delay the installation." /></DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,14" IsVisible="{Binding AsksFirst}">
+      <DockPanel><Button DockPanel.Dock="Right" Classes="link" Content="User warning" Command="{Binding OpenWarningCommand}" VerticalAlignment="Center" Margin="12,0,0,0" /><TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Text="People see the user warning when one of these programs is open. The programs are closed once they agree." /></DockPanel>
+    </Border>
+    <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Closing}">
+      <c:ListDetail.List>
+        <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+          <ListBox.ItemTemplate><DataTemplate DataType="m:ClosingItem"><StackPanel Spacing="2"><TextBlock Classes="item" Text="{Binding Name}" /><TextBlock Classes="detail" Text="{Binding Kind, Converter={x:Static s:Text.Enum}}" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </c:ListDetail.List>
+      <c:ListDetail.Detail>
+        <StackPanel Spacing="16">
+          <c:Field Label="What to do"><ComboBox ItemsSource="{x:Static s:Text.ClosingKinds}" SelectedItem="{Binding Editor.Selected.Kind}" /></c:Field>
+          <c:Field Label="Name" Hint="{Binding NameHint}"><AutoCompleteBox Text="{Binding Editor.Selected.Name, Mode=TwoWay}" ItemsSource="{Binding Suggestions}" FilterMode="Contains" MinimumPrefixLength="0" AutomationProperties.Name="Name" /></c:Field>
+          <StackPanel Spacing="2">
+            <CheckBox Content="{Binding KeepText}" IsChecked="{Binding Editor.Selected.KeepClosed}" />
+            <TextBlock Classes="muted" FontSize="12" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding KeepHint}" />
+          </StackPanel>
+          <CheckBox Content="Also when uninstalling" IsChecked="{Binding Editor.Selected.WhenUninstalling}" />
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsProgram}" Text="The program is asked to close first. After half a minute it is ended, and unsaved work is lost." />
+        </StackPanel>
+      </c:ListDetail.Detail>
+    </c:ListDetail>
+  </DockPanel>
+</UserControl>

@@ -5,6 +5,8 @@ namespace OpenPackager.App.Services;
 
 public sealed record FileKind(string Name, params string[] Patterns)
 {
+    public static readonly FileKind Font = new("Fonts", "*.ttf", "*.otf", "*.ttc", "*.otc", "*.fon");
+    public static readonly FileKind Extension = new("Browser extensions", "*.crx");
     public static readonly FileKind Company = new("Company settings", "*.json");
     public static readonly FileKind TaskXml = new("Exported task", "*.xml");
     public static readonly FileKind Project = new("OpenPackager project", "*.opkg"), Msi = new("Windows Installer package", "*.msi"), Mst = new("Windows Installer transform", "*.mst"), Msix = new("MSIX package", "*.msix", "*.appx"),

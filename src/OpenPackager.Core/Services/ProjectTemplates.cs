@@ -138,6 +138,7 @@ public static class ProjectPaths
         foreach (var f in project.FolderSources) f.SourceFolder = Move(f.SourceFolder);
         foreach (var s in project.Shortcuts) s.IconPath = Move(s.IconPath);
         foreach (var c in project.Certificates) c.SourcePath = Move(c.SourcePath);
+        foreach (var e in project.BrowserExtensions) e.SourcePath = Move(e.SourcePath);
         foreach (var d in project.Drivers) d.InfPath = Move(d.InfPath);
         foreach (var a in project.CustomActions.Where(a => a.Kind is CustomActionKind.CallEmbeddedDll or CustomActionKind.RunEmbeddedExe)) a.Source = Move(a.Source);
         foreach (var i in project.Prerequisites) i.SourcePath = Move(i.SourcePath);

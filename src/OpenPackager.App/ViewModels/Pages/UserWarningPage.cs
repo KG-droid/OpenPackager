@@ -56,7 +56,12 @@ public sealed partial class UserWarningPage : PageViewModel
     /// <summary>The logo came with the opened package, and nothing replaces it.</summary>
     public bool KeepsLogo => Settings.LogoInPackage && Settings.LogoPath.Length == 0;
     public bool HasLogo => Settings.LogoInPackage || Settings.LogoPath.Length > 0;
-    public bool HasPrograms => Settings.Programs.Trim().Length > 0;
+    public bool HasPrograms => Settings.Programs.Trim().Length > 0 || ClosesPrograms;
+    public bool HasOwnPrograms => Settings.Programs.Trim().Length > 0;
+    private IEnumerable<string> Closing => Model.Closing.Where(c => c.Kind == ClosingKind.Program && c.Name.Trim().Length > 0).Select(c => c.Name.Trim());
+    public bool ClosesPrograms => Closing.Any();
+    public string ClosingText => ClosesPrograms ? $"The message also shows {string.Join(", ", Closing)}, which the installation closes once people agree." : "The installation can also close programs and keep them closed until it has finished.";
+    [RelayCommand] private void OpenClosing() => Workspace.NavigateTo("closing");
 
     public sealed record IconChoice(string Name, Avalonia.Media.Geometry Shape);
     public IReadOnlyList<IconChoice> Icons { get; } = [.. WarningIcons.Names.Select(n => new IconChoice(n, WarningIcons.Find(n)))];
@@ -83,7 +88,7 @@ public sealed partial class UserWarningPage : PageViewModel
 
     private void Refresh()
     {
-        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasLogo), nameof(HasPrograms), nameof(SelectedIcon), nameof(CanDelay), nameof(CanChangeLogo), nameof(CanChangeAccent), nameof(CompanyText), nameof(HasCompanyText)]) OnPropertyChanged(name);
+        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasLogo), nameof(HasPrograms), nameof(HasOwnPrograms), nameof(ClosingText), nameof(SelectedIcon), nameof(CanDelay), nameof(CanChangeLogo), nameof(CanChangeAccent), nameof(CompanyText), nameof(HasCompanyText)]) OnPropertyChanged(name);
         var next = MakeContent();
         // A list is only equal to itself, so the programs are compared one by one.
         if (next with { Programs = Content.Programs } != Content || !next.Programs.SequenceEqual(Content.Programs)) Content = next;
@@ -101,7 +106,7 @@ public sealed partial class UserWarningPage : PageViewModel
         CompanyLogo = Picture(SharedLogo() is { Length: > 0 } logo ? logo : Settings.LogoPath),
         ContinuesByItself = Settings.WhenTimeIsUp == WarningFallback.Continue,
         DaysLeft = CanDelay && !LastTime ? Settings.DelayDays : null,
-        Programs = [.. ProjectResolver.Split(Settings.Programs).Select(p => new AffectedProgram(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p, null))]
+        Programs = [.. ProjectResolver.Split(Settings.Programs).Concat(Closing).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => new AffectedProgram(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p, null))]
     };
 
     private readonly Dictionary<string, Bitmap?> pictures = [];
