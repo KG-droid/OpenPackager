@@ -44,7 +44,7 @@ dt{font-weight:680}.what dt{font-size:21px;line-height:1.35}dd{color:var(--dim)}
 .split p{max-width:60ch}
 figcaption{margin-top:12px;font-size:15px;color:var(--dim)}
 figure img,.shot{width:100%;border-radius:10px;box-shadow:0 0 0 1px var(--line),0 14px 34px #0b22591f}
-.starts li{padding-block:14px;border-top:1px solid var(--line);color:var(--dim)}.starts b{color:var(--ink)}
+.starts{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;margin-top:28px}.starts li{padding-block:18px;border-top:1px solid var(--line);color:var(--dim)}.starts b{color:var(--ink)}
 .lead{display:grid;grid-template-columns:1fr 1fr;gap:14px 64px;align-items:end;margin-bottom:40px}
 .index{columns:4 210px;column-gap:40px}
 .index div{break-inside:avoid;margin-bottom:28px}
@@ -86,7 +86,7 @@ figure img{max-width:480px}.fix .shot{max-width:420px}
 @media(max-width:640px){
 body{font-size:16px}
 nav{gap:0 18px}.hero p{font-size:17px}
-.what dl div,.under{grid-template-columns:minmax(0,1fr)}
+.what dl div,.under,.starts{grid-template-columns:minmax(0,1fr)}
 .stage svg{height:24%}
 .index{columns:1}
 .dark pre,.get pre{font-size:13px;padding:18px}

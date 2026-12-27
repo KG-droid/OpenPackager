@@ -28,6 +28,7 @@
     <a class="brand" href="#main"><svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><use href="#box"/></svg>OpenPackager</a>
     <nav aria-label="Main">
       <a href="#contents">Contents</a>
+      <a href="#assistant">Assistant</a>
       <a href="#msix">MSIX</a>
       <a href="#warning">User warning</a>
       <a href="#automate">Command line</a>
@@ -69,20 +70,14 @@
   </section>
 
   <section class="band soft">
-    <div class="wrap split">
-      <div>
-        <h2>Start with what you have</h2>
-        <ul class="starts">
-          <li><b>A folder.</b> It is mirrored: every build takes the files that are there at that moment, and the app says what is new, changed or gone.</li>
-          <li><b>An MSI or MSIX.</b> Edit it directly, or import an MSI from WiX, Advanced Installer, InstallShield or another tool into a project. You get a list of what could not be carried over.</li>
-          <li><b>A setup program.</b> The app compares Windows before and after it runs and turns the difference into a project. That can happen in Windows Sandbox or in your Hyper-V machine.</li>
-          <li><b>A sentence.</b> The optional assistant fills in a project from your description, or changes an open package once you agree. It is a small language model on your own computer, so nothing you type leaves it. It can be wrong, so look before you build.</li>
-        </ul>
-      </div>
-      <figure>
-        <picture><source media="(prefers-color-scheme: dark)" srcset="images/assistant-dark.webp"><img src="images/assistant-light.webp" width="350" height="250" loading="lazy" alt="The assistant is asked that nobody should uninstall the program and that people are warned first. It lists the two changes it would make, with the buttons Apply and Don’t change."></picture>
-        <figcaption>The assistant shows each change and waits.</figcaption>
-      </figure>
+    <div class="wrap">
+      <h2>Start with what you have</h2>
+      <ul class="starts">
+        <li><b>A folder.</b> It is mirrored: every build takes the files that are there at that moment, and the app says what is new, changed or gone.</li>
+        <li><b>An MSI or MSIX.</b> Edit it directly, or import an MSI from WiX, Advanced Installer, InstallShield or another tool into a project. You get a list of what could not be carried over.</li>
+        <li><b>A setup program.</b> The app compares Windows before and after it runs and turns the difference into a project. That can happen in Windows Sandbox or in your Hyper-V machine.</li>
+        <li><b>A sentence.</b> Say what your program needs, and the <a href="#assistant">assistant</a> fills in a project.</li>
+      </ul>
     </div>
   </section>
 
@@ -97,6 +92,33 @@
       <div><h3>System</h3><ul><li>Services</li><li class="msi">Environment variables</li><li class="msi">Scheduled tasks</li><li class="msi">Certificates</li><li class="msi">Drivers</li><li>Firewall rules</li><li class="msi">Browser extensions</li><li class="msi">Users and groups</li><li class="msi">Permissions</li></ul></div>
       <div><h3>Setup behavior</h3><ul><li class="msi">Setup wizard</li><li class="msi">Languages</li><li class="msi">Requirements</li><li class="msi">Close while installing</li><li class="msi">User warning</li><li class="msi">Prerequisites</li><li class="msi">Properties</li><li class="msi">Custom actions</li><li class="msi">Tables</li></ul></div>
       <div><h3>MSIX</h3><ul><li class="msix">Applications</li><li class="msix">Fixups</li><li class="msix">Capabilities</li><li class="msix">Manifest</li></ul></div>
+    </div>
+  </section>
+
+  <section class="band soft" id="assistant">
+    <div class="wrap">
+      <div class="lead">
+        <h2>An AI assistant that stays on your computer</h2>
+        <p>Say in your own words what your program needs. The assistant looks at the files, asks what is missing and fills in the project. It is a small language model that runs on your own computer, without an account or a subscription.</p>
+      </div>
+      <div class="pair">
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="images/describe-narrow-dark.webp">
+          <source media="(max-width: 640px)" srcset="images/describe-narrow-light.webp">
+          <source media="(prefers-color-scheme: dark)" srcset="images/describe-dark.webp">
+          <img class="shot" src="images/describe-light.webp" width="1120" height="700" loading="lazy" alt="The packaging assistant shows what it understood about Contoso Desk: name, publisher, a desktop shortcut, a service and a file type.">
+        </picture>
+        <div class="fix">
+          <h3>Ask about an open package</h3>
+          <p>It also sits beside the pages. Ask what an MSI installs or how to install it silently, or say what should be different.</p>
+          <picture><source media="(prefers-color-scheme: dark)" srcset="images/assistant-dark.webp"><img class="shot" src="images/assistant-light.webp" width="350" height="250" loading="lazy" alt="The assistant is asked that nobody should uninstall the program and that people are warned first. It lists the two changes it would make, with the buttons Apply and Don’t change."></picture>
+        </div>
+      </div>
+      <dl class="under">
+        <div><dt>Nothing is sent</dt><dd>Your words and files stay on your computer. Once the model is there, it works without internet.</dd></div>
+        <div><dt>You decide</dt><dd>It shows each change to an open package and waits for your yes, and you can undo it. It can be wrong, so look before you build.</dd></div>
+        <div><dt>Only if you want it</dt><dd>It is an extra of the setup, or a download of 2.2 GB later. The model is Granite 4.2 3B by IBM, and it needs a computer with 6 GB of memory. You can choose a larger one.</dd></div>
+      </dl>
     </div>
   </section>
 
