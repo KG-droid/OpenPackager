@@ -89,7 +89,10 @@ function Element([string]$name, [int]$seconds = 60) {
     Picture 'missing'
     throw "The message does not show '$name'."
 }
-function Press([string]$name) { (Element $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 }
+function Press([string]$name) { 
+    # A window that is just closing can still have a button of that name.
+    try { (Element $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Start-Sleep 2; (Element $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+   ; Start-Sleep -Milliseconds 700 }
 
 $installed = 'C:\Program Files\Op Warning\proxy.exe'
 # What is remembered about the message, in the registry of the computer.
