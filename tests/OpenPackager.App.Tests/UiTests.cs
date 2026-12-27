@@ -1644,6 +1644,9 @@ public sealed class UiTests : IDisposable
             workspace.Model.Registry.Add(new() { Id = name, Root = RegistryRoot.LocalMachine, Key = @"Software\Caphyon\Advanced Installer\" + page.Editor.Selected!.Id, Name = name, Value = value });
         page.Activated();
         Assert.Equal([@"VFS\ProgramFilesX64\Contoso\Notes.exe", "/profile default", @"VFS\ProgramFilesX64\Contoso"], page.Launcher.Select(l => l.Value));
+        foreach (var (name, value) in new[] { ("RunMode", "1"), ("WorkingDirectorySys", "") }) workspace.Model.Registry.Add(new() { Id = name, Root = RegistryRoot.LocalMachine, Key = @"Software\Caphyon\Advanced Installer\" + page.Editor.Selected!.Id, Name = name, Value = value });
+        page.Activated();
+        Assert.Equal("RunMode = 1", page.Launcher[^1].Value);
         await Shoot(window, "msix-launcher");
         page.ChangeLauncherCommand.Execute(null);
         Assert.Equal("PathAI", Assert.IsType<RegistryPage>(workspace.CurrentPage).Selected?.Name);

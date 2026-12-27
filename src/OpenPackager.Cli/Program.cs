@@ -167,7 +167,7 @@ async Task<int> Run(string[] args)
                 foreach (var application in m.Applications.Where(opened.HasLauncher))
                 {
                     Console.WriteLine($"\n{application.DisplayName} starts through Advanced Installer's launcher:");
-                    foreach (var setting in opened.GetLauncherSettings(application)) Console.WriteLine($"  {setting.Label + ":",-26}{setting.Value}");
+                    foreach (var setting in opened.GetLauncherSettings(application)) Console.WriteLine($"  {setting.Label + ":",-26}{setting.Value.Replace("\n", "\n" + new string(' ', 28))}");
                 }
             return 0;
         }

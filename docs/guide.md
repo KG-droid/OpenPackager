@@ -414,7 +414,7 @@ The database inside the MSI, for those who know it. You rarely need it. In a pro
 
 The programs people can start from the MSIX. Each gets an entry in the Start menu. **Add from shortcuts** makes them from the shortcuts of the MSI. **Start when the user signs in** does what it says. With a **Command name**, people can also start the program from a terminal.
 
-An MSIX made with Advanced Installer often starts its programs through a launcher, `AI_STUBS\AiStub.exe`. For such an application the page shows what the launcher is set to do: the real program, its arguments and start folder, and the scripts around it. A setting the app does not know is shown the way the package has it. The launcher keeps most settings as registry values, so **Change in the registry** takes you there. OpenPackager reads only the settings, and never adds this launcher to your packages.
+An MSIX made with Advanced Installer often starts its programs through a launcher, `AI_STUBS\AiStub.exe`. For such an application the page shows what the launcher is set to do: the real program, its arguments and start folder, and the scripts and fixups that come with it. A setting the app does not know is shown the way the package has it. The launcher keeps most settings as registry values, so **Change in the registry** takes you there. OpenPackager reads only the settings, and never adds this launcher to your packages.
 
 ## Fixups <!-- fixups -->
 

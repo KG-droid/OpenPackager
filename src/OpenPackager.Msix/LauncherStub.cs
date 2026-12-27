@@ -29,7 +29,8 @@ public static partial class LauncherStub
     {
         if (!IsStub(stub)) return [];
         var (own, other) = (new List<(string Name, RegistryItem Item)>(), new List<(string Name, RegistryItem Item)>());
-        foreach (var item in project.Registry.Where(r => r.KeyAction is null))
+        // Advanced Installer writes every name, also of settings that are not used.
+        foreach (var item in project.Registry.Where(r => r.KeyAction is null && r.Value.Length > 0))
         {
             if (SettingsKey().Match(item.Key) is not { Success: true } match) continue;
             var parts = match.Groups[1].Value.Split('\\', 2);
@@ -45,8 +46,18 @@ public static partial class LauncherStub
         Take("Start folder", true, "WorkingDirectoryAI", "WorkingDirectory");
         if (Path.GetFileNameWithoutExtension(stub.Replace('\\', '/')).EndsWith("Elevated", StringComparison.OrdinalIgnoreCase)) result.Add(new("Rights", "Starts the program as administrator"));
         if (config is not null) ReadConfig();
+
+        // Settings that several programs share are in a key for the package, which the program's own key names.
+        if (own.FindIndex(v => v.Name.Equals("Package", StringComparison.OrdinalIgnoreCase)) is >= 0 and var link)
+        {
+            var package = own[link].Item.Value + "\\";
+            own.RemoveAt(link);
+            other = [.. other.Where(v => v.Name.StartsWith(package, StringComparison.OrdinalIgnoreCase)).Select(v => (v.Name[package.Length..], v.Item))];
+            // The page General shows these.
+            other.RemoveAll(v => v.Name is "DisplayName" or "PackageVersion");
+        }
         // What is not known is still shown, as it is in the package.
-        result.AddRange(own.Concat(other).Select(v => new StubSetting(v.Name, v.Item.Value, v.Item.Id)));
+        if (own.Concat(other).ToList() is { Count: > 0 } rest) result.Add(new("Other settings", string.Join('\n', rest.Select(v => $"{v.Name} = {v.Item.Value}")), rest[0].Item.Id));
         return result;
 
         void Take(string label, bool path, params string[] names)
@@ -78,8 +89,8 @@ public static partial class LauncherStub
                     Script("Script before the program", entry["startScript"]);
                     Script("Script after the program", entry["endScript"]);
                 }
-                var libraries = (root?["processes"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(p => (p["fixups"] as JsonArray ?? []).OfType<JsonObject>()).Select(f => Text(f["dll"])).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (libraries.Count > 0) result.Add(new("Fixups", string.Join(", ", libraries)));
+                var libraries = (root?["processes"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(p => (p["fixups"] as JsonArray ?? []).OfType<JsonObject>()).SelectMany(Fixup).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (libraries.Count > 0) result.Add(new("Fixups", string.Join('\n', libraries)));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { result.Add(new("Scripts and fixups", "The config.json of the package cannot be read")); }
         }
@@ -93,6 +104,27 @@ public static partial class LauncherStub
             if (Is(script["waitForScriptToFinish"])) text += ", and the program waits for it";
             result.Add(new(label, text));
         }
+    }
+
+    /// <summary>A line for each folder whose files go somewhere else, or the name of the library for other fixups.</summary>
+    private static IEnumerable<string> Fixup(JsonObject fixup)
+    {
+        var name = Text(fixup["dll"]);
+        if (name.Length == 0) return [];
+        if (!name.StartsWith("FileRedirectionFixup", StringComparison.OrdinalIgnoreCase) || (fixup["config"] as JsonObject)?["redirectedPaths"] is not JsonObject paths) return [name];
+        var entries = paths.SelectMany(p => p.Value switch
+        {
+            JsonArray list => list.OfType<JsonObject>(),
+            // Folders outside the package have one more level, with the name of the folder.
+            JsonObject places => places.SelectMany(k => (k.Value as JsonArray ?? []).OfType<JsonObject>()),
+            _ => []
+        });
+        var lines = entries.Where(e => e["patterns"] is JsonArray { Count: > 0 } && !Is(e["isExclusion"])).Select(e =>
+        {
+            var (folder, target) = (Text(e["base"]).Replace('/', '\\'), Text(e["redirectTargetBase"]));
+            return $"Saves {string.Join(", ", ((JsonArray)e["patterns"]!).Select(Text))}{(folder.Length > 0 ? " of " + folder : "")} in {(target.Length > 0 ? target : "the user's AppData")}";
+        }).ToList();
+        return lines.Count > 0 ? lines : [name];
     }
 
     private static string Text(JsonNode? node) => node is JsonValue value ? value.ToString() : "";

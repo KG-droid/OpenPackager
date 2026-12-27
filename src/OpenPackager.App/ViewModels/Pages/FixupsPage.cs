@@ -34,7 +34,9 @@ public sealed partial class FixupsPage : PageViewModel
 
     public IReadOnlyList<Choice> Applications => [new("", "All applications"), .. Model.Applications.Select(a => new Choice(a.Id, a.DisplayName.Length > 0 ? a.DisplayName : a.Id))];
     public string? SupportProblem => (Workspace.Document as MsixDocument)?.SupportProblem;
-    public string ProblemText => $"This package already has fixups with something that cannot be edited here: {SupportProblem}. They stay as they are when you save.";
+    public string ProblemText => (Workspace.Document as MsixDocument)?.HasForeignLauncher == true
+        ? "The fixups of this package work through Advanced Installer's launcher, so they cannot be edited here. The Applications page shows what they do, and they stay as they are when you save."
+        : $"This package already has fixups with something that cannot be edited here: {SupportProblem}. They stay as they are when you save.";
     public bool HasProblem => SupportProblem is not null;
     public bool CanEdit => !HasProblem;
 

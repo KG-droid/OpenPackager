@@ -50,6 +50,8 @@ public sealed class MsixDocument : PackageDocument
         // The model has the programs themselves. The launcher comes back when the manifest is written.
         if (support is not null) PackageSupport.Direct(manifest, support.Programs.GetValueOrDefault);
         ReadModel();
+        // Its launcher reads the same config.json, and does not work with another launcher around it.
+        if (config is not null && support is null && SupportProblem is null && Model.Applications.Any(HasLauncher)) SupportProblem = "Advanced Installer's launcher";
         supportBefore = SupportState();
     }
 
@@ -150,6 +152,8 @@ public sealed class MsixDocument : PackageDocument
         original = baseline;
     }
 
+    /// <summary>Whether Advanced Installer's launcher starts a program in the package.</summary>
+    public bool HasForeignLauncher => Model.Applications.Any(HasLauncher);
     public bool HasLauncher(MsixApplication application) => LauncherStub.IsStub(PathOf(application.FileId) ?? application.ExecutablePath);
 
     /// <summary>What the launcher of Advanced Installer does for an application. Empty when the program starts directly.</summary>

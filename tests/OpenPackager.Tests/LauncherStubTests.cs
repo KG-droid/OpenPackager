@@ -33,9 +33,20 @@ public class LauncherStubTests
     {
         var project = Project((Key + "App", "Path", @"[{AppVPackageRoot}]\Old.exe"), (Key + "App", "PathAI", @"[{ProgramFilesX64}]\Contoso\Notes.exe"), (Key + "App", "Args", "/quiet"),
             (Key + "App", "WorkingDirectory", @"[{AppVPackageRoot}]\"), (Key + "app", "WorkingDirectoryAI", @"[{AppVPackageRoot}]\"), (Key + @"App\Env", "HOME", "x"), (Key + "Other", "Path", "not mine"), (Key + "Common", "Flag", "1"), (@"Software\Contoso", "Path", "no"));
-        Assert.Equal([@"Starts: VFS\ProgramFilesX64\Contoso\Notes.exe", "Arguments: /quiet", "Start folder: The package folder", "Rights: Starts the program as administrator", @"Path: [{AppVPackageRoot}]\Old.exe", @"Env\HOME: x", @"Common\Flag: 1"], Read(project, @"AI_STUBS\AiStubElevated.exe"));
+        Assert.Equal([@"Starts: VFS\ProgramFilesX64\Contoso\Notes.exe", "Arguments: /quiet", "Start folder: The package folder", "Rights: Starts the program as administrator", "Other settings: Path = [{AppVPackageRoot}]\\Old.exe\nEnv\\HOME = x\nCommon\\Flag = 1"], Read(project, @"AI_STUBS\AiStubElevated.exe"));
         Assert.Empty(Read(project, "Notes.exe"));
         Assert.Equal([@"Starts: [{Fonts}]\a.exe"], Read(Project((Key + "App", "Path", @"[{Fonts}]\a.exe"))));
+    }
+
+    /// <summary>The values and the config.json of a package that Advanced Installer 24.3 made.</summary>
+    [Fact]
+    public void Reads_what_a_current_version_writes()
+    {
+        const string package = Key + "Package_Test.App", app = Key + "App";
+        var project = Project((package, "AppDataFolder", ""), (package, "APPDIR", ""), (package, "DisplayName", "TestApp"), (package, "PackageVersion", "1.0.0.0"), (package, "SHORTCUTDIR", @"ProgramMenuFolder\TestApp"), (package, "ShowNotification", "false"), (package, "UiLevel", "0"),
+            (app, "Args", ""), (app, "Package", "Package_Test.App"), (app, "Path", @"[{AppVPackageRoot}]\Desk.exe"), (app, "PathAi", @"[{AppVPackageRoot}]\Desk.exe"), (app, "RunMode", "1"), (app, "WorkingDirectoryAi", ""), (app, "WorkingDirectorySys", ""), (app, "WorkingDirectoryUwp", ""));
+        const string config = """{ "processes": [ { "executable": ".*", "fixups": [ { "dll": "FileRedirectionFixup", "config": { "redirectedPaths": { "packageRelative": [ { "base": "", "redirectTargetBase": "C:\\ProgramData\\TestApp", "patterns": [ "Example.log" ] } ] } } } ] } ] }""";
+        Assert.Equal(["Starts: Desk.exe", @"Fixups: Saves Example.log in C:\ProgramData\TestApp", "Other settings: RunMode = 1\nSHORTCUTDIR = ProgramMenuFolder\\TestApp\nShowNotification = false\nUiLevel = 0"], Read(project, config: config));
     }
 
     [Fact]
