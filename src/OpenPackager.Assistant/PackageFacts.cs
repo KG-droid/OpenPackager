@@ -101,6 +101,37 @@ public sealed partial class PackageFacts
     /// <summary>What goes with every question: the basics, and how much there is of everything.</summary>
     public string Basics { get; }
 
+    /// <summary>What the package does, in the program's own words.</summary>
+    public string Overview()
+    {
+        var p = Project.Product;
+        var text = new StringBuilder($"{p.Name} {p.Version}{(p.Manufacturer.Length > 0 ? $" by {p.Manufacturer}" : "")}");
+        text.AppendLine(Kind switch { DocumentKind.Msix => ", an MSIX package.", DocumentKind.Project => ", a project.", DocumentKind.Transform => ", changed by a transform.", _ => ", an MSI package." });
+        if (Kind != DocumentKind.Msix)
+        {
+            var folder = Project.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? $" into {Project.GetDisplayPath(PackageProject.InstallDirId)}" : "";
+            text.AppendLine($"It installs{folder} for {(Project.Msi.Scope == InstallScope.PerUser ? "one person, without administrator rights" : "everyone, with administrator rights")}.");
+        }
+        foreach (var s in Sections.Where(s => s.Lines.Count > 0 && s.Title != "Features"))
+        {
+            // Many entries say less than their number. Files and registry values are details.
+            var named = s.Page is not ("files" or "registry" or "properties" or "actions") && s.Lines.Count <= 5;
+            text.AppendLine(named ? $"\u2022 {s.Title}: {string.Join("; ", s.Lines.Select(l => l.Length > 110 ? l[..110] + "..." : l))}" : $"\u2022 {s.Title}: {s.Lines.Count}");
+        }
+        if (Kind is DocumentKind.Msi or DocumentKind.Transform && Project.CustomActions.Count > 0) text.AppendLine(PackageAssistant.CustomActionsHint);
+        return text.ToString().TrimEnd();
+    }
+
+    /// <summary>How to install it without questions.</summary>
+    public string SilentInstallation()
+    {
+        if (Kind == DocumentKind.Msix) return "Add-AppxPackage \"name.msix\"\nAn MSIX never asks anything. Its signature has to be trusted on the computer.";
+        var own = Project.Properties.Where(p => p.Secure && !p.Hidden && p.Name.All(c => !char.IsAsciiLetterLower(c))).Select(p => p.Name).Take(5).ToList();
+        return "Install: msiexec /i \"name.msi\" /qn /norestart\nRemove: msiexec /x \"name.msi\" /qn /norestart\nAdd /l*v \"install.log\" to get a log."
+            + (Kind == DocumentKind.Transform ? "\nAdd TRANSFORMS=\"name.mst\" to use this transform." : "") + (own.Count > 0 ? $"\nYou can set these on the same line, as in {own[0]}=value: {string.Join(", ", own)}." : "")
+            + (Project.Msi.Scope == InstallScope.PerUser ? "" : "\nIt needs administrator rights.");
+    }
+
     /// <summary>The entries that a question is about, and a few of the others.</summary>
     public string About(string question)
     {

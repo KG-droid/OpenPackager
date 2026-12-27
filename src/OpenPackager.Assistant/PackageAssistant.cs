@@ -74,9 +74,15 @@ public sealed class PackageAssistant(ITextModel model)
 
     public async Task<PackageAnswer> AskAsync(string text, PackageFacts facts, CancellationToken cancellationToken = default)
     {
+        // What the program knows for sure, it says itself. That is right every time, and takes no time.
+        if (Known(text, facts) is { } known) { before = ""; return known; }
         var prompt = $"SOME ENTRIES\n{facts.About(before.Length > 0 && PackageFacts.WordsOf(text).Count < 3 ? text + " " + before : text)}\n{(before.Length > 0 ? $"EARLIER\n{before}\n\n" : "")}THE PERSON SAYS\n{text}\n";
         var written = new StringBuilder();
-        await foreach (var part in model.WriteAsync(System(facts), prompt, PackageEdit.Grammar(facts, text), cancellationToken)) written.Append(part);
+        await foreach (var part in model.WriteAsync(System(facts), prompt, PackageEdit.Grammar(facts, text), cancellationToken))
+        {
+            written.Append(part);
+            if (EndOf(written.ToString()) is { } end) { written.Length = end; break; }
+        }
         Written? read = null;
         // An answer is plain text after the first line. Inside JSON, the model stumbles over the backslashes of paths.
         var (first, rest) = written.ToString().Split('\n', 2) is [var a, var b] ? (a, b) : (written.ToString(), "");
@@ -89,12 +95,37 @@ public sealed class PackageAssistant(ITextModel model)
         static string Cut(string t) => t.Length > 300 ? t[..300] : t;
     }
 
+    private static PackageAnswer? Known(string text, PackageFacts facts)
+    {
+        const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        var plain = text.Trim().TrimEnd('?', '.', '!', ' ');
+        const string it = "(this|it|the|that)( (package|msix?|installer|setup|program|project|file))?";
+        if (Regex.IsMatch(plain, $@"^(what (does|will|would) {it} (install|do|contain|change)|what('s| is) (in|inside) {it}|what is {it}|(please )?(describe|summari[sz]e|explain) {it})$", Any)) return new(facts.Overview());
+        if (Regex.IsMatch(plain, $@"^how (do|can|would|should) (i|we|you) (install|deploy) {it} (silently|quietly|unattended|without (questions|asking))$|^(silent|quiet|unattended) (install(ation)?|command)( command| line)?$|^what is the silent install(ation)? command$", Any)) return new(facts.SilentInstallation());
+        return null;
+    }
+
+    /// <summary>Where the answer is complete. Models like to go on, with more than was asked or with their thoughts.</summary>
+    private static int? EndOf(string written)
+    {
+        if (written.IndexOf("</think>", StringComparison.Ordinal) is > 0 and var thoughts) return thoughts;
+        // An empty line ends it, unless it announces something.
+        for (var i = written.IndexOf("\n\n", StringComparison.Ordinal); i > 0; i = written.IndexOf("\n\n", i + 2, StringComparison.Ordinal)) if (written[i - 1] is not (':' or '}')) return i;
+        return null;
+    }
+
     private static PackageAnswer Understand(Written? read, string text, PackageFacts facts)
     {
         if (read is { Topic: "other" }) return new(OffTopic);
         if (read is { Topic: "question", Answer.Length: > 0 }) 
         {
-            var said = read.Answer.Trim();
+            var said = read.Answer.Trim().TrimEnd('}').TrimEnd();
+            if (said.Length >= PackageEdit.LongestAnswer - 1 && said.LastIndexOfAny(['.', '\n']) is > 0 and var stop)
+            {
+                said = said[..(stop + 1)].TrimEnd();
+                // A list that stops here looks complete.
+                if (said.Contains("\n- ")) said += "\nThis list may go on. The pages show everything.";
+            }
             // The model may say that there is no scheduled task when a script makes one.
             var isUnsure = facts.Kind != DocumentKind.Project && facts.Project.CustomActions.Count > 0 && Regex.IsMatch(said, @"\b(no|not|none|nothing|without)\b|n't", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             return new(isUnsure ? said + "\n" + CustomActionsHint : said, read.Page);
@@ -116,6 +147,8 @@ public sealed class PackageAssistant(ITextModel model)
         const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
         var missed = Regex.Matches(text, @"(?<![\w.\\/])\.([a-z][a-z0-9]{1,11})\b", Any).Select(m => m.Value).Where(e => !all.Contains(e, StringComparison.OrdinalIgnoreCase) && e.ToLowerInvariant() is not (".net" or ".exe" or ".dll" or ".msi" or ".msix")).ToList();
         missed.AddRange(Regex.Matches(text, @"\bports?\s+(\d{1,5})\b", Any).Where(m => !all.Contains(m.Groups[1].Value)).Select(m => "port " + m.Groups[1].Value));
+        // The words of these have no other meaning in a wish.
+        foreach (var what in (string[])["publisher", "version", "description"]) if (Regex.IsMatch(text, $@"\b{what}\b", Any) && !all.Contains(what, StringComparison.OrdinalIgnoreCase)) missed.Add("the " + what);
         return [.. missed.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 

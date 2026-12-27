@@ -60,7 +60,7 @@ public sealed class PackageEdit
         bool Said(string value) => value.Length == 0 || value.Contains("[INSTALLDIR]", StringComparison.Ordinal) || text.Contains(value, StringComparison.OrdinalIgnoreCase);
         List<T> Only<T>(IReadOnlyList<T> items, Func<T, bool> said, Func<T, string> name) { var (yes, no) = (items.Where(said).ToList(), items.Where(i => !said(i)).Select(name)); leftOut.AddRange(no); return yes; }
         // Taking away needs a word for it.
-        var removes = Regex.IsMatch(text, @"remov|delet|without|take (out|away|off)|get rid|drop|\bno\b|\bnot\b|n't|unneeded|uninstall|clear|strip", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var removes = Regex.IsMatch(text, Removing + @"|\bno\b|\bnot\b|n't|unneeded|uninstall", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         List<string> Gone(IReadOnlyList<string> items) => Only(items, i => removes || Said(i), i => $"removing {i}");
         this.changes = changes with
         {
@@ -179,6 +179,29 @@ public sealed class PackageEdit
         return done;
     }
 
+    internal const int LongestAnswer = 700;
+
+    /// <summary>The words that people use for each part of the form.</summary>
+    private static readonly (string Words, string[] Fields)[] Subjects =
+    [
+        (@"\bnamed?\b|\brename|\bcall(ed)?\b", ["name"]), (@"publisher|manufacturer|\bvendor|\bmaker\b|\bcompany\b", ["publisher"]), (@"\bversion", ["version"]), (@"descri", ["description"]),
+        (@"shortcut|\bicons?\b|desktop|start.?menu|sign.?(s )?in|log.?(s )?(on|in)\b|start.?up|auto.?start", ["addShortcuts", "removeShortcuts"]), (@"\bservices?\b|background", ["addServices", "removeServices"]),
+        (@"file types?|extension|associat|\bopens?\b.*\.\w|(?<![\w.])\.(?!exe|dll|msi)[a-z]\w{1,11}\b", ["addFileTypes", "removeFileTypes"]), (@"firewall|\bports?\b|\bconnect|network", ["addFirewall", "removeFirewall"]),
+        (@"environment|variable|\bpath\b", ["addEnvironment", "removeEnvironment", "addToPath"]), (@"registry|\bhk(lm|cu|ey)|\breg.?key", ["addRegistry", "removeRegistry"]), (@"propert|(?-i:\b[A-Z][A-Z_]{3,}\b)", ["setProperties", "removeProperties"]),
+        (@"\btasks?\b|schedul", ["removeTasks"]), (@"\bactions?\b|script", ["removeActions"]), (@"uninstall|\bremov(e|ing) it\b", ["disableUninstall"]), (@"\brepair", ["disableRepair"]),
+        (@"add.?(/|or|and).?remove|installed apps|programs and features|\bbuttons?\b|\bmodify", ["disableUninstall", "disableChange", "disableRepair", "hideFromList"]), (@"\bhid(e|den)\b", ["hideFromList"]),
+        (@"\bwarn|\bdelay|postpone|pop.?up|notif|\binform\b|\btell (people|users|them)", ["warnUsers"])
+    ];
+    /// <summary>What the text is about, or nothing when it uses none of these words.</summary>
+    private static HashSet<string> SubjectsOf(string text) => [.. Subjects.Where(s => Regex.IsMatch(text, s.Words, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).SelectMany(s => s.Fields)];
+
+    private const string Removing = @"\b(remov|delet|eras|drop|strip|clear)|\bwithout\b|\btake (it |them |this )?(out|away|off)\b|\bget rid\b", Adding = @"\b(add|creat|put|make|new|set|open|also|chang|start|run|need|want|allow)|\bshould (have|be)\b";
+
+    private const RegexOptions AnyCase = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static bool IsWish(string text) => Regex.IsMatch(text, @"^\W*((please|now|also|and|then|ok(ay)?|just)\W+)*((can|could|would|will) you (please )?|i('d| would)? (like|want|need) (you )?to |let'?s )?(add|create|put|make|set|change|update|rename|call|remove|delete|drop|disable|enable|allow|block|hide|show it|warn|open|turn|stop|start|run|use|give|include|let|don'?t|do not)\b", AnyCase)
+        || Regex.IsMatch(text, @"\b(should|must) (not |n't |never |always )?(be|have|start|open|run|get|see)\b|\b(nobody|no one|people|users) (should|may|must|can'?t)", AnyCase) && !text.TrimEnd().EndsWith('?');
+    private static bool IsQuestion(string text) => Regex.IsMatch(text, @"^\W*(what|which|who|whose|where|when|why|how|does|do|did|is|are|was|has|have|will|can (i|we|it|this)|tell me|list|explain|show me)\b", AnyCase);
+
     /// <summary>Whether the words leave no doubt. A small model takes a plain "add a registry value" for something else now and then.</summary>
     internal static bool IsAboutPackage(string text)
     {
@@ -200,7 +223,21 @@ public sealed class PackageEdit
         var p = facts.Project;
         var text = new StringBuilder();
         var fields = new List<(string Name, string Rule)>();
-        void Field(string name, string rule) => fields.Add((name, rule));
+        // A small model mixes up adding and removing. Where the words only speak of one, the other is not on offer.
+        const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        // What the start menu is called is no wish to start something.
+        var plain = Regex.Replace(question, @"start.?(menu|up)", "", Any);
+        var (removing, adding) = (Regex.IsMatch(plain, Removing, Any), Regex.IsMatch(plain, Adding, Any));
+        // "Remove the Open log shortcut" is one wish. What follows the first word is a name.
+        if (adding && Regex.IsMatch(plain, @"^\W*((please|now|can you|could you)\W+)*(remove|delete|drop|get rid of|take (out|away))\b", Any) && !Regex.IsMatch(plain, @"\b(and|then|also|instead|but|add|create)\b|[,;]|\.\s", Any)) adding = false;
+        // It also adds what nobody spoke of. Without a known word, as in other languages, everything stays on offer.
+        var subjects = SubjectsOf(question);
+        void Field(string name, string rule)
+        {
+            if (subjects.Count > 0 && !subjects.Contains(name)) return;
+            if (name.StartsWith("add", StringComparison.Ordinal) && removing && !adding || name.StartsWith("remove", StringComparison.Ordinal) && adding && !removing) return;
+            fields.Add((name, rule));
+        }
         void Gone(string name, IEnumerable<string> labels)
         {
             if (Some(labels) is not { Count: > 0 } some) return;
@@ -239,13 +276,21 @@ public sealed class PackageEdit
             foreach (var name in (string[])["disableUninstall", "disableChange", "disableRepair", "hideFromList", "warnUsers"]) Field(name, "bool");
         }
 
+        // The first words mostly say whether it is a wish or a question. The model gets to decide the rest.
+        var (isWish, isQuestion) = (IsWish(question), IsQuestion(question));
+        var forms = new List<string>();
+        if (!IsAboutPackage(question)) forms.Add("\"{\\\"topic\\\":\\\"other\\\"}\"");
+        if (!isWish) forms.Add("question");
+        if (isWish || !isQuestion) forms.Add("change");
         text.Insert(0, $$$"""
-            root ::= {{{(IsAboutPackage(question) ? "" : "\"{\\\"topic\\\":\\\"other\\\"}\" | ")}}}"{\"topic\":\"question\",\"page\":" page "}\n" answer | "{\"topic\":\"change\",\"changes\":{" changes "\"done\":true}}"
-            changes ::= {{{string.Join(" ", fields.Select(f => $"(\"\\\"{f.Name}\\\":\" {f.Rule} \",\")?"))}}}
+            root ::= {{{string.Join(" | ", forms)}}}
+            question ::= "{\"topic\":\"question\",\"page\":" page "}\n" answer
+            change ::= "{\"topic\":\"change\",\"changes\":{" changes "\"done\":true}}"
+            changes ::= {{{(fields.Count == 0 ? "\"\"" : $"({string.Join(" | ", fields.Select(f => $"\"\\\"{f.Name}\\\":\" {f.Rule} \",\""))}){{1,6}}")}}}
             char ::= [^"\\\x00-\x1F] | "\\" ["\\/]
             short ::= "\"" char{0,80} "\""
             long ::= "\"" char{0,200} "\""
-            answer ::= [^\x00-\x1F] [^\x00-\x09\x0B-\x1F]{0,600}
+            answer ::= [^\x00-\x1F] [^\x00-\x09\x0B-\x1F]{0,{{{LongestAnswer}}}}
             version ::= "\"" [0-9]{1,3} "." [0-9]{1,3} ("." [0-9]{1,5})? ("." [0-9]{1,5})? "\""
             bool ::= "true" | "false"
             page ::= {{{Choice([.. facts.Sections.Where(s => s.Lines.Count > 0).Select(s => s.Page).Distinct(), "general", ""])}}}

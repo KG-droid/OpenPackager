@@ -27,9 +27,10 @@ function Rules([string]$path) { (Get-Acl $path).Access }
 function Drivers { pnputil.exe /enum-drivers | Select-String 'opnull\.inf' }
 
 # What programs can leave behind, one line for each thing.
+$everything = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' }
 function Look {
     foreach ($at in $env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:ProgramData\Microsoft\Windows\Start Menu", "$env:PUBLIC\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:LOCALAPPDATA\Programs") {
-        Get-ChildItem $at -Recurse -Force -ErrorAction Ignore | ForEach-Object { "file $($_.FullName)" } }
+        if (Test-Path $at) { foreach ($path in [IO.Directory]::EnumerateFileSystemEntries($at, '*', $everything)) { "file $path" } } }
     foreach ($at in $env:ProgramData, "$env:SystemRoot\Temp", $env:SystemRoot, $env:LOCALAPPDATA) { Get-ChildItem $at -Force -ErrorAction Ignore | Where-Object Name -match 'op.?all|contoso|openpackager|opkg' | ForEach-Object { "file $($_.FullName)" } }
     # Services of a signed-in user end in a number that changes.
     Get-Service -ErrorAction Ignore | Where-Object Name -notmatch '_[0-9a-f]{4,}$' | ForEach-Object { "service $($_.Name)" }
@@ -44,7 +45,8 @@ function Look {
         Get-ChildItem $key -ErrorAction Ignore | ForEach-Object { "key $($_.Name)" } }
 }
 function Same([string]$what, $before) {
-    $changes = @(Compare-Object $before @(Look) | ForEach-Object { "$(if ($_.SideIndicator -eq '=>') { 'left behind' } else { 'missing' }): $($_.InputObject)" })
+    $now = @(Look)
+    $changes = @([Linq.Enumerable]::Except([string[]]$now, [string[]]$before) | ForEach-Object { "left behind: $_" }) + @([Linq.Enumerable]::Except([string[]]$before, [string[]]$now) | ForEach-Object { "missing: $_" })
     Check $what { $changes.Count -eq 0 }
     $changes | Select-Object -First 25 | ForEach-Object { Write-Host "          $_" }
 }
@@ -61,8 +63,8 @@ Set-Location $work
 
 # A driver without a device. Windows takes it when it trusts who signed its catalog.
 $signer = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Op Driver Test' -CertStoreLocation Cert:\LocalMachine\My
-Export-Certificate $signer driver.cer | Out-Null
-foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate driver.cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
+Export-Certificate -Cert $signer -FilePath driver.cer | Out-Null
+foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate -FilePath driver.cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
 @'
 [Version]
 Signature = "$WINDOWS NT$"
@@ -107,7 +109,7 @@ Check 'the test driver can be used' { $hasDriver }
 # ---- The package ----------------------------------------------------------------------------------------------------------------
 $five = foreach ($i in 1..5) {
     $c = New-SelfSignedCertificate -Subject "CN=Op All $i" -CertStoreLocation Cert:\LocalMachine\My
-    Export-Certificate $c "$work\cert$i.cer" | Out-Null; Remove-Item "Cert:\LocalMachine\My\$($c.Thumbprint)"; $c.Thumbprint
+    Export-Certificate -Cert $c -FilePath "$work\cert$i.cer" | Out-Null; Remove-Item "Cert:\LocalMachine\My\$($c.Thumbprint)"; $c.Thumbprint
 }
 # Making a certificate also leaves a copy with the intermediate ones.
 Get-ChildItem Cert:\LocalMachine\CA | Where-Object Thumbprint -in $five | Remove-Item
@@ -124,11 +126,12 @@ $p.Files = @(@{ Id = 'shared'; SourcePath = 'shared.txt'; DirectoryId = 'DATA'; 
 $p.Registry = @(
     @{ Id = 'r1'; Key = 'SOFTWARE\OpAll'; Name = 'Folder'; Value = '[INSTALLDIR]' }, @{ Id = 'r2'; Key = 'SOFTWARE\OpAll\Old'; Name = 'Old'; Value = 'yes' }
     @{ Id = 'r3'; Root = 'CurrentUser'; Key = 'Software\OpAll'; Name = 'Mine'; Value = 'yes' }, @{ Id = 'r4'; Root = 'ClassesRoot'; Key = 'OpAll.Thing'; Name = ''; Value = 'A thing' }
-    @{ Id = 'r5'; Root = 'MachineOrUser'; Key = 'SOFTWARE\OpAllEither'; Name = 'Where'; Value = 'here' }, @{ Id = 'r6'; Key = 'SOFTWARE\OpAll\Empty'; KeyAction = '+' })
+    @{ Id = 'r5'; Root = 'MachineOrUser'; Key = 'SOFTWARE\OpAllEither'; Name = 'Where'; Value = 'here' }, @{ Id = 'r6'; Key = 'SOFTWARE\OpAll\Empty'; KeyAction = '+' }
+    @{ Id = 'r7'; Root = 'CurrentUser'; Key = 'Software\OpAll2\One\Two'; KeyAction = '+' }, @{ Id = 'r8'; Root = 'ClassesRoot'; Key = 'OpAll.Empty'; KeyAction = '+' })
 $p.Environment = @(@{ Id = 'v1'; Name = 'OPALL_HOME'; Value = '[INSTALLDIR]' }, @{ Id = 'v2'; Name = 'PATH'; Value = '[INSTALLDIR]'; Action = 'Prepend' }, @{ Id = 'v3'; Name = 'OPALL_OLD'; Value = 'old' })
 $p.Shortcuts += @{ Id = 's1'; Name = 'Op All Desk'; DirectoryId = 'DesktopFolder'; TargetFileId = $exe }, @{ Id = 's2'; Name = 'Op All Tool'; DirectoryId = 'GROUPDIR'; TargetFileId = $exe }
 $p.Services = @(
-    @{ Id = 'w1'; Name = 'OpAllDelayed'; DisplayName = 'Op All Delayed'; FileId = $exe; Start = 'AutomaticDelayed'; Account = 'LocalService'; StartOnInstall = $false }
+    @{ Id = 'w1'; Name = 'OpAllDelayed'; DisplayName = 'Op All Delayed'; FileId = $exe; Start = 'AutomaticDelayed'; Account = 'LocalService'; StartOnInstall = $false; RestartOnFailure = $true }
     @{ Id = 'w2'; Name = 'OpAllNetwork'; DisplayName = 'Op All Network'; FileId = $exe; Start = 'Manual'; Account = 'NetworkService'; StartOnInstall = $false }
     @{ Id = 'w3'; Name = 'OpAllOff'; DisplayName = 'Op All Off'; FileId = $exe; Start = 'Disabled'; StartOnInstall = $false })
 $n = 0
@@ -176,7 +179,11 @@ function Check-First([string]$when) {
     Check "registry ($when)" { (Get-ItemProperty HKLM:\SOFTWARE\OpAll).Folder -eq "$folder\" -and (Get-ItemProperty HKLM:\SOFTWARE\OpAll\Old).Old -eq 'yes' -and (Get-ItemProperty HKCU:\Software\OpAll).Mine -eq 'yes' -and (Get-Item HKLM:\SOFTWARE\Classes\OpAll.Thing).GetValue('') -eq 'A thing' -and (Get-ItemProperty HKLM:\SOFTWARE\OpAllEither).Where -eq 'here' }
     Check "environment ($when)" { [Environment]::GetEnvironmentVariable('OPALL_HOME', 'Machine') -eq "$folder\" -and [Environment]::GetEnvironmentVariable('OPALL_OLD', 'Machine') -eq 'old' -and [Environment]::GetEnvironmentVariable('PATH', 'Machine').StartsWith($folder) }
     Check "shortcuts ($when)" { (Test-Path "$env:PUBLIC\Desktop\Op All Desk.lnk") -and (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Op All Tools\Op All Tool.lnk") }
-    Check "services ($when)" { $a, $b, $c = (Service Delayed), (Service Network), (Service Off); "$($a.StartMode) $($a.DelayedAutoStart) $($a.StartName) $($b.StartMode) $($b.StartName) $($c.StartMode) $($c.StartName)" -eq 'Auto True NT AUTHORITY\LocalService Manual NT AUTHORITY\NetworkService Disabled LocalSystem' }
+    $a, $b, $c = (Service Delayed), (Service Network), (Service Off); $have = "$($a.StartMode) $($a.DelayedAutoStart) $($a.StartName) $($b.StartMode) $($b.StartName) $($c.StartMode) $($c.StartName)"
+    Check "services ($when): $have" { $have -eq 'Auto True NT AUTHORITY\LocalService Manual NT AUTHORITY\NetworkService Disabled LocalSystem' }
+    Check "service restarts after a failure ($when)" { "$(sc.exe qfailure OpAllDelayed)" -match 'RESTART' }
+    Check "service permission ($when)" { "$(sc.exe sdshow OpAllNetwork)" -match '\(A;;[A-Z]*RP[A-Z]*;;;IU\)' }
+    Check "empty registry keys ($when)" { (Test-Path HKLM:\SOFTWARE\OpAll\Empty) -and (Test-Path HKCU:\Software\OpAll2\One\Two) -and (Test-Path HKLM:\SOFTWARE\Classes\OpAll.Empty) }
     Check "all nine tasks ($when)" { @(Get-ScheduledTask 'Op All *').Count -eq 9 }
     Check "certificates in all stores ($when)" { $i = 0; -not ('Root', 'CA', 'TrustedPublisher', 'TrustedPeople', 'My' | Where-Object { -not (Test-Path "Cert:\LocalMachine\$_\$($five[$i++])") }) }
     Check "firewall rules ($when)" { @(Get-NetFirewallRule -DisplayName 'Op All *').Count -eq 3 }
@@ -204,12 +211,12 @@ Check 'a task starts its program with its arguments' { $a = (Task Daily).Actions
 Check 'ports, addresses and networks of the rules' { $a, $b = (Rule In), (Rule Block)
     (($a | Get-NetFirewallPortFilter).LocalPort -join ',') -eq '8080,9000-9010' -and "$($a.Profile)" -match 'Public|Any' -and "$($b.Action) $($b.Direction)" -eq 'Block Outbound' -and ($b | Get-NetFirewallAddressFilter).RemoteAddress -match '^10\.0\.0\.0' -and ($b | Get-NetFirewallPortFilter).RemotePort -eq '53' -and ($a | Get-NetFirewallApplicationFilter).Program -eq "$folder\opall.exe" }
 Check 'file only for the chosen accounts' { $r = @(Rules "$data\shared.txt"); $r.Count -eq 3 -and -not ($r | Where-Object IsInherited) -and "$(($r | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' }).FileSystemRights)" -notmatch 'Write|Modify' }
-Check 'registry permission' { Rules HKLM:\SOFTWARE\OpAll | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and "$($_.RegistryRights)" -match 'SetValue' } }
+Check 'registry permission' { Rules HKLM:\SOFTWARE\OpAll | Where-Object { $_.IdentityReference -eq 'BUILTIN\Users' -and "$($_.RegistryRights)" -match 'SetValue|WriteKey' } }
 
 Write-Host 'Repairing what somebody broke'
 Unregister-ScheduledTask 'Op All Daily' -Confirm:$false; Rule In | Remove-NetFirewallRule; Remove-Item "$env:PUBLIC\Desktop\Op All Desk.lnk", "$folder\old.txt"; Remove-Item HKLM:\SOFTWARE\OpAll\Old -Recurse
 sc.exe delete OpAllNetwork | Out-Null; Remove-Item "Cert:\LocalMachine\TrustedPeople\$($five[3])"; icacls "$data\Spool" /reset | Out-Null
-Msi "/fa `"$one`""
+Msi "/famus `"$one`""
 Check-First 'repaired'
 
 Write-Host 'An upgrade that fails halfway'
@@ -248,7 +255,7 @@ Write-Host 'Updating an MSIX'
 Opkg new modern.opkg --name 'Op Next' --manufacturer Contoso --from app --exe opall.exe
 $env:OPENPACKAGER_PFX_PASSWORD = 'Test-' + [guid]::NewGuid()
 Opkg cert 'CN=Contoso' "$work\modern.pfx" --password $env:OPENPACKAGER_PFX_PASSWORD
-Import-Certificate modern.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Import-Certificate -FilePath modern.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $m = Get-Content modern.opkg -Raw | ConvertFrom-Json -AsHashtable
 $m.Msix.Publisher = 'CN=Contoso'; $m.Signing = @{ Source = 'PfxFile'; PfxPath = 'modern.pfx'; TimestampUrl = '' }
 $m | ConvertTo-Json -Depth 20 | Set-Content modern.opkg

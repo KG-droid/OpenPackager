@@ -303,6 +303,36 @@ public sealed partial class MsiGenerator
             Rows.Set("Registry", r.Id, RootNumber(r.Root), r.Key, r.KeyAction ?? r.Name, r.KeyAction is null ? MsiEncoding.EncodeRegistry(r) : null, component);
         }
         if (project.Registry.Any(r => !r.IsImported)) { EnsureStandardAction("WriteRegistryValues"); EnsureStandardAction("RemoveRegistryValues"); }
+        RemoveEmptyKeys();
+    }
+
+    /// <summary>Windows Installer removes a key with its last value, but never one that was made without values.</summary>
+    private void RemoveEmptyKeys()
+    {
+        var isPerUser = project.Msi.Scope == InstallScope.PerUser;
+        foreach (var group in project.Registry.Where(r => r.KeyAction == "+" && !r.KeepOnUninstall && !r.IsImported).GroupBy(r => r.Root == RegistryRoot.MachineOrUser ? isPerUser ? RegistryRoot.CurrentUser : RegistryRoot.LocalMachine : r.Root))
+        {
+            // A command has a limited length.
+            var (keys, length, number) = (new List<string>(), 0, 0);
+            foreach (var key in group.Select(r => r.Key.Trim('\\')).Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(k => k.Length))
+            {
+                if (length + key.Length > 3000) Flush();
+                keys.Add(key);
+                length += key.Length + 1;
+            }
+            Flush();
+            void Flush()
+            {
+                if (keys.Count == 0) return;
+                string[] arguments = [group.Key.ToString(), BitnessFlag == 0 ? "Registry32" : "Registry64", string.Join('|', keys), group.Key == RegistryRoot.LocalMachine || group.Key == RegistryRoot.CurrentUser ? "\\\\" : "."];
+                const string open = "$b = [Microsoft.Win32.RegistryKey]::OpenBaseKey(<0>, <1>); foreach ($p in <2>.Split('|')) { ";
+                // Keys above it that are empty now go too, as they do with values, but never the first level.
+                AddRemoveCommand($"emptykeys_{group.Key}_{++number}", PowerShell(open + "while ($p -match <3>) { $k = $b.OpenSubKey($p); if ($k) { $n = $k.ValueCount + $k.SubKeyCount; $k.Close(); if ($n) { break }; $b.DeleteSubKey($p, $false) }; $p = $p -replace '\\\\?[^\\\\]*$', '' } }", arguments),
+                    "REMOVE=\"ALL\"", PowerShell(open + "[void]$b.CreateSubKey($p) }", arguments), asUser: group.Key == RegistryRoot.CurrentUser);
+                keys.Clear();
+                length = 0;
+            }
+        }
     }
 
     private string RegistryDirectory() => project.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? PackageProject.InstallDirId : DirectoryExtensions.Root;
@@ -364,6 +394,8 @@ public sealed partial class MsiGenerator
 
     // ---- Services -------------------------------------------------------------------------------------------------------
 
+    private const string Recovery = "reset= 86400 actions= restart/60000/restart/60000/restart/60000";
+
     private void WriteServices()
     {
         foreach (var s in project.Services)
@@ -379,10 +411,14 @@ public sealed partial class MsiGenerator
             if (s.Start == ServiceStart.AutomaticDelayed) Rows.Set("MsiServiceConfig", s.Id, s.Name, 5, 3, "1", component);
             if (s.RestartOnFailure)
             {
-                AddCommand(s.Id + "_recovery", $"\"[WindowsFolder]System32\\sc.exe\" failure \"{s.Name}\" reset= 86400 actions= restart/60000/restart/60000/restart/60000", $"${component}=3", "InstallServices", ignoreExitCode: true);
+                AddCommand(s.Id + "_recovery", $"\"[WindowsFolder]System32\\sc.exe\" failure \"{s.Name}\" {Recovery}", $"${component}=3", "InstallServices", ignoreExitCode: true);
                 EnsureStandardAction("InstallServices");
             }
             if (s.IsImported) continue;
+            // When a removal is taken back, Windows brings the service back without these.
+            void Back(string id, string arguments) { EnsureStandardAction("DeleteServices"); AddCommand(s.Id + id, $"\"[WindowsFolder]System32\\sc.exe\" {arguments}", $"${component}=2", "DeleteServices", before: true, ignoreExitCode: true, extraType: 0x100); }
+            if (s.RemoveOnUninstall && s.Start == ServiceStart.AutomaticDelayed) Back("_delayed_back", $"config \"{s.Name}\" start= delayed-auto");
+            if (s.RemoveOnUninstall && s.RestartOnFailure) Back("_recovery_back", $"failure \"{s.Name}\" {Recovery}");
             foreach (var action in (string[])["StopServices", "DeleteServices", "InstallServices", "StartServices", "MsiConfigureServices"]) EnsureStandardAction(action);
         }
     }
@@ -395,10 +431,10 @@ public sealed partial class MsiGenerator
 
     // ---- Things Windows Installer has no tables for: run the matching Windows tool as a deferred action. ----------------
 
-    private void AddCommand(string id, string command, string condition, string anchor, bool before = false, bool ignoreExitCode = false, bool hide = false, int extraType = 0)
+    private void AddCommand(string id, string command, string condition, string anchor, bool before = false, bool ignoreExitCode = false, bool hide = false, int extraType = 0, bool asUser = false)
     {
         id = Names.MsiIdentifier(id);
-        Rows.Set("CustomAction", id, 34 | 0x400 | 0x800 | (ignoreExitCode ? 0x40 : 0) | (hide ? 0x2000 : 0) | extraType, DirectoryExtensions.Root, command);
+        Rows.Set("CustomAction", id, 34 | 0x400 | (asUser ? 0 : 0x800) | (ignoreExitCode ? 0x40 : 0) | (hide ? 0x2000 : 0) | extraType, DirectoryExtensions.Root, command);
         if (!execute.Add(id, condition, anchor, before)) Diagnostics.Add(new(Severity.Warning, $"'{id}' could not be scheduled because the package has no {anchor} action.", "actions", null, PackageFormats.Msi));
     }
 
@@ -411,11 +447,11 @@ public sealed partial class MsiGenerator
     }
 
     /// <param name="restore">Brings it back when the removal fails or is cancelled, also when a newer version cannot be installed after it.</param>
-    private void AddRemoveCommand(string id, string command, string condition, string? restore = null, bool hide = false)
+    private void AddRemoveCommand(string id, string command, string condition, string? restore = null, bool hide = false, int extraType = 0, bool asUser = false)
     {
         EnsureStandardAction("RemoveFiles");
-        if (restore is not null) AddCommand(id + "_back", restore, condition, "RemoveFiles", before: true, ignoreExitCode: true, hide, extraType: 0x100);
-        AddCommand(id, command, condition, "RemoveFiles", before: true, ignoreExitCode: true);
+        if (restore is not null) AddCommand(id + "_back", restore, condition, "RemoveFiles", before: true, ignoreExitCode: true, hide, extraType: 0x100, asUser);
+        AddCommand(id, command, condition, "RemoveFiles", before: true, ignoreExitCode: true, extraType: extraType, asUser: asUser);
     }
 
     /// <summary>Builds a PowerShell command. {0} style arguments are quoted, and may contain MSI properties.</summary>
@@ -429,6 +465,8 @@ public sealed partial class MsiGenerator
     private void WriteAccounts()
     {
         const string install = "NOT Installed", remove = "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
+        // An account that was deleted cannot come back as it was, so that waits until everything else has worked.
+        const int atTheEnd = 0x200;
         // Before any files, because permissions can name these accounts.
         string? anchor = null;
         void AddAccountCommand(string id, string command, string condition, bool ignoreExitCode = false, bool hide = false, int extraType = 0)
@@ -452,13 +490,13 @@ public sealed partial class MsiGenerator
             AddNewAccount("user_" + u.Id, "if (-not (Get-LocalUser -Name <0> -ErrorAction SilentlyContinue)) { New-LocalUser -Name <0> -FullName <2> -Description <3> " + password + "; New-Item <9> }", "Remove-LocalUser -Name <0>", u.Password.Length > 0, u.Name, u.Password, u.FullName, u.Description);
             var number = 0;
             foreach (var group in ProjectResolver.Split(u.Groups)) AddMember($"user_{u.Id}_{++number}", group, u.Name);
-            if (u.RemoveOnUninstall) AddRemoveCommand("user_" + u.Id + "_rm", PowerShell("Remove-LocalUser -Name <0>", u.Name), remove);
+            if (u.RemoveOnUninstall) AddRemoveCommand("user_" + u.Id + "_rm", PowerShell("Remove-LocalUser -Name <0>", u.Name), remove, extraType: atTheEnd);
         }
         foreach (var g in project.Groups)
         {
             var number = 0;
             foreach (var member in ProjectResolver.Split(g.Members)) AddMember($"group_{g.Id}_{++number}", g.Name, member);
-            if (g.RemoveOnUninstall) AddRemoveCommand("group_" + g.Id + "_rm", PowerShell("Remove-LocalGroup -Name <0>", g.Name), remove);
+            if (g.RemoveOnUninstall) AddRemoveCommand("group_" + g.Id + "_rm", PowerShell("Remove-LocalGroup -Name <0>", g.Name), remove, extraType: atTheEnd);
         }
         foreach (var id in project.Groups.Select(g => "group_" + g.Id).Concat(project.Users.Select(u => "user_" + u.Id)))
             AddAccountCommand(id + "_done", PowerShell("Remove-Item <0> -ErrorAction Ignore", Mark(id)), install, ignoreExitCode: true, extraType: 0x200);

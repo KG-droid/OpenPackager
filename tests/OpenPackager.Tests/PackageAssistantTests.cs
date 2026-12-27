@@ -96,6 +96,15 @@ public sealed class PackageAssistantTests
     public async Task Other_answers_are_the_programs_own(string written, string expected) => Assert.Equal(new(expected), (await Ask("How tall is a giraffe?", written)).Answer);
 
     [Fact]
+    public async Task Answers_end_with_a_whole_sentence()
+    {
+        Assert.Equal("Two files.", (await Ask("What?", "{\"topic\":\"question\",\"page\":\"\"}\nTwo files.\n</think>\nThe tw")).Answer.Text);
+        Assert.Equal("Two files:\n\n- a.exe\n- b.dll", (await Ask("What?", "{\"topic\":\"question\",\"page\":\"\"}\nTwo files:\n\n- a.exe\n- b.dll\n\nThere is more to say.")).Answer.Text);
+        Assert.EndsWith("word.", (await Ask("What?", "{\"topic\":\"question\",\"page\":\"\"}\n" + string.Concat(Enumerable.Repeat("One word. ", 70)) + "and a half")).Answer.Text);
+        Assert.EndsWith("- a value of the package\nThis list may go on. The pages show everything.", (await Ask("What?", "{\"topic\":\"question\",\"page\":\"\"}\nIt has:\n" + string.Concat(Enumerable.Repeat("- a value of the package\n", 40)))).Answer.Text);
+    }
+
+    [Fact]
     public async Task No_comes_with_a_warning_when_scripts_can_do_more()
     {
         const string written = "{\"topic\":\"question\",\"page\":\"\"}\nIt has no scheduled tasks.";
@@ -111,6 +120,59 @@ public sealed class PackageAssistantTests
     [InlineData("How tall is the Eiffel tower?", false)]
     [InlineData("Write a poem about a Windows service", false)]
     public void Packaging_words_leave_no_room_for_a_refusal(string text, bool isAbout) => Assert.Equal(!isAbout, PackageEdit.Grammar(Facts(Desk()), text).Contains("other"));
+
+    [Theory]
+    [InlineData("What does this package install?", "\u2022 Windows services: DeskSync runs")]
+    [InlineData("what is in it", "\u2022 Files: 2")]
+    [InlineData("How do I install it silently?", "msiexec /i")]
+    [InlineData("How can I install this silently?", "msiexec /i")]
+    public async Task What_the_program_knows_it_says_itself(string text, string expected)
+    {
+        // Without an answer, the stand-in would fail.
+        var answer = await new PackageAssistant(new StandIn()).AskAsync(text, Facts(Desk(), DocumentKind.Msi), TestContext.Current.CancellationToken);
+        Assert.Contains(expected, answer.Text);
+        Assert.DoesNotContain("geheim", answer.Text);
+    }
+
+    [Theory]
+    [InlineData("warn people before it installs", "change")]
+    [InlineData("Please could you add a desktop shortcut?", "change")]
+    [InlineData("people should not be able to uninstall it", "change")]
+    [InlineData("Which services does it have?", "question")]
+    [InlineData("Should it have a service?", "question change")]
+    [InlineData("Wie hei\u00dft das Programm?", "other question change")]
+    public void Wishes_and_questions_are_told_apart(string text, string expected)
+    {
+        var form = PackageEdit.Grammar(Facts(Desk()), text).Split('\n').Single(l => l.StartsWith("root ::="));
+        Assert.Equal(expected, string.Join(' ', new[] { "other", "question", "change" }.Where(form.Contains)));
+    }
+
+    [Theory]
+    [InlineData("change the version to 2.1.0 and the publisher to Contoso", "publisher version")]
+    [InlineData("people should not be able to uninstall it", "disableUninstall")]
+    [InlineData("add a registry value Site = Berlin under Software\\Contoso", "addRegistry")]
+    [InlineData("set SERVER to srv1", "setProperties")]
+    [InlineData("open .abc files with Desk.exe and allow port 80", "addFileTypes addFirewall")]
+    [InlineData("warn people before it installs", "warnUsers")]
+    [InlineData("start Desk.exe when someone signs in", "addShortcuts")]
+    public void Only_what_the_words_are_about_is_on_offer(string text, string expected)
+    {
+        var form = PackageEdit.Grammar(Facts(Desk()), text).Split('\n').Single(l => l.StartsWith("changes ::="));
+        Assert.Equal(expected.Split(' '), System.Text.RegularExpressions.Regex.Matches(form, @"\\""(\w+)\\"":").Select(m => m.Groups[1].Value));
+    }
+
+    [Theory]
+    [InlineData("remove the shortcuts from the start menu", false, true)]
+    [InlineData("add a shortcut on the desktop", true, false)]
+    [InlineData("remove the Open log shortcut", false, true)]
+    [InlineData("delete the Open log shortcut, put one on the desktop", true, true)]
+    [InlineData("add one on the desktop and remove the one in the start menu", true, true)]
+    [InlineData("Verkn\u00fcpfung vom Desktop entfernen", true, true)]
+    public void Adding_and_removing_are_not_mixed_up(string text, bool adds, bool removes)
+    {
+        var form = PackageEdit.Grammar(Facts(Desk()), text);
+        Assert.Equal((adds, removes), (form.Contains("addShortcuts"), form.Contains("removeShortcuts")));
+    }
 
     [Fact]
     public async Task The_form_only_has_what_the_package_can_hold()

@@ -48,6 +48,33 @@ public class MsiTests
     }
 
     [Fact]
+    public async Task Failures_bring_everything_back()
+    {
+        using var sample = new Sample(true);
+        var p = sample.Project;
+        p.Services[0].RestartOnFailure = true;
+        p.Users.Add(new() { Id = "extra", Name = "extra", RemoveOnUninstall = true });
+        for (var i = 0; i < 200; i++) p.Registry.Add(new() { Id = "key" + i, Key = $"Software\\Contoso\\Empty\\Key number {i} [1]", KeyAction = "+" });
+        using var document = MsiDocument.Open(await Build(sample));
+        var order = document.Database.ReadTable("InstallExecuteSequence").ToDictionary(r => r.Text("Action"), r => r.Int("Sequence"));
+        var actions = document.Database.ReadTable("CustomAction").ToDictionary(r => r.Text("Action"), r => (Type: r.Int("Type"), Command: r.Text("Target")));
+        // The older version goes first of all, and inside the transaction.
+        var inside = order.Where(o => o.Value > order["InstallInitialize"]).OrderBy(o => o.Value).First().Key;
+        Assert.Equal("RemoveExistingProducts", inside);
+        // Rollback actions only help when they come before what they take back.
+        foreach (var id in new[] { "task_t1_rm" }.Concat(actions.Keys.Where(k => k.StartsWith("emptykeys_") && !k.EndsWith("_back"))))
+        {
+            Assert.True(order[id + "_back"] < order[id], id);
+            Assert.Equal(0x100, actions[id + "_back"].Type & 0x300);
+        }
+        Assert.True(order["svc_delayed_back"] < order["DeleteServices"] && order["svc_recovery_back"] < order["DeleteServices"]);
+        Assert.Equal(0x200, actions["user_extra_rm"].Type & 0x300);
+        Assert.Equal((0x100, 0, 0x200), (actions["user_extra_undo"].Type & 0x300, actions["user_extra"].Type & 0x300, actions["user_extra_done"].Type & 0x300));
+        Assert.InRange(actions.Count(c => c.Key.StartsWith("emptykeys_")), 4, 8);
+        Assert.All(actions.Values, c => Assert.True(c.Command.Length < 8000));
+    }
+
+    [Fact]
     public async Task Simple_project_builds()
     {
         using var sample = new Sample();
