@@ -19,18 +19,19 @@ function Clear-All {
 }
 Remove-Item $work -Recurse -Force -ErrorAction Ignore
 Clear-All
-New-Item -ItemType Directory "$work\app" | Out-Null
+New-Item -ItemType Directory "$work\app\Data" | Out-Null
 Set-Location $work
 Copy-Item "$env:WINDIR\System32\where.exe" app\oplink.exe
-'first' | Set-Content app\through.txt
+# This one is installed through the junction with the name of its folder.
+'first' | Set-Content app\Data\through.txt
 
 function New-Package([string]$name, [string]$version, [scriptblock]$change) {
     & $Opkg new "$name.opkg" --name 'Op Links' --manufacturer Contoso --from app --exe oplink.exe | Out-Host
     $p = Get-Content "$name.opkg" -Raw | ConvertFrom-Json -AsHashtable
     $p.Msi.UpgradeCode = '{3A0F5C11-8D27-4F0B-9C52-61B4E7D2A980}'
     $p.Product.Version = $version
-    $link = { param($id, $kind, $folder, $name, $target, $more = @{}) (@{ Id = $id; Kind = $kind; DirectoryId = $folder; Name = $name; Target = $target; CreateTarget = $true; RemoveOnUninstall = $true } + $more) }
-    $p.Directories += @{ Id = 'CommonAppDataFolder'; ParentId = 'TARGETDIR'; Name = '' }, @{ Id = 'SharedDir'; ParentId = 'CommonAppDataFolder'; Name = 'OpLinks' }, @{ Id = 'System64Folder'; ParentId = 'TARGETDIR'; Name = '' }, @{ Id = 'DataDir'; ParentId = 'INSTALLDIR'; Name = 'Data' }
+    $link = { param($id, $kind, $folder, $name, $target, $more = @{}) $l = @{ Id = $id; Kind = $kind; DirectoryId = $folder; Name = $name; Target = $target; CreateTarget = $true; RemoveOnUninstall = $true }; foreach ($k in $more.Keys) { $l[$k] = $more[$k] }; $l }
+    $p.Directories += @{ Id = 'CommonAppDataFolder'; ParentId = 'TARGETDIR'; Name = '' }, @{ Id = 'SharedDir'; ParentId = 'CommonAppDataFolder'; Name = 'OpLinks' }, @{ Id = 'System64Folder'; ParentId = 'TARGETDIR'; Name = '' }
     $p.Properties += @{ Id = 'DATAROOT'; Name = 'DATAROOT'; Value = $data; Secure = $true }
     $p.Links = @(
         (& $link 'Data' 'Junction' 'INSTALLDIR' 'Data' '[DATAROOT]\[ProductName]')
@@ -40,8 +41,6 @@ function New-Package([string]$name, [string]$version, [scriptblock]$change) {
         (& $link 'Inner' 'Junction' 'SharedDir' 'Redirected' '[INSTALLDIR]')
         (& $link 'System' 'Junction' 'System64Folder' 'OpLink' "$data\System")
     )
-    # A file of the package that is installed through the junction.
-    foreach ($f in $p.Files) { if ($f.Name -eq 'through.txt') { $f.DirectoryId = 'DataDir' } }
     & $change $p
     $p.Output.Folder = 'out'; $p.Output.FileName = $name
     $p | ConvertTo-Json -Depth 20 | Set-Content "$name.opkg"
