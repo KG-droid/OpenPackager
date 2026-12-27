@@ -1,6 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.WorkspaceView"
              xmlns:v="using:OpenPackager.App.Views" xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls" xmlns:msi="using:OpenPackager.Msi" x:DataType="vm:WorkspaceViewModel">
-  <Grid ColumnDefinitions="264,*">
+  <Grid>
+    <!-- Wide enough for the longest name, except in a small window, where the page needs the room more. -->
+    <Grid.ColumnDefinitions><ColumnDefinition Width="23*" MinWidth="264" MaxWidth="290" /><ColumnDefinition Width="77*" /></Grid.ColumnDefinitions>
     <DockPanel Margin="10,4,10,0">
       <c:Field DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding CanFilter}" c:TourLayer.Id="filter">
         <ListBox Classes="segmented" ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding Filter}" AutomationProperties.Name="Show pages for" />
