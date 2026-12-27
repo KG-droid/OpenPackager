@@ -778,7 +778,7 @@ public sealed partial class MsiGenerator
     internal static readonly HashSet<string> ManagedProperties =
     [
         "ProductName", "Manufacturer", "ProductVersion", "ProductCode", "UpgradeCode", "ARPHELPLINK", "ARPHELPTELEPHONE", "ARPURLINFOABOUT", "ARPURLUPDATEINFO",
-        "ARPCOMMENTS", "ARPNOMODIFY", "ARPNOREPAIR", "ARPSYSTEMCOMPONENT", "SecureCustomProperties", "MsiHiddenProperties"
+        "ARPCOMMENTS", "ARPNOREMOVE", "ARPNOMODIFY", "ARPNOREPAIR", "ARPSYSTEMCOMPONENT", "SecureCustomProperties", "MsiHiddenProperties"
     ];
 
     private void WriteProperties()
@@ -797,6 +797,7 @@ public sealed partial class MsiGenerator
         Set("ARPCOMMENTS", product.Description);
         // The usual "omus" with the rule for older files replaced by one for all files.
         if (msi.FileReplacement == FileReplacement.Always) Set("REINSTALLMODE", AlwaysReplaceMode);
+        if (msi.DisableRemove) Set("ARPNOREMOVE", "1");
         if (msi.DisableModify) Set("ARPNOMODIFY", "1");
         if (msi.DisableRepair) Set("ARPNOREPAIR", "1");
         if (msi.HideFromInstalledApps) Set("ARPSYSTEMCOMPONENT", "1");

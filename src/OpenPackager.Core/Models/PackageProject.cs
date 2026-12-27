@@ -36,6 +36,8 @@ public sealed partial class MsiSettings : ObservableObject
     [ObservableProperty] public partial CabCompression Compression { get; set; } = CabCompression.High;
     [ObservableProperty] public partial bool EmbedCabinets { get; set; } = true;
     [ObservableProperty] public partial int Language { get; set; } = 1033;
+    /// <summary>Takes away Uninstall in Windows' list of installed apps. Msiexec and management tools can still remove the product.</summary>
+    [ObservableProperty] public partial bool DisableRemove { get; set; }
     [ObservableProperty] public partial bool DisableModify { get; set; } = true;
     [ObservableProperty] public partial bool DisableRepair { get; set; }
     /// <summary>Also puts the MSI into a setup .exe. Prerequisites need one anyway.</summary>

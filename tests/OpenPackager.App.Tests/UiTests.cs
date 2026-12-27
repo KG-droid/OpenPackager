@@ -664,9 +664,9 @@ public sealed class UiTests : IDisposable
         }
         Assert.Single(await Lefts(1000, 700, "81-general-narrow"));
         Assert.Equal(2, (await Lefts(1500, 900, "82-general-two")).Length);
-        Assert.Equal(3, (await Lefts(2300, 1200, "83-general-three")).Length);
+        Assert.Equal(4, (await Lefts(2300, 1200, "83-general-wide")).Length);
         main.Workspace.Filter = PackageFormats.Msi;
-        Assert.Equal(2, (await Lefts(2300, 1200, "84-general-msi")).Length);
+        Assert.Equal(3, (await Lefts(2300, 1200, "84-general-msi")).Length);
     });
 
     [Fact]

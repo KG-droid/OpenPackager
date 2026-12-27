@@ -29,6 +29,24 @@ public class MsiTests
         Assert.Equal("not really a program", File.ReadAllText(Path.Combine(sample.Folder, "out", "two")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Installed_apps_buttons_can_be_disabled(bool disabled)
+    {
+        using var sample = new Sample();
+        var msi = sample.Project.Msi;
+        (msi.Ui, msi.DisableRemove, msi.DisableModify, msi.DisableRepair, msi.HideFromInstalledApps) = (InstallerUi.Wizard, disabled, disabled, disabled, disabled);
+        using var document = MsiDocument.Open(await Build(sample));
+        var read = document.Model.Msi;
+        Assert.Equal((disabled, disabled, disabled, disabled), (read.DisableRemove, read.DisableModify, read.DisableRepair, read.HideFromInstalledApps));
+        var rows = document.Database.ReadTable("Property").Where(r => r.Text("Property").StartsWith("ARPNO") || r.Text("Property") == "ARPSYSTEMCOMPONENT").Select(r => r.Text("Property") + r.Text("Value")).Order();
+        Assert.Equal(disabled ? ["ARPNOMODIFY1", "ARPNOREMOVE1", "ARPNOREPAIR1", "ARPSYSTEMCOMPONENT1"] : [], rows);
+        Assert.DoesNotContain(document.Model.Properties, p => p.Name.StartsWith("ARPNO"));
+        var button = document.Database.ReadTable("Control").Single(r => r.Text("Dialog_") == "MaintenanceDlg" && r.Text("Control") == "Remove");
+        Assert.Equal(disabled ? 1 : 3, button.Int("Attributes"));
+    }
+
     [Fact]
     public async Task Simple_project_builds()
     {

@@ -180,10 +180,10 @@ internal static class WizardUi
         var maintenance = Page("MaintenanceDlg", T("[ProductName] is already installed"), T("Choose what you want to do."));
         maintenance.Add("PushButton", "Repair", 26, 88, 90, 20, T("&Repair"), project.Msi.DisableRepair ? 1 : 3).On("Repair", "ReinstallMode", "ecmus").On("Repair", "Reinstall", "ALL").On("Repair", "EndDialog", "Return");
         maintenance.Add("Text", "RepairText", 128, 91, 216, 24, T("Fix missing files, shortcuts and settings."), Visible | Enabled | Transparent);
-        maintenance.Add("PushButton", "Remove", 26, 124, 90, 20, T("Re&move")).On("Remove", "Remove", "ALL").On("Remove", "EndDialog", "Return");
+        maintenance.Add("PushButton", "Remove", 26, 124, 90, 20, T("Re&move"), project.Msi.DisableRemove ? 1 : 3).On("Remove", "Remove", "ALL").On("Remove", "EndDialog", "Return");
         maintenance.Add("Text", "RemoveText", 128, 127, 216, 24, T("Uninstall [ProductName] from this computer."), Visible | Enabled | Transparent);
         maintenance.Add("PushButton", "Cancel", 304, 243, 56, 17, Plain(design.CancelText)).On("Cancel", "SpawnDialog", "CancelDlg");
-        maintenance.Finish(title, project.Msi.DisableRepair ? "Remove" : "Repair", null, "Cancel");
+        maintenance.Finish(title, !project.Msi.DisableRepair ? "Repair" : project.Msi.DisableRemove ? "Cancel" : "Remove", null, "Cancel");
 
         SetupPage Fixed(SetupPageKind kind) => project.SetupPages.FirstOrDefault(p => p.Kind == kind) ?? SetupPage.CreateDefaults().First(p => p.Kind == kind);
 

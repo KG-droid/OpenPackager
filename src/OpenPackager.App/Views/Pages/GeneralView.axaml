@@ -27,8 +27,18 @@
         <Expander Header="More MSI settings" HorizontalAlignment="Stretch"><StackPanel Spacing="16">
         <Grid ColumnDefinitions="*,14,*" IsVisible="{Binding Workspace.IsProject}"><c:Field Label="Compression"><ComboBox ItemsSource="{x:Static s:Text.Compressions}" SelectedItem="{Binding Msi.Compression}" /></c:Field><c:Field Grid.Column="2" Label="Language code" Hint="1033 is English (United States)."><NumericUpDown Value="{Binding Msi.Language}" Minimum="0" Maximum="65535" FormatString="0" ShowButtonSpinner="False" /></c:Field></Grid>
         <c:Field Label="Message when a newer version is installed" IsVisible="{Binding Workspace.IsProject}"><TextBox Text="{Binding Msi.DowngradeMessage}" /></c:Field>
-        <StackPanel><CheckBox Content="Store the files inside the MSI" IsVisible="{Binding Workspace.IsProject}" ToolTip.Tip="Otherwise they are in .cab files next to it. Packages of about 2 GB and more always are, because an MSI cannot be larger." IsChecked="{Binding Msi.EmbedCabinets}" /><CheckBox Content="Hide Change in Installed apps" IsChecked="{Binding Msi.DisableModify}" /><CheckBox Content="Hide Repair in Installed apps" IsChecked="{Binding Msi.DisableRepair}" /><CheckBox Content="Hide the product from Installed apps" IsChecked="{Binding Msi.HideFromInstalledApps}" /></StackPanel>
+        <StackPanel><CheckBox Content="Store the files inside the MSI" IsVisible="{Binding Workspace.IsProject}" ToolTip.Tip="Otherwise they are in .cab files next to it. Packages of about 2 GB and more always are, because an MSI cannot be larger." IsChecked="{Binding Msi.EmbedCabinets}" /></StackPanel>
       </StackPanel></Expander>
+      </StackPanel></Border>
+      <Border Classes="card" IsVisible="{Binding Workspace.ShowMsi}"><StackPanel Spacing="8">
+        <TextBlock Classes="section" Text="Installed apps" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="What people can do with the program in Windows' settings, or under Add or Remove Programs." />
+        <StackPanel IsEnabled="{Binding !Msi.HideFromInstalledApps}">
+          <CheckBox Content="Disable Uninstall" IsChecked="{Binding Msi.DisableRemove}" ToolTip.Tip="msiexec and tools such as Intune can still remove it." />
+          <CheckBox Content="Disable Change" IsChecked="{Binding Msi.DisableModify}" />
+          <CheckBox Content="Disable Repair" IsChecked="{Binding Msi.DisableRepair}" />
+        </StackPanel>
+        <CheckBox Content="Leave the program out of the list" IsChecked="{Binding Msi.HideFromInstalledApps}" />
       </StackPanel></Border>
       <Border Classes="card" IsVisible="{Binding Workspace.ShowMsix}"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="MSIX" />

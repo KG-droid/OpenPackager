@@ -86,6 +86,8 @@ The basics: name, manufacturer, version and how the package installs.
 - **Upgrade code** and **Package identity** must stay the same for the life of the product. If they change, Windows installs a second copy instead of upgrading.
 - **Previous version** is optional. It makes every build check that an upgrade from that MSI would work.
 
+**Installed apps** decides what people can do with the program in Windows' settings. You can disable **Uninstall**, **Change** and **Repair**, or leave the program out of the list. This only takes the buttons away: `msiexec /x` and tools such as Intune can still remove the program.
+
 A package that is too large for one MSI, which is about 2 GB, gets .cab files next to it. The build tells you. Keep them together.
 
 ## Logo <!-- logo -->

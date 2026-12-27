@@ -59,6 +59,7 @@ Opkg new probe.opkg --name 'Op Probe' --manufacturer Contoso --from app --exe op
 $p = Get-Content probe.opkg -Raw | ConvertFrom-Json -AsHashtable
 $exe = $p.Shortcuts[0].TargetFileId
 $p.Product.HelpUrl = 'https://example.com/help'
+$p.Msi.DisableRemove = $true; $p.Msi.DisableRepair = $true
 $p.Features += @{ Id = 'Extra'; Title = 'Extra'; InstallByDefault = $false }
 $p.Files = @(
     @{ Id = 'config'; SourcePath = 'config.txt'; DirectoryId = 'INSTALLDIR'; Name = 'config.txt'; NeverOverwrite = $true }
@@ -121,6 +122,7 @@ Forget
 $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
 Msi "/i `"$one`""
 $values = Get-Item "HKLM:\$key"
+Check 'installed apps has no Uninstall, Change or Repair' { $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Op Probe'; $entry.NoRemove -eq 1 -and $entry.NoModify -eq 1 -and $entry.NoRepair -eq 1 }
 Check 'expandable text' { $values.GetValueKind('Expand') -eq 'ExpandString' -and $values.GetValue('Expand', '', 'DoNotExpandEnvironmentNames') -eq '%SystemRoot%\x' }
 Check 'several lines' { $values.GetValueKind('Multi') -eq 'MultiString' -and ($values.GetValue('Multi') -join ',') -eq 'one,two' }
 Check 'number' { $values.GetValue('Number') -eq 31 -and $values.GetValueKind('Number') -eq 'DWord' }
