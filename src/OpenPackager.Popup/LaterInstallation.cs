@@ -1,14 +1,16 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace OpenPackager.Popup;
 
 /// <summary>
 /// Keeps what is needed to install later, and the scheduled task that does it. All of it is in a folder under the Windows folder, where only administrators can
-/// change anything. The package and its command line are also hidden from others, because a property can be a password.
+/// change anything. When the message was first shown is in the registry of the computer, where people cannot change it either. The package and its command line are also hidden from others, because a property can be a password.
 /// </summary>
 public static class LaterInstallation
 {
@@ -18,20 +20,34 @@ public static class LaterInstallation
     private static readonly string Root = Path.Combine(Windows, "OpenPackager");
 
     public static string FolderOf(string key) => Path.Combine(Root, Safe(key));
-    private static string StateFile(string key) => Path.Combine(FolderOf(key), "state.json");
+    /// <summary>Under HKEY_LOCAL_MACHINE.</summary>
+    private const string StatesKey = @"SOFTWARE\OpenPackager\Delayed";
+    private static string StateKey(string key) => StatesKey + "\\" + Safe(key);
     private static string TaskName(string product, string key) => $@"OpenPackager\{Safe(product)} {key}";
     private static string Safe(string name) => string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '{' or '}' ? c : '_')).Trim();
 
     public static WarningState? ReadState(string key)
     {
-        try { return JsonSerializer.Deserialize(File.ReadAllText(StateFile(key)), Json.Default.WarningState); }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
+        try
+        {
+            using var state = Registry.LocalMachine.OpenSubKey(StateKey(key));
+            if (state is null) return null;
+            return new() { ProductCode = state.GetValue(nameof(WarningState.ProductCode)) as string ?? "", FirstShown = Time(nameof(WarningState.FirstShown)), NotBefore = Time(nameof(WarningState.NotBefore)), CallSince = Time(nameof(WarningState.CallSince)) };
+            DateTime? Time(string name) => DateTime.TryParseExact(state.GetValue(name) as string, "s", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
+        }
+        catch (Exception e) when (e is IOException or SecurityException or UnauthorizedAccessException) { return null; }
     }
 
     public static void WriteState(string key, WarningState state)
     {
-        Directory.CreateDirectory(FolderOf(key));
-        File.WriteAllText(StateFile(key), JsonSerializer.Serialize(state, Json.Default.WarningState));
+        using var kept = Registry.LocalMachine.CreateSubKey(StateKey(key));
+        kept.SetValue(nameof(state.ProductCode), state.ProductCode);
+        Set(nameof(state.FirstShown), state.FirstShown);
+        Set(nameof(state.NotBefore), state.NotBefore);
+        Set(nameof(state.CallSince), state.CallSince);
+        // The computer can be turned off while the message is open.
+        kept.Flush();
+        void Set(string name, DateTime? time) { if (time is { } t) kept.SetValue(name, t.ToString("s", CultureInfo.InvariantCulture)); else kept.DeleteValue(name, false); }
     }
 
     /// <summary>Copies the package, and has it installed at the given time.</summary>
@@ -145,9 +161,19 @@ public static class LaterInstallation
     /// <summary>Removes the task and everything that was kept.</summary>
     public static void Remove(string key, string product)
     {
+        try
+        {
+            Registry.LocalMachine.DeleteSubKeyTree(StateKey(key), false);
+            // Only when nothing else is waiting.
+            foreach (var parent in (string[])[StatesKey, @"SOFTWARE\OpenPackager"])
+            {
+                using (var left = Registry.LocalMachine.OpenSubKey(parent)) if (left is null || left.SubKeyCount + left.ValueCount > 0) break;
+                Registry.LocalMachine.DeleteSubKey(parent, false);
+            }
+        }
+        catch (Exception e) when (e is IOException or SecurityException or UnauthorizedAccessException or InvalidOperationException) { }
         if (!Directory.Exists(FolderOf(key))) return;
         Run("schtasks.exe", $"/Delete /TN \"{TaskName(product, key)}\" /F");
-        try { File.Delete(StateFile(key)); } catch (IOException) { }
         RemoveOld(key);
     }
 

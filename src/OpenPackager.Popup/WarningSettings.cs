@@ -55,5 +55,5 @@ public sealed record Resumption
 }
 
 [JsonSourceGenerationOptions(UseStringEnumConverter = true, WriteIndented = true)]
-[JsonSerializable(typeof(WarningSettings)), JsonSerializable(typeof(WarningState)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Resumption))]
+[JsonSerializable(typeof(WarningSettings)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Resumption))]
 internal sealed partial class Json : JsonSerializerContext;

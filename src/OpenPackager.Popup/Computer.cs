@@ -72,7 +72,7 @@ public sealed unsafe partial class Computer(string folder, Question question, Ac
     public void Remember(WarningState state)
     {
         try { remember(state); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"The day could not be remembered: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log($"The day could not be remembered: {e.Message}"); }
     }
 
     public Reply Ask(int session, int daysLeft)

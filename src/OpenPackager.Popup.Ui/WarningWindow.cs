@@ -48,8 +48,10 @@ public sealed class WarningWindow : Window
         if (done) return;
         done = true;
         timer.Stop();
-        Close();
+        // The answer counts, whatever happens to the window.
         Finished?.Invoke(result);
+        // Closing ends the program. A screen reader that pressed the button gets its reply first.
+        Dispatcher.UIThread.Post(Close, DispatcherPriority.Background);
     }
 
     private void Place()

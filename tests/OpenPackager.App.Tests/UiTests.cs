@@ -2262,6 +2262,8 @@ public sealed class UiTests : IDisposable
         Assert.True(popup.IsVisible);
         popup.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Continue").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(WarningAnswer.Continue, result!.Answer);
+        // Only once whatever pressed the button has its reply.
+        Dispatcher.UIThread.RunJobs();
         Assert.False(popup.IsVisible);
         workspace.IsDirty = false;
     });

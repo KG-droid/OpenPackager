@@ -92,14 +92,14 @@ function Element([string]$name, [int]$seconds = 60) {
 function Press([string]$name) { (Element $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 }
 
 $installed = 'C:\Program Files\Op Warning\proxy.exe'
+# What is remembered about the message, in the registry of the computer.
+function Kept { Get-ChildItem HKLM:\SOFTWARE\OpenPackager\Delayed -ErrorAction Ignore | Select-Object -First 1 | Get-ItemProperty }
 # As if a day has gone by and the chosen time has come.
 function Next-Day {
-    $state = (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName
-    $s = Get-Content $state -Raw | ConvertFrom-Json
+    $s = Kept
     # Exactly one day of the calendar, also shortly after midnight.
-    $s.FirstShown = ([datetime]$s.FirstShown).AddDays(-1).ToString('yyyy-MM-ddTHH:mm:ss')
-    $s.NotBefore = (Get-Date).AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ss')
-    $s | ConvertTo-Json | Set-Content $state
+    Set-ItemProperty $s.PSPath FirstShown ([datetime]$s.FirstShown).AddDays(-1).ToString('yyyy-MM-ddTHH:mm:ss')
+    Set-ItemProperty $s.PSPath NotBefore (Get-Date).AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ss')
 }
 Add-Type -AssemblyName System.Drawing
 $bitmap = [System.Drawing.Bitmap]::new(200, 200); $g = [System.Drawing.Graphics]::FromImage($bitmap); $g.Clear([System.Drawing.Color]::MediumSeaGreen); $g.Dispose(); $bitmap.Save("$work\logo.png"); $bitmap.Dispose()
@@ -108,6 +108,7 @@ try {
     New-Package 'ask' @{ Message = '[b][ProductName][/b] changes the proxy, which [color=#D13438][i]ends calls[/i][/color].'; Action = 'Upgrade'; Icon = 'Network'; WaitForCalls = $true; Programs = 'notepad.exe'; OnlyWhenRunning = $false; ClosePrograms = $true; DaysToDelay = 2; AppLogoPath = 'logo.png' }
     New-Package 'quiet' @{ Programs = 'notepad.exe'; OnlyWhenRunning = $true }
     New-Package 'stop' @{ Minutes = 1; WhenTimeIsUp = 'Stop' }
+    New-Package 'kill' @{ DaysToDelay = 1; WhenTimeIsUp = 'Stop' }
     $ask = "/i `"$work\out\ask.msi`" SERVER=`"proxy one`""
 
     Write-Host 'Delaying it'
@@ -117,7 +118,20 @@ try {
     Start-Sleep 2; Picture 'question'
     Check 'it has the logo of the app' { Get-ChildItem $home1 -Recurse -Filter Icon | Where-Object Length -gt 100 }
     Check 'it says how many days are left' { (Element 'Later').Current.HelpText -eq '2 days remaining' }
-    Check 'the first day is kept while it is open' { (Get-Content (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName -Raw | ConvertFrom-Json).FirstShown }
+    Check 'the first day is kept while it is open' { (Kept).FirstShown }
+    Check 'someone without administrator rights can see that day but not change it' {
+        $password = ConvertTo-SecureString "Op-$([guid]::NewGuid())" -AsPlainText -Force
+        New-LocalUser optestuser -Password $password | Out-Null
+        try {
+            Add-LocalGroupMember -SID S-1-5-32-545 -Member optestuser
+            $who = [pscredential]::new("$env:COMPUTERNAME\optestuser", $password)
+            $key = (Kept).PSPath -replace '^.*HKEY_LOCAL_MACHINE', 'HKLM'
+            $run = { param($a) (Start-Process reg.exe -ArgumentList $a -Credential $who -WorkingDirectory C:\ -LoadUserProfile -Wait -PassThru).ExitCode }
+            $codes = (& $run "query `"$key`" /v FirstShown"), (& $run "add `"$key`" /v FirstShown /d 2099-01-01T00:00:00 /f"), (& $run "delete `"$key`" /f")
+            Write-Host "        read $($codes[0]), change $($codes[1]), delete $($codes[2])"
+            $codes[0] -eq 0 -and $codes[1] -ne 0 -and $codes[2] -ne 0 -and (Kept).FirstShown -notlike '2099*'
+        } finally { Remove-LocalUser optestuser }
+    }
     Check 'it runs as the person' { (Owner (Popups '--show')[0]) -eq $env:USERNAME }
     Check 'the decision runs as SYSTEM' { (Owner (Popups '--decide')[0]) -eq 'SYSTEM' }
     Check 'nothing is installed yet' { -not (Test-Path $installed) }
@@ -189,7 +203,7 @@ try {
     Check 'the program is closed' { -not (Get-Process notepad -ErrorAction Ignore) }
     if (-not (Test-Path $installed)) { Get-ChildItem C:\Windows\Logs\OpenPackager\*.log | ForEach-Object { Get-Content $_ | Select-Object -Last 80 | Out-Host } }
     Check 'the task is gone' { -not (Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore) }
-    Check 'what was kept is gone' { -not (Test-Path $home1) }
+    Check 'what was kept is gone' { -not (Test-Path $home1) -and -not (Test-Path HKLM:\SOFTWARE\OpenPackager\Delayed) }
     Get-ChildItem C:\Windows\Logs\OpenPackager\*.log | ForEach-Object { Get-Content $_ | Select-String 'User warning:' } | ForEach-Object { "        $($_.Line)" } | Out-Host
     Get-ChildItem $home1 -Recurse -ErrorAction Ignore | ForEach-Object FullName | Out-Host
     if (Test-Path $home1) {
@@ -207,6 +221,22 @@ try {
     Start-AsSystem "/i `"$work\out\quiet.msi`""
     Exits 'installs without asking' 0
     Start-AsSystem "/x `"$work\out\quiet.msi`""
+    [void](Wait-Exit)
+
+    Write-Host 'Somebody ends the message in Task Manager'
+    Start-AsSystem "/i `"$work\out\kill.msi`""
+    [void](Element 'Later')
+    Popups '--show' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Exits 'counts as no answer' 1602
+    Check 'nothing is installed' { -not (Test-Path $installed) }
+    Check 'the first day is still remembered' { (Kept).FirstShown }
+    Next-Day
+    Start-AsSystem "/i `"$work\out\kill.msi`""
+    Check 'the message appears again when the days have run out' { (Element 'Continue') -and -not (Find 'Later') }
+    Popups '--show' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Exits 'and ending it no longer stops the installation' 0
+    Check 'it is installed' { Test-Path $installed }
+    Start-AsSystem "/x `"$work\out\kill.msi`""
     [void](Wait-Exit)
 
     Write-Host 'Nobody answers'
