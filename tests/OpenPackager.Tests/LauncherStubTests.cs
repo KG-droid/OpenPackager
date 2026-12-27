@@ -63,4 +63,21 @@ public class LauncherStubTests
         Assert.True(document.HasLauncher(application));
         Assert.Equal(["Arguments: /quiet"], document.GetLauncherSettings(application).Select(s => $"{s.Label}: {s.Value}"));
     }
+
+    [Fact]
+    public void A_real_package_keeps_everything_else_when_it_is_edited()
+    {
+        var path = Environment.GetEnvironmentVariable("OPENPACKAGER_SAMPLE_MSIX");
+        Assert.SkipUnless(File.Exists(path), "Set OPENPACKAGER_SAMPLE_MSIX to a package.");
+        using var sample = new Sample();
+        var target = Path.Combine(sample.Folder, "edited.msix");
+        using (var document = MsixDocument.Open(path!))
+        {
+            document.Model.Applications[0].Description = "Edited";
+            document.Save(target, cancellationToken: TestContext.Current.CancellationToken);
+        }
+        Dictionary<string, string> Hashes(string package) => MsixArchive.Extract(package, Path.Combine(sample.Folder, Guid.NewGuid().ToString("N"))).ToDictionary(p => p.PackagePath, p => PackageComparer.HashFile(p.SourcePath));
+        Assert.Equal(Hashes(path!).OrderBy(p => p.Key, StringComparer.Ordinal), Hashes(target).OrderBy(p => p.Key, StringComparer.Ordinal));
+        if (Environment.GetEnvironmentVariable("TO") is { Length: > 0 } to) File.Copy(target, to, true);
+    }
 }
