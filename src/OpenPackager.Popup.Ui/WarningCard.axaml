@@ -24,7 +24,7 @@
         <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,10">
           <Image Name="ProductIcon" Grid.RowSpan="2" Width="40" Height="40" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Name="ProductName" Grid.Column="1" Margin="0,2,0,0" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-          <TextBlock Name="Version" Grid.Column="1" Grid.Row="1" Margin="0,1,0,-1" FontSize="10" TextTrimming="CharacterEllipsis" />
+          <TextBlock Name="Version" Grid.Column="1" Grid.Row="1" Margin="0,2,0,-2" FontSize="10" TextTrimming="CharacterEllipsis" />
           <StackPanel Grid.Column="2" Grid.RowSpan="2" Orientation="Horizontal" Spacing="5" Margin="10,0,0,0" VerticalAlignment="Center">
             <TextBlock Name="ActionText" MaxWidth="130" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <Viewbox Width="23" Height="23" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Name="ActionIcon" Fill="{DynamicResource CardText}" /></Canvas></Viewbox>
