@@ -427,7 +427,7 @@ public sealed partial class MsiDocument : PackageDocument
             File.Copy(icon, Path.Combine(folder, project.Product.IconPath), true);
         }
         ConvertImported(project, folder, notes);
-        NoteOmissions(notes);
+        NoteOmissions(notes, ConvertPrerequisites(project, folder, notes));
 
         // Packages may use folders every computer has without listing them.
         foreach (var id in project.Shortcuts.Select(s => s.DirectoryId).Concat(project.Files.Select(f => f.DirectoryId)).Concat(project.Links.Select(l => l.DirectoryId)).Distinct().ToList())
@@ -539,11 +539,11 @@ public sealed partial class MsiDocument : PackageDocument
         }
     }
 
-    private void NoteOmissions(ICollection<string>? notes)
+    private void NoteOmissions(ICollection<string>? notes, HashSet<string> handled)
     {
         if (notes is null) return;
         var held = RelatedContent.Held(Model);
-        var filled = database.GetTables().Where(t => t[0] != '_' && database.ReadTable(t).Any(r => !held.Contains(RelatedContent.KeyOf(t, r)))).ToList();
+        var filled = database.GetTables().Where(t => t[0] != '_' && !handled.Contains(t) && database.ReadTable(t).Any(r => !held.Contains(RelatedContent.KeyOf(t, r)))).ToList();
         if (filled.Any(Dialogs.Contains)) notes.Add("The setup windows were left out. Design new ones on the Setup wizard page.");
         var conditional = database.ReadTable("Component").Count(r => r.TextOrNull("Condition") is not null);
         if (conditional > 0) notes.Add($"{conditional} component{(conditional == 1 ? " was" : "s were")} installed only under a condition. The project always installs what is in {(conditional == 1 ? "it" : "them")}.");

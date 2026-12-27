@@ -391,6 +391,8 @@ The installer can be downloaded, be inside the setup .exe, or lie next to it. Ne
 
 **Let people choose whether to install it** gives it a check box that shows its size.
 
+When you import an MSI from Advanced Installer, its prerequisites come along, with the installers that are inside the MSI. The notes at the end of the import say when something about one is still missing.
+
 ## Properties <!-- properties -->
 
 Properties are named values that setup uses. A name in capitals can be set on the command line, as in `SERVER=example.com`.

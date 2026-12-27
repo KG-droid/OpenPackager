@@ -243,4 +243,48 @@ public class ImportedWaysTests
         Assert.Contains("task_Logon", after["InstallExecuteSequence"]);
         Assert.Equal("81", document.Model.FirewallRules.Single(r => r.Id == "Web").Ports);
     }
+
+    [Fact]
+    public async Task Prerequisites_of_Advanced_Installer_become_our_own()
+    {
+        using var sample = new Sample(true);
+        sample.Project.CustomActions.Add(new() { Id = "AI_InstallPrerequisite", Name = "AI_InstallPrerequisite", Kind = CustomActionKind.CallEmbeddedDll, Source = sample.Write("Prereq.dll", "x"), Target = "InstallPrereq", Anchor = "CostFinalize" });
+        sample.Project.Registry.Add(new() { Id = "Mark", Key = "Software\\Caphyon\\Advanced Installer\\Prereqs\\[ProductCode]", Name = "NET", Value = "1" });
+        var path = await Build(sample);
+        var runtime = sample.Write("runtime.exe", "the runtime");
+        using (var db = MsiDatabase.Open(path, MsiOpenMode.Transact))
+        {
+            // The name that Advanced Installer gives its library.
+            db.Execute("UPDATE `CustomAction` SET `Source` = 'Prereq.dll' WHERE `Action` = 'AI_InstallPrerequisite'");
+            db.Execute("INSERT INTO `Binary` (`Name`, `Data`) VALUES ('Prereq.dll', ?)", new StreamFile(runtime));
+            db.Execute("CREATE TABLE `AI_PreRequisite` (`PrereqKey` CHAR(72) NOT NULL, `DisplayName` CHAR(0), `SetupFileUrl` CHAR(0), `ComLine` CHAR(0), `BasicUiComLine` CHAR(0), `NoUiComLine` CHAR(0), `Sequence` SHORT, `MissingCondition` CHAR(0) PRIMARY KEY `PrereqKey`)");
+            db.Execute("CREATE TABLE `AI_ChainedPackageFile` (`FileId` CHAR(72) NOT NULL, `ChainedPackage` CHAR(72), `TargetPath` CHAR(255), `Content` OBJECT PRIMARY KEY `FileId`)");
+            db.Execute("CREATE TABLE `AI_AppSearchEx` (`Property` CHAR(72) NOT NULL, `Type` LONG, `SearchString` CHAR(0), `VerMin` CHAR(0), `PrereqSearch` CHAR(0) PRIMARY KEY `Property`)");
+            const string insert = "INSERT INTO `AI_PreRequisite` (`PrereqKey`, `DisplayName`, `SetupFileUrl`, `NoUiComLine`, `Sequence`, `MissingCondition`) VALUES ";
+            db.Execute(insert + "('NET', '.NET Desktop Runtime 10.0.9 x64', '.NET 10.0\\runtime.exe', '/q /norestart', 0, '(1 AND (NOT PreReqSearch_NET))')");
+            db.Execute(insert + "('OLD', '.NET 5', 'https://download.visualstudio.microsoft.com/download/net5.exe', '/q', 1, '(1)')");
+            db.Execute(insert + "('GONE', 'Tool', 'tool.exe', '/S', 2, '(1)')");
+            db.Execute("INSERT INTO `AI_ChainedPackageFile` (`FileId`, `ChainedPackage`, `TargetPath`, `Content`) VALUES ('runtime', 'NET', '.NET 10.0\\runtime.exe', ?)", new StreamFile(runtime));
+            db.Execute("INSERT INTO `AI_AppSearchEx` (`Property`, `Type`, `SearchString`, `VerMin`, `PrereqSearch`) VALUES ('PreReqSearch_NET', 14, '[ProgramFiles64Folder]dotnet\\shared\\Microsoft.WindowsDesktop.App', '10.0.9', 'NET')");
+            db.Commit();
+        }
+        using var document = MsiDocument.Open(path);
+        var folder = Path.Combine(sample.Folder, "imported");
+        var notes = new List<string>();
+        var project = document.ConvertToProject(folder, Token, notes);
+        Assert.Equal([".NET Desktop Runtime 10.0.9 x64", ".NET 5", "Tool"], project.Prerequisites.Select(p => p.Name));
+        var net = project.Prerequisites[0];
+        Assert.Equal((PrerequisiteCheck.VersionFolder, "%ProgramW6432%\\dotnet\\shared\\Microsoft.WindowsDesktop.App", "10.0.9", PrerequisiteSource.Include, "/q /norestart"), (net.Check, net.Location, net.MinVersion, net.Source, net.Arguments));
+        Assert.Equal("the runtime", File.ReadAllText(Path.Combine(folder, net.SourcePath)));
+        Assert.Equal((PrerequisiteSource.Download, "Microsoft Corporation"), (project.Prerequisites[1].Source, project.Prerequisites[1].Signer));
+        Assert.DoesNotContain(project.CustomActions, a => a.Name == "AI_InstallPrerequisite");
+        Assert.DoesNotContain(project.Registry, r => r.Key.Contains("Prereqs"));
+        Assert.DoesNotContain(notes, n => n.Contains("AI_"));
+        Assert.DoesNotContain("Before you build", notes.Single(n => n.Contains("Desktop Runtime")));
+        Assert.Contains("say how to tell", notes.Single(n => n.Contains("'.NET 5'")));
+        Assert.Contains("choose its installer", notes.Single(n => n.Contains("'Tool'")));
+        // Only the open points stand in the way of a build.
+        var errors = ProjectValidator.Validate(project, new(folder)).Where(d => d.Section == "prerequisites" && d.Severity == Severity.Error).Select(d => d.ItemId).ToHashSet();
+        Assert.Equal([project.Prerequisites[1].Id, project.Prerequisites[2].Id], errors.Order());
+    }
 }
