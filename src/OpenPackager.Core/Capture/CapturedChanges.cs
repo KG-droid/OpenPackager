@@ -145,7 +145,7 @@ public sealed partial class CapturedChanges
         foreach (var group in values.GroupBy(v => KeyOf(v.Key), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             groups.Add(new(CapturedKind.Registry, group.Key, [.. group.Select(v => $"{v.Key}\\{(v.Name.Length > 0 ? v.Name : "(Default)")}")], true));
         Add(CapturedKind.Shortcuts, "Shortcuts", files.Where(IsShortcut));
-        Add(CapturedKind.Links, "Junctions and links", links.Keys.Order(StringComparer.OrdinalIgnoreCase));
+        Add(CapturedKind.Links, "Junctions and symlinks", links.Keys.Order(StringComparer.OrdinalIgnoreCase));
         Add(CapturedKind.Services, "Services", services);
         Add(CapturedKind.Environment, "Environment variables", variables.Select(v => v[(v.LastIndexOf('\\') + 1)..]));
         Groups = groups;

@@ -173,7 +173,7 @@ The folders on the left are places on the computer you install on. The one with 
 
 In a package you opened, you can take out just the files you need. Select them, with Ctrl or Shift for several, then right-click and choose **Extract**. The search box finds a file in any folder.
 
-## Junctions and links <!-- links -->
+## Junctions and symlinks <!-- links -->
 
 A link shows a folder or file in a second place, without a copy. A common use: a program insists on keeping its data in Program Files, and you want it in ProgramData or on another drive. MSI only.
 

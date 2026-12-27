@@ -163,14 +163,14 @@ public sealed partial class LinksPage : PageViewModel
     {
         Editor = new(Model.Links, () => new() { DirectoryId = Model.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? PackageProject.InstallDirId : Folders[0].Id }, l => $"{l.Name} {l.Target}")
         {
-            AddLabel = "Add link", EmptyTitle = "No junctions or links",
+            AddLabel = "Add link", EmptyTitle = "No junctions or symlinks",
             EmptyText = "A junction is a folder that leads to another one. Use it when a program expects its data in one place and you want to keep it in another."
         };
         Editor.SelectionChanged += Watch;
     }
 
     public override string Key => "links";
-    public override string Title => "Junctions and links";
+    public override string Title => "Junctions and symlinks";
     public override string Description => "Folders and files that lead to another place. Windows makes no copy.";
     public override string Icon => "Links";
     public override string Group => "Contents";

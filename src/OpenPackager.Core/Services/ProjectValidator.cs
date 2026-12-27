@@ -277,7 +277,7 @@ public static class ProjectValidator
         Skipped(project.Certificates.Count, "certificate", "certificates");
         Skipped(project.Drivers.Count, "driver", "drivers");
         Skipped(project.BrowserExtensions.Count, "browser extension", "extensions");
-        Skipped(project.Links.Count, "link", "links");
+        Skipped(project.Links.Count, "file system link", "links");
         Skipped(project.ComLibraries.Count, "COM library registration", "com");
         Skipped(project.Users.Count + project.Groups.Count, "account", "users");
         Skipped(project.Permissions.Count, "permission", "permissions");
