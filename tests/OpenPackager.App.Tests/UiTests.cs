@@ -1590,6 +1590,174 @@ public sealed class UiTests : IDisposable
     });
 
     [Fact]
+    public Task BuildsTheManifest() => Run(async () =>
+    {
+        var (window, main) = Open();
+        ProjectSerializer.Save(Sample(), Path.Combine(folder, "manifest.opkg"));
+        await main.OpenAsync(Path.Combine(folder, "manifest.opkg"));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("manifest");
+        var page = workspace.Page<ManifestPage>()!;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("", page.Problem);
+        ManifestNode Node(string title) => page.Nodes.SelectMany(n => n.All()).First(n => n.Title == title);
+        Assert.DoesNotContain(page.Nodes[0].All(), n => n.HasMistake || n.IsEdited);
+        await Shoot(window, "manifest");
+
+        // What other pages have can be seen here and changed there.
+        page.Selected = Node("Identity");
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(page.Selected.Fields.First(f => f.Label == "Version").IsLocked);
+        Assert.False(page.Selected.CanRemove);
+        await Shoot(window, "manifest-identity");
+        page.OpenPageCommand.Execute("general");
+        Assert.Equal("general", workspace.CurrentPage!.Key);
+        workspace.NavigateTo("manifest");
+
+        // A setting, by hand.
+        page.Selected = Node("Application");
+        Dispatcher.UIThread.RunJobs();
+        var several = page.Selected.Fields.Single(f => f.Label == "Can run several times");
+        Assert.Equal(["Not set", "Yes", "No"], several.Choices);
+        Assert.Equal("Not set", several.Choice);
+        several.Choice = "Yes";
+        workspace.Settle();
+        Assert.True(workspace.IsDirty);
+        Assert.Contains("desktop4:SupportsMultipleInstances=\"true\"", page.Xml);
+        Assert.True(Node("Application").IsEdited && !Node("Identity").IsEdited);
+        // The page is still the same after it was saved in the project, so that nobody loses the cursor.
+        Assert.Same(several, page.Selected.Fields.Single(f => f.Label == "Can run several times"));
+        await Shoot(window, "manifest-application");
+
+        // Something new, with a mistake to put right.
+        var add = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AddButton");
+        add.Flyout!.ShowAt(add);
+        Dispatcher.UIThread.RunJobs();
+        await Shoot(window, "manifest-add");
+        Assert.True(add.Flyout.IsOpen);
+        add.Flyout.Hide();
+        page.Selected.Additions.Single(a => a.Title == "Right-click menu").Command.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Entries in the right-click menu", page.Selected!.Title);
+        page.Selected = Node("Menu entry");
+        Dispatcher.UIThread.RunJobs();
+        var id = page.Selected.Fields.Single(f => f.Label == "Class ID");
+        Assert.Contains("No COM server", id.Problem);
+        Assert.True(Node("Entries in the right-click menu").HasMistake && page.Nodes[0].HasMistake && page.Selected.Parent!.IsExpanded);
+        await Shoot(window, "manifest-mistake");
+        page.Selected = Node("Application");
+        page.Selected.Additions.Single(a => a.Title == "COM server in a program").Command.Execute(null);
+        Node("COM class").Fields.Single(f => f.Label == "Class ID").Value = id.Value;
+        Assert.False(Node("Menu entry").HasMistake);
+
+        // An example from the web. A mistake in it changes nothing.
+        page.Selected = Node("Application");
+        page.Pasted = "<uap3:Extension Category=\"windows.appUriHandler\">";
+        page.PasteCommand.Execute(null);
+        Assert.Contains("not valid XML", page.Problem);
+        page.Pasted = "<uap3:Extension Category=\"windows.appUriHandler\"><uap3:AppUriHandler><uap3:Host Name=\"example.com\" /></uap3:AppUriHandler></uap3:Extension>";
+        page.PasteCommand.Execute(null);
+        Assert.Equal(("", "", "Opens web links"), (page.Problem, page.Pasted, page.Selected!.Title));
+        workspace.Settle();
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        await Shoot(window, "manifest-dark");
+        window.RequestedThemeVariant = ThemeVariant.Light;
+
+        // Undo, redo and remove.
+        workspace.UndoCommand.Execute(null);
+        page = workspace.Page<ManifestPage>()!;
+        Assert.DoesNotContain("example.com", page.Xml);
+        workspace.RedoCommand.Execute(null);
+        page = workspace.Page<ManifestPage>()!;
+        Assert.Contains("example.com", page.Xml);
+        page.RemoveCommand.Execute(Node("Opens web links"));
+        Assert.DoesNotContain("example.com", page.Xml);
+        Assert.Equal("Application", page.Selected!.Title);
+
+        // As text. A value of another page stays there, everything else can be changed.
+        page.View = "XML";
+        Dispatcher.UIThread.RunJobs();
+        var version = System.Text.RegularExpressions.Regex.Match(page.Xml, " Version=\"([^\"]+)\"").Groups[1].Value;
+        page.Xml = page.Xml.Replace($" Version=\"{version}\"", " Version=\"9.9.9.9\"");
+        Assert.True(page.IsChanged);
+        page.ApplyCommand.Execute(null);
+        Assert.Contains("on the General page", page.Problem);
+        page.RevertCommand.Execute(null);
+        page.Xml = page.Xml.Replace("SupportsMultipleInstances=\"true\"", "SupportsMultipleInstances=\"false\"");
+        page.ApplyCommand.Execute(null);
+        Assert.Equal("", page.Problem);
+        await Shoot(window, "manifest-xml");
+        page.View = "Builder";
+        Assert.Equal("No", Node("Application").Fields.Single(f => f.Label == "Can run several times").Choice);
+
+        // It is in the project file, and gone after a reset.
+        workspace.Settle();
+        Assert.NotEmpty(ProjectSerializer.Deserialize(ProjectSerializer.Serialize(workspace.Model)).Msix.ManifestEdits);
+        page.ResetCommand.Execute(null);
+        Assert.False(page.HasChanges);
+        Assert.DoesNotContain("SupportsMultipleInstances", page.Xml);
+        window.Width = 1000;
+        await Shoot(window, "manifest-narrow");
+        workspace.IsDirty = false;
+    });
+
+    [Fact]
+    public Task HelpsProgramsThatBreakTheRules() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        project.Environment.Add(new() { Id = "home", Name = "CONTOSO_HOME", Value = "C:\\Contoso" });
+        ProjectSerializer.Save(project, Path.Combine(folder, "fixups.opkg"));
+        await main.OpenAsync(Path.Combine(folder, "fixups.opkg"));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("fixups");
+        var page = workspace.Page<FixupsPage>()!;
+        await Shoot(window, "fixups-empty");
+        page.SuggestCommand.Execute(null);
+        Assert.Contains(page.Workspace.Model.Fixups, f => f is { Kind: FixupKind.Variable, Name: "CONTOSO_HOME" });
+        Assert.Contains(page.Workspace.Model.Fixups, f => f.Kind == FixupKind.Libraries); // de\Contoso.resources.dll
+        var known = page.Count;
+        page.SuggestCommand.Execute(null);
+        Assert.Equal(known, page.Count);
+
+        page.Editor.AddCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var item = page.Editor.Selected!;
+        Assert.True(page.IsFiles && page.HasFolder && !page.IsRegistry);
+        item.Files = "*.log; *.ini";
+        await Shoot(window, "fixups");
+        item.Kind = FixupKind.Registry;
+        Assert.True(page.IsRegistry && !page.HasFolder);
+        Assert.Contains(ProjectValidator.Validate(workspace.Model, workspace.Paths, PackageFormats.Msix), p => p.Section == "fixups" && p.ItemId == item.Id);
+        item.Key = "Software\\Contoso";
+        item.RegistryFix = RegistryFix.IgnoreDelete;
+        Assert.Contains("told that it worked", page.Explanation);
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        await Shoot(window, "fixups-registry-dark");
+        window.RequestedThemeVariant = ThemeVariant.Light;
+
+        // The manifest shows the launcher, and where the program is chosen.
+        workspace.NavigateTo("manifest");
+        Assert.Contains("PsfLauncher64.exe", workspace.Page<ManifestPage>()!.Xml);
+
+        // An MSIX that has them shows them.
+        project.Fixups.Add(new() { Id = "f", Kind = FixupKind.SaveFiles, Files = "*.log" });
+        project.Certificates.Clear();
+        project.Registry.Clear(); // Wine has no hives.
+        var path = Path.Combine(folder, "fixups.msix");
+        await new MsixBuilder().BuildAsync(project, new PathResolver(folder), new BuildOptions { OutputPath = path, Sign = false });
+        workspace.IsDirty = false;
+        await main.OpenAsync(path);
+        workspace = main.Workspace!;
+        workspace.NavigateTo("fixups");
+        page = workspace.Page<FixupsPage>()!;
+        Assert.Equal("*.log", Assert.Single(workspace.Model.Fixups).Files);
+        Assert.True(page.CanEdit);
+        await Shoot(window, "fixups-msix");
+        workspace.IsDirty = false;
+    });
+
+    [Fact]
     public Task WarnsPeopleBeforeAnInstallation() => Run(async () =>
     {
         Assert.Equal(["999", "9999", "10k", "100k", "1.2M"], ((int[])[999, 9999, 10_000, 100_000, 1_250_000]).Select(n => Text.ShortCount(n).Replace(',', '.')));
@@ -1620,6 +1788,10 @@ public sealed class UiTests : IDisposable
         foreach (var color in new[] { Avalonia.Media.Colors.White, Avalonia.Media.Colors.Black, Avalonia.Media.Colors.Yellow, Avalonia.Media.Colors.Navy })
             Assert.InRange(ReadableColors.Luminance(ReadableColors.Clamp(color)), 0.13, 0.30);
 
+        for (var hue = 0; hue < 360; hue += 15)
+            foreach (var (strength, level) in new[] { (0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0), (0.5, 0.5) }) Assert.True(ReadableColors.IsReadable(ReadableColors.At(hue, strength, level)));
+        Assert.All(Text.Accents, a => Assert.True(ReadableColors.StandsOut(Avalonia.Media.Color.Parse(a)), a));
+
         // The editor shows the text as it will look, and its buttons change what is selected.
         var editor = Find<RichTextEditor>("Editor");
         T Tool<T>(string name) where T : Control => editor.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
@@ -1641,7 +1813,7 @@ public sealed class UiTests : IDisposable
         Select(15, 18);
         Assert.False(Tool<Avalonia.Controls.Primitives.ToggleButton>("Bold").IsChecked);
         Tool<NumericUpDown>("Size").Value = 18;
-        Tool<ColorPicker>("Colour").Color = Avalonia.Media.Color.Parse("#D13438");
+        Tool<ReadableColorPicker>("Colour").Color = Avalonia.Media.Color.Parse("#D13438");
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Save [b]your[/b] work [color=#D13438][size=18]now[/size][/color].", page.Settings.Message);
         // What is typed inside a word looks like the word.
@@ -1652,11 +1824,24 @@ public sealed class UiTests : IDisposable
         Assert.Contains(runs, r => r.Text == "yours" && r.FontWeight == Avalonia.Media.FontWeight.Bold);
         Assert.Contains(runs, r => r.Text == "now" && r.FontSize == 18);
         await Shoot(window, "warning-editor");
-        var colours = Tool<ColorPicker>("Colour").GetVisualDescendants().OfType<DropDownButton>().Single();
+        var colours = Tool<ReadableColorPicker>("Colour").GetVisualDescendants().OfType<DropDownButton>().Single();
         Select(16, 19);
         colours.Flyout!.ShowAt(colours);
         Dispatcher.UIThread.RunJobs();
         await Shoot(window, "warning-colour");
+        // A click on the field, and the arrow keys.
+        var field = ((Control)((Flyout)colours.Flyout!).Content!).GetVisualDescendants().OfType<ReadableColorField>().Single();
+        var from = Tool<ReadableColorPicker>("Colour").Color;
+        field.Focus();
+        var top = TopLevel.GetTopLevel(field)!;
+        var at = field.TranslatePoint(new(field.Bounds.Width * 0.6, 20), top)!.Value;
+        top.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        top.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        var picked = Tool<ReadableColorPicker>("Colour").Color;
+        Assert.NotEqual(from, picked);
+        Assert.InRange(picked.ToHsv().H, 205, 227);
+        Assert.Contains($"[color=#{picked.R:X2}{picked.G:X2}{picked.B:X2}][size=18]now", page.Settings.Message);
+        await Shoot(window, "warning-colour2");
         colours.Flyout!.Hide();
         Select(16, 19);
         Tool<Button>("NoColour").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

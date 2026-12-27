@@ -33,11 +33,28 @@ public sealed class MsixBuilder : IPackageBuilder
     }
 
     /// <summary>The manifest a build would produce, for previews.</summary>
-    public static XDocument PreviewManifest(PackageProject project, PathResolver paths)
+    public static XDocument PreviewManifest(PackageProject project, PathResolver paths, bool withEdits = true)
     {
         var resolved = ProjectResolver.Resolve(project, paths);
-        return ManifestEditor.Create(resolved, FilePaths(resolved).GetValueOrDefault);
+        var files = FilePaths(resolved);
+        var manifest = ManifestEditor.Create(resolved, files.GetValueOrDefault);
+        PackageSupport.Apply(manifest, resolved, Payloads(resolved, files), null);
+        if (withEdits) ManifestEdits.Apply(manifest, project.Msix.ManifestEdits);
+        return manifest;
     }
+
+    /// <summary>The manifest without the changes of the manifest builder, and the paths of the files in the package.</summary>
+    public static (XDocument Manifest, IReadOnlyList<string> Files) Preview(PackageProject project, PathResolver paths)
+    {
+        var resolved = ProjectResolver.Resolve(project, paths);
+        var files = FilePaths(resolved);
+        var manifest = ManifestEditor.Create(resolved, files.GetValueOrDefault);
+        PackageSupport.Apply(manifest, resolved, Payloads(resolved, files), null);
+        return (manifest, [.. files.Values, .. Applications(manifest).Where(PackageSupport.IsLauncher)]);
+    }
+
+    private static IEnumerable<string> Applications(XDocument manifest) => manifest.Descendants().Where(e => e.Name.LocalName == "Application").Select(a => (string?)a.Attribute("Executable") ?? "").Distinct();
+    private static List<MsixPayload> Payloads(PackageProject project, Dictionary<string, string> targets) => [.. project.Files.Where(f => targets.ContainsKey(f.Id)).Select(f => new MsixPayload(targets[f.Id], f.SourcePath))];
 
     private static Dictionary<string, string> FilePaths(PackageProject project)
     {
@@ -53,7 +70,7 @@ public sealed class MsixBuilder : IPackageBuilder
         var work = Directory.CreateTempSubdirectory("openpackager-").FullName;
         try
         {
-            var files = project.Files.Where(f => targets.ContainsKey(f.Id)).Select(f => new MsixPayload(targets[f.Id], f.SourcePath)).ToList();
+            var files = Payloads(project, targets);
             // A project with a resource index of its own names its own images in it.
             var indexed = files.Any(f => f.PackagePath.Equals(MsixAssets.IndexName, StringComparison.OrdinalIgnoreCase));
             foreach (var asset in MsixAssets.Create(project, work, indexed ? null : diagnostics))
@@ -65,6 +82,11 @@ public sealed class MsixBuilder : IPackageBuilder
                 files.AddRange(Directory.EnumerateFiles(hives).Select(f => new MsixPayload(Path.GetFileName(f), f)));
             }
             var manifest = ManifestEditor.Create(project, targets.GetValueOrDefault);
+            files.AddRange(PackageSupport.Apply(manifest, project, files, work, diagnostics));
+            foreach (var lost in ManifestEdits.Apply(manifest, project.Msix.ManifestEdits))
+                diagnostics.Add(new(Severity.Warning, $"A change to the manifest was left out, because {string.Join(" > ", lost.Path)} is not there any more.", "manifest", null, PackageFormats.Msix));
+            if (project.Msix.ManifestEdits.Count > 0)
+                foreach (var problem in ManifestSchema.Check(manifest, [.. files.Select(f => f.PackagePath)])) diagnostics.Add(new(Severity.Warning, "Manifest: " + problem.Text, "manifest", null, PackageFormats.Msix));
             MsixArchive.Write(path, files, manifest, progress, cancellation);
         }
         finally { try { Directory.Delete(work, true); } catch (IOException) { } }

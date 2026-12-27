@@ -5,7 +5,16 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenPackager.Core\OpenPackager.Core.csproj" />
+    <!-- Only its programs are used, which go into packages that need fixups. -->
+    <PackageReference Include="Microsoft.PackageSupportFramework" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="System.Drawing.Common" />
     <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
+  <!-- After the restore, because only then the folder is known. -->
+  <Target Name="EmbedSupportFramework" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <SupportFile Include="$(PkgMicrosoft_PackageSupportFramework)/bin/Psf*32.exe;$(PkgMicrosoft_PackageSupportFramework)/bin/Psf*64.exe;$(PkgMicrosoft_PackageSupportFramework)/bin/PsfRuntime*.dll;$(PkgMicrosoft_PackageSupportFramework)/bin/FileRedirectionFixup*.dll;$(PkgMicrosoft_PackageSupportFramework)/bin/RegLegacyFixups*.dll;$(PkgMicrosoft_PackageSupportFramework)/bin/DynamicLibraryFixup*.dll;$(PkgMicrosoft_PackageSupportFramework)/bin/EnvVarFixup*.dll" />
+      <EmbeddedResource Include="@(SupportFile)" LogicalName="support/%(Filename)%(Extension)" WithCulture="false" />
+    </ItemGroup>
+  </Target>
 </Project>

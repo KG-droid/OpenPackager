@@ -72,6 +72,7 @@ public sealed partial class PackageFacts
             Of("features", "Features", "feature part component optional", project.Features, f => $"{(f.Title.Length > 0 ? f.Title : f.Id)}{(f.InstallByDefault ? "" : " (not installed by default)")}"),
             Of("applications", "Applications (MSIX)", "application app start msix", kind == DocumentKind.Msix || project.Formats.HasFlag(PackageFormats.Msix) && kind == DocumentKind.Project ? project.Applications : [], a => $"{a.DisplayName} starts {File(a.FileId, a.ExecutablePath)}"),
             Of("capabilities", "Capabilities (MSIX)", "capability permission access", kind == DocumentKind.Msix || kind == DocumentKind.Project ? project.Capabilities : [], c => c.Name),
+            Of("fixups", "Fixups (MSIX)", "fixup fix redirect package support framework psf", kind == DocumentKind.Msix || kind == DocumentKind.Project ? project.Fixups : [], f => $"{f.Kind} {f.Kind switch { FixupKind.SaveFiles => $"{f.Files} in {(f.Folder.Length > 0 ? f.Folder : "the program's folder")} are redirected", FixupKind.Registry => $"{f.Root}\\{f.Key}: {f.RegistryFix}", FixupKind.Variable => $"{f.Name} = {f.Value}", FixupKind.StartFolder => f.Folder, _ => "" }}".Trim()),
         ];
 
         foreach (var s in Sections.Where(s => s.Lines.Count > 0)) text.AppendLine($"- {s.Title}: {s.Lines.Count}");

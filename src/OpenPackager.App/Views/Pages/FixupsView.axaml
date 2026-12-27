@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.FixupsView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:FixupsPage">
+  <Panel>
+    <Border Classes="note" VerticalAlignment="Top" IsVisible="{Binding HasProblem}"><SelectableTextBlock Text="{Binding ProblemText}" TextWrapping="Wrap" /></Border>
+    <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Fixups}" IsVisible="{Binding CanEdit}">
+      <c:ListDetail.Tools><Button Content="Suggest fixups" ToolTip.Tip="Looks at what is in the package" Command="{Binding SuggestCommand}" /></c:ListDetail.Tools>
+      <c:ListDetail.EmptyTools><Button Content="Suggest fixups" ToolTip.Tip="Looks at what is in the package" Command="{Binding SuggestCommand}" /></c:ListDetail.EmptyTools>
+      <c:ListDetail.List>
+        <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+          <ListBox.ItemTemplate><DataTemplate DataType="m:AppFixup"><StackPanel Spacing="2">
+            <TextBlock Classes="item" Text="{Binding Kind, Converter={x:Static s:Text.Enum}}" />
+            <TextBlock Classes="detail" TextTrimming="CharacterEllipsis"><TextBlock.Text><MultiBinding Converter="{x:Static s:Text.FixupDetail}"><Binding Path="Kind" /><Binding Path="Files" /><Binding Path="Folder" /><Binding Path="Key" /><Binding Path="Name" /></MultiBinding></TextBlock.Text></TextBlock>
+          </StackPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </c:ListDetail.List>
+      <c:ListDetail.Detail>
+        <StackPanel Spacing="16">
+          <c:Field Label="What goes wrong"><ComboBox ItemsSource="{x:Static s:Text.FixupKinds}" SelectedItem="{Binding Editor.Selected.Kind}" /></c:Field>
+          <Border Classes="note"><TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" FontSize="12" LineHeight="19" /></Border>
+          <c:Field Label="Files" Hint="With * and ?, and a semicolon between them. Only * is the whole folder. They also count in the folders below." IsVisible="{Binding IsFiles}"><TextBox Text="{Binding Editor.Selected.Files}" PlaceholderText="*.log; *.ini" /></c:Field>
+          <c:Field Label="Except" IsVisible="{Binding IsFiles}"><TextBox Text="{Binding Editor.Selected.ExceptFiles}" PlaceholderText="None" /></c:Field>
+          <c:Field Label="Folder" Hint="Inside the package. A single \ is the package itself." IsVisible="{Binding HasFolder}"><TextBox Text="{Binding Editor.Selected.Folder}" PlaceholderText="The folder of the program" /></c:Field>
+          <c:Field Label="More arguments" Hint="Also work before Windows 11." IsVisible="{Binding IsStart}"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+          <c:Field Label="Key" Hint="Includes the keys below it." IsVisible="{Binding IsRegistry}"><Grid ColumnDefinitions="190,8,*"><ComboBox ItemsSource="{x:Static s:Text.FixupRoots}" SelectedItem="{Binding Editor.Selected.Root}" AutomationProperties.Name="Part of the registry" /><TextBox Grid.Column="2" Text="{Binding Editor.Selected.Key}" PlaceholderText="Software\Contoso" /></Grid></c:Field>
+          <c:Field Label="What to do" IsVisible="{Binding IsRegistry}"><ComboBox ItemsSource="{x:Static s:Text.RegistryFixes}" SelectedItem="{Binding Editor.Selected.RegistryFix}" /></c:Field>
+          <c:Field Label="Name" IsVisible="{Binding IsVariable}"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
+          <c:Field Label="Value" IsVisible="{Binding IsVariable}"><TextBox Text="{Binding Editor.Selected.Value}" /></c:Field>
+          <c:Field Label="For"><c:ChoiceBox ItemsSource="{Binding Applications}" Value="{Binding Editor.Selected.ApplicationId}" PlaceholderText="Choose an application" /></c:Field>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Uses Microsoft's Package Support Framework, which adds about 3 MB to the MSIX. Its launcher starts the program, so the manifest shows PsfLauncher instead." />
+        </StackPanel>
+      </c:ListDetail.Detail>
+    </c:ListDetail>
+  </Panel>
+</UserControl>

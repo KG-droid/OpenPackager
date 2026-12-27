@@ -37,6 +37,8 @@ public static class Text
         [PermissionTarget.Folder] = "Folder", [PermissionTarget.File] = "File", [PermissionTarget.RegistryKey] = "Registry key", [PermissionTarget.Service] = "Service",
         [WarningFallback.Continue] = "Install anyway", [WarningFallback.Stop] = "Stop, and try again later",
         [SigningSource.None] = "Do not sign", [SigningSource.SelfSigned] = "Sign it myself, for testing", [SigningSource.PfxFile] = "Certificate file (.pfx)", [SigningSource.CertificateStore] = "Certificate installed on this computer",
+        [FixupKind.SaveFiles] = "It cannot save files in its folder", [FixupKind.StartFolder] = "It starts in the wrong folder", [FixupKind.Libraries] = "It does not find its libraries", [FixupKind.Registry] = "It has trouble with the registry", [FixupKind.Variable] = "It misses an environment variable",
+        [RegistryFix.ReadAndWrite] = "Read and write instead of full control", [RegistryFix.ReadOnly] = "Only read", [RegistryFix.AsMuchAsAllowed] = "Everything that Windows allows", [RegistryFix.IgnoreDelete] = "Say that deleting worked", [RegistryFix.Hide] = "Hide the key",
         [PackageFormats.Both] = "Both", [PackageFormats.Msi] = "MSI", [PackageFormats.Msix] = "MSIX"
     };
 
@@ -72,7 +74,25 @@ public static class Text
     public static PermissionTarget[] PermissionTargets { get; } = System.Enum.GetValues<PermissionTarget>();
     public static WarningFallback[] WarningFallbacks { get; } = System.Enum.GetValues<WarningFallback>();
     public static SetupQuestionKind[] QuestionKinds { get; } = System.Enum.GetValues<SetupQuestionKind>();
-    public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#334155"];
+    public static FixupKind[] FixupKinds { get; } = System.Enum.GetValues<FixupKind>();
+    public static RegistryFix[] RegistryFixes { get; } = System.Enum.GetValues<RegistryFix>();
+    public static RegistryRoot[] FixupRoots { get; } = [RegistryRoot.CurrentUser, RegistryRoot.LocalMachine];
+    public static IMultiValueConverter FixupDetail { get; } = new FuncMultiValueConverter<object?, string>(values => values.ToArray() switch
+    {
+        [FixupKind.SaveFiles, var files, var folder, ..] => folder is string { Length: > 0 } ? $"{files} in {folder}" : $"{files}", [FixupKind.StartFolder, _, var folder, ..] => $"{folder}",
+        [FixupKind.Registry, _, _, var key, ..] => $"{key}", [FixupKind.Variable, _, _, _, var name] => $"{name}", _ => ""
+    });
+    public static string[] Accents { get; } = [SetupDesign.DefaultAccent, "#0F766E", "#15803D", "#B45309", "#B91C1C", "#7C3AED", "#64748B"];
+
+    /// <summary>A colour as text such as #255FD9, for a picker.</summary>
+    public static IValueConverter ColorText { get; } = new ColorTextConverter();
+    private sealed class ColorTextConverter : IValueConverter
+    {
+        public object? Convert(object? value, Type type, object? parameter, System.Globalization.CultureInfo culture) => Avalonia.Media.Color.TryParse(value as string ?? "", out var color) ? color : Avalonia.Data.BindingOperations.DoNothing;
+        public object? ConvertBack(object? value, Type type, object? parameter, System.Globalization.CultureInfo culture) => value is Avalonia.Media.Color c ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : Avalonia.Data.BindingOperations.DoNothing;
+    }
+    /// <summary>Whether text is a colour that is hard to see on a light or a dark message.</summary>
+    public static IValueConverter HardToSee { get; } = new FuncValueConverter<string?, bool>(v => Avalonia.Media.Color.TryParse(v ?? "", out var color) && !OpenPackager.Popup.Ui.ReadableColors.StandsOut(color));
 
     /// <summary>100000 as 100k. Rounded down, so it never promises more than there is.</summary>
     public static string ShortCount(int count) => count switch { < 10_000 => $"{count}", < 1_000_000 => $"{count / 1000}k", _ => $"{Math.Floor(count / 100_000.0) / 10:0.#}M" };

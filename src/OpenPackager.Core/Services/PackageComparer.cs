@@ -21,7 +21,7 @@ public sealed record TableContent(string Table, string Key, string Values);
 public static class PackageComparer
 {
     /// <summary>Facts about how a package was read or numbered. They say nothing about what it does.</summary>
-    private static readonly HashSet<string> Ignored = ["Id", "IsImported", "ComponentId", "ExtraAttributes", "Language", "Level", "Display", "KeyAction", "RawValue", "RawType", "ExecuteNumber", "UiNumber", "SourcePath", "IsShown", "AlwaysOverwrite", "ConfigurableDirectory", "LocatorType"];
+    private static readonly HashSet<string> Ignored = ["Id", "ManifestEdits", "IsImported", "ComponentId", "ExtraAttributes", "Language", "Level", "Display", "KeyAction", "RawValue", "RawType", "ExecuteNumber", "UiNumber", "SourcePath", "IsShown", "AlwaysOverwrite", "ConfigurableDirectory", "LocatorType"];
     private static readonly HashSet<string> Secret = ["Password", "PfxPassword"];
 
     private sealed record Section(string Id, string Title, Func<PackageProject, IEnumerable<PackageItem>> Items, Func<PackageProject, PackageItem, string> Name);
@@ -60,6 +60,7 @@ public static class PackageComparer
         Of<SetupQuestion>("setup-ui", "Setup wizard", p => p.SetupQuestions, (_, i) => i.Label.Length > 0 ? i.Label : i.Property),
         Of<MsixApplication>("applications", "Applications", p => p.Applications, (_, i) => i.Id),
         Of<MsixCapability>("capabilities", "Capabilities", p => p.Capabilities, (_, i) => i.Name),
+        Of<AppFixup>("fixups", "Fixups", p => p.Fixups, (_, i) => $"{Label(i.Kind.ToString())} {i.Kind switch { FixupKind.Registry => i.Key, FixupKind.Variable => i.Name, FixupKind.SaveFiles => i.Files, _ => "" }}".Trim()),
     ];
 
     public static IReadOnlyList<PackageChange> Compare(PackageDocument before, PackageDocument after)
@@ -75,6 +76,10 @@ public static class PackageComparer
         }
         if (a.Warning.Enabled || b.Warning.Enabled)
             foreach (var d in Differences(a, a.Warning, b, b.Warning)) changes.Add(new("warning", "User warning", ChangeKind.Changed, d.Name, [d]));
+
+        if (!a.Msix.ManifestEdits.Select(Describe).SequenceEqual(b.Msix.ManifestEdits.Select(Describe)))
+            changes.Add(new("manifest", "Manifest", ChangeKind.Changed, "Changes made in the manifest builder", [new("Changes", string.Join("; ", a.Msix.ManifestEdits.Select(Describe)), string.Join("; ", b.Msix.ManifestEdits.Select(Describe)))]));
+        static string Describe(ManifestEdit e) => $"{e.Kind} {string.Join(" > ", e.Path)} {e.Name[(e.Name.IndexOf('}') + 1)..]} {e.Value}".TrimEnd();
 
         foreach (var section in Sections)
         {

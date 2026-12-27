@@ -62,6 +62,8 @@ public sealed partial class MsixSettings : ObservableObject
     [ObservableProperty] public partial string MinVersion { get; set; } = "10.0.19041.0";
     [ObservableProperty] public partial string MaxVersionTested { get; set; } = "10.0.26100.0";
     [ObservableProperty] public partial string Language { get; set; } = "en-us";
+    /// <summary>What the manifest builder changed, on top of the manifest that the project makes. The list is replaced, never changed.</summary>
+    [ObservableProperty] public partial IReadOnlyList<ManifestEdit> ManifestEdits { get; set; } = [];
 }
 
 public sealed partial class SigningSettings : ObservableObject
@@ -148,6 +150,7 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<ProtocolItem> Protocols { get; set; } = [];
     public ObservableCollection<MsixApplication> Applications { get; set; } = [];
     public ObservableCollection<MsixCapability> Capabilities { get; set; } = [];
+    public ObservableCollection<AppFixup> Fixups { get; set; } = [];
     public ObservableCollection<LogoImage> LogoImages { get; set; } = [];
     public ObservableCollection<PermissionItem> Permissions { get; set; } = [];
     public ObservableCollection<PermissionEntry> PermissionEntries { get; set; } = [];
@@ -194,7 +197,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, BrowserExtensions, Closing, Prerequisites, SetupLanguages, SetupTranslations
+        Applications, Capabilities, Fixups, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, BrowserExtensions, Closing, Prerequisites, SetupLanguages, SetupTranslations
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, Distribution, SetupDesign, Warning];

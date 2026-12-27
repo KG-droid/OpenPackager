@@ -256,6 +256,15 @@ public static class ProjectValidator
             if (!files.Contains(app.FileId) && app.ExecutablePath.Length == 0) Error($"Application '{app.DisplayName}' needs an executable from this package.", "applications", app.Id, msix, field: "Program");
             if (app.ExecutionAlias.Length > 0 && !app.ExecutionAlias.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) Error($"The alias '{app.ExecutionAlias}' must end in .exe.", "applications", app.Id, msix, field: "Command name");
         }
+        foreach (var fixup in project.Fixups)
+        {
+            if (fixup.ApplicationId.Length > 0 && project.Applications.All(a => a.Id != fixup.ApplicationId)) Error("A fixup is for an application that is not there any more.", "fixups", fixup.Id, msix, field: "For");
+            if (fixup.Kind == FixupKind.SaveFiles && fixup.Files.Trim(' ', ';').Length == 0) Error("Say which files the program saves, such as *.log.", "fixups", fixup.Id, msix, field: "Files");
+            if (fixup.Kind == FixupKind.Registry && fixup.Key.Trim('\\', ' ').Length == 0) Error("A fixup for the registry needs a key.", "fixups", fixup.Id, msix, field: "Key");
+            if (fixup.Kind == FixupKind.Variable && fixup.Name.Trim().Length == 0) Error("A fixup for an environment variable needs its name.", "fixups", fixup.Id, msix, field: "Name");
+        }
+        if (project.Fixups.Count > 0 && project.Files.FirstOrDefault(f => !f.IsImported && f.Name.Equals("config.json", StringComparison.OrdinalIgnoreCase) && project.GetMsixPath(f.DirectoryId) == "") is { } config)
+            Error("Fixups need the name config.json at the top of the MSIX, and a file of the program has it. Move the program into a folder below.", "files", config.Id, msix);
         CheckSource(project.Msix.LogoPath, "Logo", "logo", null, PackageFormats.Both);
         foreach (var image in project.LogoImages) CheckSource(image.SourcePath, "Logo image", "logo", image.Id, msix);
         CheckSource(project.Msi.PreviousPackage, "Previous version", "general", null, msi, field: "Previous version");

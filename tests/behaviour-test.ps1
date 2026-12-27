@@ -295,6 +295,74 @@ Get-Content $log -ErrorAction Ignore | Out-Host
 Check 'uninstalls' { Remove-AppxPackage $package.PackageFullName -ErrorAction Stop; -not (Get-AppxPackage | Where-Object Name -like '*OpModern*') }
 Check 'service of the app is gone' { -not (Get-Service OpModernSvc -ErrorAction Ignore) }
 Check 'command name is gone' { -not (Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\opmodern.exe") }
+
+# ---- Fixups ---------------------------------------------------------------------------------------------------------------------
+Write-Host 'What fixups do for a program that breaks the rules'
+New-Item -ItemType Directory "$work\stubborn\lib" | Out-Null
+@'
+using System; using System.IO; using System.Runtime.InteropServices;
+class Stubborn {
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryW(string name);
+    [DllImport("advapi32", CharSet = CharSet.Unicode)] static extern int RegOpenKeyExW(IntPtr root, string key, int options, int access, out IntPtr result);
+    static string Try(Func<string> what) { try { return what(); } catch (Exception e) { return e.GetType().Name; } }
+    static void Main(string[] args) {
+        string home = AppDomain.CurrentDomain.BaseDirectory;
+        IntPtr key;
+        string text = "saved=" + Try(() => { File.AppendAllText(Path.Combine(home, "stubborn.log"), "line"); return File.ReadAllText(Path.Combine(home, "stubborn.log")).Length > 0 ? "yes" : "no"; })
+            + "|changed=" + Try(() => { string ini = Path.Combine(home, "stubborn.ini"); File.WriteAllText(ini, "changed"); return File.ReadAllText(ini); })
+            + "|folder=" + Environment.CurrentDirectory.TrimEnd('\\').Equals(home.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+            + "|library=" + (LoadLibraryW("opstublib.dll") != IntPtr.Zero)
+            + "|variable=" + Environment.GetEnvironmentVariable("OP_STUBBORN")
+            + "|hidden=" + (RegOpenKeyExW(new IntPtr(unchecked((int)0x80000001)), "Software\\OpStubborn", 0, 0x20019, out key) != 0)
+            + "|arguments=" + string.Join("+", args);
+        File.AppendAllText(@"C:\Users\Public\opprobe.txt", "stubborn|" + text + "\r\n");
+    }
+}
+'@ | Set-Content stubborn.cs
+'public class Nothing { }' | Set-Content nothing.cs
+'original' | Set-Content stubborn\stubborn.ini
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+New-Item HKCU:\Software\OpStubborn -Force | Out-Null
+foreach ($bits in 64, 32) {
+    & $csc /nologo /platform:$(if ($bits -eq 64) { 'x64' } else { 'x86' }) /out:stubborn\stubborn.exe stubborn.cs
+    & $csc /nologo /platform:$(if ($bits -eq 64) { 'x64' } else { 'x86' }) /target:library /out:stubborn\lib\opstublib.dll nothing.cs
+    if ($LASTEXITCODE) { throw 'The test program could not be compiled.' }
+    foreach ($with in $false, $true) {
+        Remove-Item stubborn.opkg -ErrorAction Ignore
+        Opkg new stubborn.opkg --name "Op Stubborn" --manufacturer Contoso --from stubborn --exe stubborn.exe
+        $s = Get-Content stubborn.opkg -Raw | ConvertFrom-Json -AsHashtable
+        $s.Signing = @{ Source = 'PfxFile'; PfxPath = 'test.pfx'; TimestampUrl = '' }
+        $s.Applications[0].ExecutionAlias = 'opstubborn.exe'
+        if ($with) {
+            $s.Fixups = @(
+                @{ Id = 'f1'; Kind = 'SaveFiles'; Files = '*.log; *.ini' }
+                @{ Id = 'f2'; Kind = 'Libraries' }
+                @{ Id = 'f3'; Kind = 'Variable'; Name = 'OP_STUBBORN'; Value = 'here' }
+                @{ Id = 'f4'; Kind = 'Registry'; Key = 'Software\OpStubborn'; RegistryFix = 'Hide' })
+        }
+        $s | ConvertTo-Json -Depth 20 | Set-Content stubborn.opkg
+        $out = "$work\stubborn-$bits-$with"
+        Opkg build stubborn.opkg --msix --out $out
+        Forget
+        Add-AppxPackage -Path (Get-ChildItem $out\*.msix).FullName -ErrorAction Stop
+        $package = Get-AppxPackage | Where-Object Name -like '*OpStubborn*'
+        Start-Process explorer.exe "shell:AppsFolder\$($package.PackageFamilyName)!$($s.Applications[0].Id)"
+        $line = Said 'stubborn|*'
+        Write-Host "    $line"
+        if (-not $with) { Check "$bits-bit program cannot save and find things on its own" { $line -like '*saved=Unauth*|folder=False|library=False|variable=|hidden=False|*' } }
+        else {
+            Check "$bits-bit program saves files" { $line -like '*saved=yes|changed=changed|*' }
+            Check "$bits-bit program starts in its folder" { $line -like '*|folder=True|*' }
+            Check "$bits-bit program finds its library" { $line -like '*|library=True|*' }
+            Check "$bits-bit program has its variable" { $line -like '*|variable=here|*' }
+            Check "$bits-bit program does not see the hidden key" { $line -like '*|hidden=True|*' }
+            Check "$bits-bit program gets its arguments from the command line" { Forget; & "$env:LOCALAPPDATA\Microsoft\WindowsApps\opstubborn.exe" one two; Said 'stubborn|*saved=yes*|arguments=one+two' }
+            Check 'its files are left alone in the package' { (Get-Content (Join-Path $package.InstallLocation 'stubborn.ini')) -eq 'original' }
+        }
+        Remove-AppxPackage $package.PackageFullName
+    }
+}
+Remove-Item HKCU:\Software\OpStubborn -ErrorAction Ignore
 Remove-Item "Cert:\LocalMachine\TrustedPeople\$($trusted.Thumbprint)" -ErrorAction Ignore
 Forget
 

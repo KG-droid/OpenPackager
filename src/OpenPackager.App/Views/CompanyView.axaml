@@ -13,7 +13,8 @@
             <Button Content="Remove" Command="{Binding RemoveLogoCommand}" IsVisible="{Binding HasLogo}" VerticalAlignment="Center" />
           </StackPanel>
         </c:Field>
-        <c:Field Label="Colour" Hint="Such as #255FD9."><TextBox Classes="mono" Text="{Binding Accent}" /></c:Field>
+        <c:Field Label="Colour" Hint="Such as #255FD9."><DockPanel><c:ReadableColorPicker DockPanel.Dock="Right" Margin="6,0,0,0" AutomationProperties.Name="Choose a colour" Color="{Binding Accent, Converter={x:Static s:Text.ColorText}}" /><TextBox Classes="mono" Text="{Binding Accent}" /></DockPanel></c:Field>
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Accent, Converter={x:Static s:Text.HardToSee}}" Text="This colour is hard to see on a light or on a dark message. The ones to choose from are not." />
         <ItemsControl ItemsSource="{x:Static s:Text.Accents}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate><DataTemplate DataType="x:String"><Button Width="28" Height="28" MinHeight="28" Margin="0,0,6,0" Padding="4" CornerRadius="14" ToolTip.Tip="{Binding}" AutomationProperties.Name="{Binding}" Command="{Binding $parent[UserControl].((vm:CompanyViewModel)DataContext).ChooseAccentCommand}" CommandParameter="{Binding}"><Border CornerRadius="10" Background="{Binding, Converter={x:Static s:Text.Brush}}" Width="18" Height="18" /></Button></DataTemplate></ItemsControl.ItemTemplate>

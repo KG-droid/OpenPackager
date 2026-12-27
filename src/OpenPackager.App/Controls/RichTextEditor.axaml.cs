@@ -57,7 +57,11 @@ public partial class RichTextEditor : UserControl
             ApplyStyle(s => s with { Italic = italic });
         };
         Size.ValueChanged += OnFontSizeChanged;
-        Colour.ColorChanged += OnColorChanged;
+        Colour.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ReadableColorPicker.ColorProperty && !_updatingToolbar)
+                ApplyStyle(s => s with { Color = ReadableColors.Clamp(Colour.Color) });
+        };
         NoColour.Click += (_, _) => ApplyStyle(s => s with { Color = null });
         Plain.Click += (_, _) => ApplyStyle(_ => default);
 
@@ -281,27 +285,6 @@ public partial class RichTextEditor : UserControl
         double size = (double)value;
         double? stored = Math.Abs(size - DefaultFontSize) < 0.01 ? null : size;
         ApplyStyle(s => s with { Size = stored });
-    }
-
-    private void OnColorChanged(object? sender, ColorChangedEventArgs e)
-    {
-        if (_updatingToolbar)
-            return;
-
-        Color readable = ReadableColors.Clamp(Color.FromRgb(e.NewColor.R, e.NewColor.G, e.NewColor.B));
-        if (readable != e.NewColor)
-        {
-            _updatingToolbar = true;
-            try
-            {
-                Colour.Color = readable;
-            }
-            finally
-            {
-                _updatingToolbar = false;
-            }
-        }
-        ApplyStyle(s => s with { Color = readable });
     }
 
     private void OnTextBoxPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)

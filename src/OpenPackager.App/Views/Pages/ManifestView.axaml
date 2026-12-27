@@ -1,9 +1,74 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.ManifestView"
-             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:core="using:OpenPackager.Core.Services" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:c="using:OpenPackager.App.Controls"
              x:DataType="vm:ManifestPage">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12" IsVisible="{Binding CanEdit}"><Button Classes="accent" Content="Apply changes" Command="{Binding ApplyCommand}" IsEnabled="{Binding IsChanged}" /><Button Content="Revert" Command="{Binding RevertCommand}" IsEnabled="{Binding IsChanged}" /></StackPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+      <ListBox Classes="segmented" Width="200" ItemsSource="{Binding Views}" SelectedItem="{Binding View}" AutomationProperties.Name="Show as" />
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" IsVisible="{Binding IsBuilder}">
+        <TextBlock Classes="detail" Text="{Binding ChangesText}" IsVisible="{Binding HasChanges}" VerticalAlignment="Center" />
+        <Button Content="Remove my changes" Command="{Binding ResetCommand}" IsVisible="{Binding HasChanges}" />
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsXml}"><Button Classes="accent" Content="Apply changes" Command="{Binding ApplyCommand}" IsEnabled="{Binding IsChanged}" /><Button Content="Revert" Command="{Binding RevertCommand}" IsEnabled="{Binding IsChanged}" /></StackPanel>
+    </DockPanel>
     <Border DockPanel.Dock="Top" Classes="note" Margin="0,0,0,12" IsVisible="{Binding HasProblem}"><SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{DynamicResource Op.Error}" /></Border>
-    <TextBox Classes="mono" Text="{Binding Xml}" IsReadOnly="{Binding IsReadOnly}" AcceptsReturn="True" AcceptsTab="True" FontSize="12" Padding="14" VerticalContentAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Manifest XML" />
+    <Panel>
+      <TextBox Classes="mono" IsVisible="{Binding IsXml}" Text="{Binding Xml}" AcceptsReturn="True" AcceptsTab="True" FontSize="12" Padding="14" VerticalContentAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Manifest XML" />
+      <Grid IsVisible="{Binding IsBuilder}" ColumnDefinitions="2*,14,3*">
+        <Border Classes="card flush">
+          <TreeView Name="Tree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding Selected}" Margin="4,8" AutomationProperties.Name="Parts of the manifest">
+            <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:ManifestNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
+            <TreeView.ItemTemplate><TreeDataTemplate DataType="vm:ManifestNode" ItemsSource="{Binding Children}">
+              <DockPanel Margin="0,0,10,0">
+                <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="8,0,4,0" Fill="{DynamicResource Op.Error}" IsVisible="{Binding HasMistake}" ToolTip.Tip="Something here needs attention" />
+                <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Margin="8,0,4,0" Fill="{DynamicResource Op.Accent}" IsVisible="{Binding IsEdited}" ToolTip.Tip="Changed on this page" />
+                <TextBlock Text="{Binding Title}" />
+                <TextBlock Classes="detail" Margin="8,0,0,0" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </DockPanel>
+            </TreeDataTemplate></TreeView.ItemTemplate>
+          </TreeView>
+        </Border>
+        <ScrollViewer Grid.Column="2" IsVisible="{Binding HasSelection}">
+          <StackPanel Spacing="14" Margin="0,0,12,24">
+            <Border Classes="card" DataContext="{Binding Selected}" x:DataType="vm:ManifestNode"><StackPanel Spacing="16">
+              <DockPanel>
+                <Button Name="AddButton" DockPanel.Dock="Right" Classes="accent" Margin="8,0,0,0" VerticalAlignment="Top" IsVisible="{Binding HasAdditions, FallbackValue=False}" AutomationProperties.Name="Add to this">
+                  <Button.Flyout><Flyout Placement="BottomEdgeAlignedRight"><ScrollViewer MaxHeight="420"><ItemsControl Name="Additions" ItemsSource="{Binding Additions, FallbackValue={x:Null}}" MinWidth="300">
+                    <ItemsControl.ItemTemplate><DataTemplate DataType="vm:ManifestAdditionView">
+                      <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnAdd" Command="{Binding Command}" AutomationProperties.Name="{Binding Title}"><StackPanel><TextBlock Text="{Binding Title}" /><TextBlock Classes="detail" Text="{Binding Description}" IsVisible="{Binding HasDescription}" /></StackPanel></Button>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl></ScrollViewer></Flyout></Button.Flyout>
+                  <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Add" /></StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="quiet icon" IsVisible="{Binding CanRemove, FallbackValue=False}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Command="{Binding $parent[UserControl].((vm:ManifestPage)DataContext).RemoveCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
+                <StackPanel Spacing="2"><TextBlock Classes="section" Text="{Binding Title, FallbackValue=''}" /><TextBlock Classes="detail" Text="{Binding ElementName, FallbackValue=''}" /></StackPanel>
+              </DockPanel>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Description, FallbackValue=''}" IsVisible="{Binding HasDescription, FallbackValue=False}" />
+              <Border Classes="note" IsVisible="{Binding HasPage, FallbackValue=False}"><DockPanel>
+                <Button DockPanel.Dock="Right" Margin="12,0,0,0" Content="{Binding PageButton, FallbackValue=''}" Command="{Binding $parent[UserControl].((vm:ManifestPage)DataContext).OpenPageCommand}" CommandParameter="{Binding PageKey, FallbackValue=''}" />
+                <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding PageText, FallbackValue=''}" />
+              </DockPanel></Border>
+              <ItemsControl Name="Fields" ItemsSource="{Binding Fields, FallbackValue={x:Null}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate DataType="vm:ManifestFieldView"><StackPanel Spacing="4">
+                  <c:Field Label="{Binding Label}" Hint="{Binding Hint}"><Panel>
+                    <DockPanel IsVisible="{Binding IsLocked}"><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Change" Command="{Binding $parent[UserControl].((vm:ManifestPage)DataContext).OpenPageCommand}" CommandParameter="{Binding PageKey}" /><TextBox IsReadOnly="True" Text="{Binding Value, Mode=OneWay}" AutomationProperties.Name="{Binding Label}" /></DockPanel>
+                    <DockPanel IsVisible="{Binding IsText}"><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="New" ToolTip.Tip="Make a new class ID" IsVisible="{Binding IsGuid}" Command="{Binding NewGuidCommand}" /><TextBox Text="{Binding Value}" AutomationProperties.Name="{Binding Label}" /></DockPanel>
+                    <AutoCompleteBox IsVisible="{Binding IsFile}" Text="{Binding Value}" ItemsSource="{Binding Files}" FilterMode="Contains" MinimumPrefixLength="0" AutomationProperties.Name="{Binding Label}" />
+                    <ComboBox IsVisible="{Binding IsChoice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" AutomationProperties.Name="{Binding Label}" />
+                  </Panel></c:Field>
+                  <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Op.Error}" Text="{Binding Problem}" IsVisible="{Binding HasProblem}" />
+                </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="muted" Text="Nothing to set here." IsVisible="{Binding IsEmpty, FallbackValue=False}" />
+            </StackPanel></Border>
+            <Expander Header="Add something else as XML" HorizontalAlignment="Stretch"><StackPanel Spacing="10">
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Paste one element, such as an example from Microsoft's website. It goes into the part that is selected, and its values can then be changed here." />
+              <TextBox Classes="mono" Name="PasteBox" Text="{Binding Pasted}" AcceptsReturn="True" MinHeight="80" MaxHeight="240" FontSize="12" VerticalContentAlignment="Top" AutomationProperties.Name="XML to add" />
+              <Button Content="Add" Command="{Binding PasteCommand}" />
+            </StackPanel></Expander>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Panel>
   </DockPanel>
 </UserControl>

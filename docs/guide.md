@@ -281,7 +281,7 @@ With Intune:
 Good to know:
 
 - The message only appears when the MSI runs as SYSTEM and without its own windows. To test it for real, use Intune or a scheduled task that runs as SYSTEM.
-- Colours that cannot be read on both a light and a dark message are changed to the nearest one that can.
+- The colours to choose from are easy to see on both a light and a dark message. You can still type your company's exact colour under **Look**.
 - It needs 64-bit Windows. On 32-bit Windows the installation starts without a message.
 - Your own text can be in any language. The buttons and the countdown are in English.
 - Windows installs one MSI at a time, so others wait while the message is open. Keep the time short.
@@ -331,13 +331,44 @@ The database inside the MSI, for those who know it. You rarely need it. In a pro
 
 The programs people can start from the MSIX. Each gets an entry in the Start menu. **Add from shortcuts** makes them from the shortcuts of the MSI. **Start when the user signs in** does what it says. With a **Command name**, people can also start the program from a terminal.
 
+## Fixups <!-- fixups -->
+
+Some programs break a rule of MSIX: they save files next to themselves, expect to start in their own folder, or ask for more of the registry than Windows allows. A fixup changes what the program gets from Windows, and the program itself stays as it is.
+
+**Suggest fixups** looks at what is in the package and adds what the program probably needs. You can also add one yourself and choose what goes wrong:
+
+| What goes wrong | What the fixup does |
+| --- | --- |
+| It cannot save files in its folder | Gives each user a copy of the files you name, such as `*.log; *.ini`, in AppData |
+| It starts in the wrong folder | Starts it in its own folder, or one you choose. Any other fixup does this too |
+| It does not find its libraries | Lets it find every DLL in the package, whichever folder it is in |
+| It has trouble with the registry | Asks for less on the program's behalf, pretends that deleting worked, or hides a key |
+| It misses an environment variable | Sets one, only for this program |
+
+Fixups use Microsoft's Package Support Framework, which comes with OpenPackager. Its launcher starts the program, so the manifest shows `PsfLauncher64.exe` or `PsfLauncher32.exe` instead. The build writes its `config.json`.
+
+When you open an MSIX that already has fixups, you see them here and can change them. If one has something that this page does not know, such as a script, the page says so and saving leaves all of them as they are.
+
+- The program must be an `.exe` for Intel processors. The framework has no version for ARM.
+- A program for the command line no longer writes to the window it was started from, because the launcher starts it.
+- Test the program after you add a fixup, and remove those that it does not need.
+
 ## Capabilities <!-- capabilities -->
 
 What the MSIX declares that it needs. Programs made for the desktop already have full access, so most packages need nothing here.
 
 ## Manifest <!-- manifest -->
 
-The file that describes the MSIX. In a project it shows what the build will write. In an MSIX you opened you can change it, for anything the other pages do not cover. Press **Apply changes** afterwards.
+The file that describes the MSIX to Windows. Most of it comes from the other pages, and the **Builder** shows it as a list of parts with their settings.
+
+- Select a part to see its settings. Values that come from another page have a **Change** button that takes you there.
+- **Add** lists what can go into the selected part: entries in the right-click menu, COM servers, web links that open the program, sharing, packages it needs, folders with libraries and more.
+- A blue dot marks what you changed here. A red dot marks a mistake, and the message is next to the setting.
+- **Remove my changes** goes back to what the other pages make.
+
+Your changes stay when you change the project later, such as its version or its programs. If a part they belong to disappears, the build leaves them out and tells you.
+
+**Add something else as XML** takes an example from Microsoft's website, for anything the builder does not list. **XML** shows the whole file as text, and you can change it there too. Press **Apply changes** afterwards.
 
 # Finish
 

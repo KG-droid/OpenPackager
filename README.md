@@ -14,6 +14,8 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Bring what your program needs.** A setup `.exe` checks for .NET, the Visual C++ runtime, WebView2 or anything else, installs what is missing and then installs the MSI. Extras get a check box with their size.
 - **Install without getting in the way.** Tell people before a silent installation starts, and let them delay it. Close the programs and stop the services that use your files, keep them closed until the installation has finished, and put everything back afterwards.
 - **Any size.** A package that is too large for one MSI gets `.cab` files next to it, without any setting.
+- **Build the MSIX manifest from parts.** Add right-click menus, COM servers, web links, sharing and more from a list, with settings in plain words. The XML is there too.
+- **Fix programs that break the rules of MSIX.** Redirect files they save, help them find their libraries and more, with Microsoft's Package Support Framework and without writing its `config.json`.
 - **Distribute.** Create the `.intunewin` file for Intune with the commands and the detection rule to fill in, a winget manifest, or an `.appinstaller` file that keeps an MSIX up to date from a web address or a share.
 - **Learn as you go.** A tour makes a small practice package with you. Every page has its part of the [guide](docs/guide.md) next to it.
 - **Problems lead to their fix.** Click one, or press Build, and the cursor is in the box that needs filling in.

@@ -6,6 +6,9 @@ AvaloniaEdit - Copyright (c) AvaloniaUI, AlphaSierraPapa and contributors - MIT
 CommunityToolkit.Mvvm - Copyright (c) .NET Foundation and Contributors - MIT
 LLamaSharp - Copyright (c) 2025 SciSharp STACK - MIT
 llama.cpp - Copyright (c) 2023-2026 The ggml authors - MIT
+Package Support Framework - Copyright (c) Microsoft Corporation - MIT
+Detours - Copyright (c) Microsoft Corporation - MIT
+RapidJSON - Copyright (c) 2015 THL A29 Limited, a Tencent company, and Milo Yip - MIT
 SkiaSharp - Copyright (c) Xamarin, Inc. and Microsoft Corporation - MIT
 HarfBuzzSharp - Copyright (c) Xamarin, Inc. and Microsoft Corporation - MIT
 Skia - Copyright (c) 2011 Google Inc. - BSD 3-Clause

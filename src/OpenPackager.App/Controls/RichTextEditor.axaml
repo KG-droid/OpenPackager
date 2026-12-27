@@ -95,7 +95,7 @@
       <ToggleButton Name="Bold" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="Bold (Ctrl+B)" AutomationProperties.Name="Bold"><TextBlock Text="B" FontWeight="Bold" HorizontalAlignment="Center" /></ToggleButton>
       <ToggleButton Name="Italic" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="Italic (Ctrl+I)" AutomationProperties.Name="Italic"><TextBlock Text="I" FontFamily="Georgia, Times New Roman, serif" FontSize="15" FontStyle="Italic" Padding="3,0" HorizontalAlignment="Center" /></ToggleButton>
       <NumericUpDown Name="Size" Width="112" Minimum="6" Maximum="72" Increment="1" FormatString="0.#" ToolTip.Tip="Size" AutomationProperties.Name="Text size" />
-      <ColorPicker Name="Colour" IsAlphaEnabled="False" IsAlphaVisible="False" AutomationProperties.Name="Text colour" ToolTip.Tip="Colour. It has to be readable on a light and on a dark message, so very light and very dark colours are changed a little." />
+      <c:ReadableColorPicker x:Name="Colour" AutomationProperties.Name="Text colour" ToolTip.Tip="Text colour" />
       <Button Name="NoColour" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="The usual colour, which is black on a light message and white on a dark one" AutomationProperties.Name="Usual colour">
         <Canvas Width="16" Height="16"><Path Data="M8,1.5 C5,5.500 3.500,7.500 3.500,10 a4.500,4.500 0 0 0 9,0 C12.500,7.500 11,5.500 8,1.500 M1.500,1.500 L14.500,14.500" Stroke="{DynamicResource Op.Text}" StrokeThickness="1.300" StrokeLineCap="Round" /></Canvas>
       </Button>

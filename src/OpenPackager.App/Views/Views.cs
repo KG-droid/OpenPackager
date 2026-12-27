@@ -172,5 +172,10 @@ namespace OpenPackager.App.Views.Pages
     public partial class CapabilitiesView : UserControl { public CapabilitiesView() => InitializeComponent(); }
     public partial class BuildView : UserControl { public BuildView() => InitializeComponent(); }
     public partial class SigningView : UserControl { public SigningView() => InitializeComponent(); }
-    public partial class ManifestView : UserControl { public ManifestView() => InitializeComponent(); }
+    public partial class FixupsView : UserControl { public FixupsView() => InitializeComponent(); }
+    public partial class ManifestView : UserControl
+    {
+        public ManifestView() => InitializeComponent();
+        private void OnAdd(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => AddButton.Flyout?.Hide();
+    }
 }

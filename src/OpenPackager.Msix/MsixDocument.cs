@@ -15,12 +15,18 @@ public sealed class MsixDocument : PackageDocument
     private List<MsixPayload> payloads = [];
     private XDocument manifest = null!;
     private PackageProject original = null!;
+    /// <summary>The fixups the file has, and how they looked when it was opened.</summary>
+    private OpenedSupport? support;
+    private string supportBefore = "";
 
     public override DocumentKind Kind => DocumentKind.Msix;
     public override PackageFormats SupportedFormats => PackageFormats.Msix;
 
     /// <summary>Set when Registry.dat could not be read, in which case it is preserved unchanged.</summary>
     public string? RegistryProblem { get; private set; }
+
+    /// <summary>What the fixups of the package have that cannot be edited here. They are then kept as they are.</summary>
+    public string? SupportProblem { get; private set; }
 
     public static MsixDocument Open(string path, IProgress<BuildProgress>? progress = null)
     {
@@ -35,8 +41,19 @@ public sealed class MsixDocument : PackageDocument
         var folder = Path.Combine(work, Guid.NewGuid().ToString("N"));
         payloads = MsixArchive.Extract(path, folder, WorkProgress.Part(progress, 0, 0.95));
         manifest = XDocument.Load(Path.Combine(folder, MsixArchive.ManifestName));
+        var config = payloads.FirstOrDefault(p => p.PackagePath.Equals(PackageSupport.ConfigName, StringComparison.OrdinalIgnoreCase));
+        string? problem = null;
+        support = config is null ? null : PackageSupport.Read(config.SourcePath, manifest, out problem);
+        SupportProblem = problem;
+        // The model has the programs themselves. The launcher comes back when the manifest is written.
+        if (support is not null) PackageSupport.Direct(manifest, support.Programs.GetValueOrDefault);
         ReadModel();
+        supportBefore = SupportState();
     }
+
+    private string SupportState() => System.Text.Json.JsonSerializer.Serialize(Model.Fixups) + string.Join('|', Model.Applications.Select(a => $"{a.Id}={PathOf(a.FileId) ?? a.ExecutablePath}"))
+        + (Model.Fixups.Any(f => f.Kind == FixupKind.Libraries) ? string.Join('|', Model.Files.Select(f => PathOf(f.Id)).Where(f => f?.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) == true)) : "");
+    private bool SupportChanged => SupportState() != supportBefore;
 
     private void ReadModel(IEnumerable<FileItem>? newFiles = null)
     {
@@ -53,6 +70,7 @@ public sealed class MsixDocument : PackageDocument
             project.Files.Add(new() { Id = id, IsImported = true, DirectoryId = directory, Name = parts[^1], Size = new FileInfo(payload.SourcePath).Length });
         }
         foreach (var file in newFiles ?? []) project.Files.Add(file);
+        foreach (var fixup in support?.Fixups ?? []) project.Fixups.Add(fixup);
         ManifestEditor.Read(manifest, project, path => ids.GetValueOrDefault(path.Replace('/', '\\')));
         try
         {
@@ -69,8 +87,35 @@ public sealed class MsixDocument : PackageDocument
     /// <summary>The manifest including the edits made so far.</summary>
     public string GetManifestText()
     {
+        var result = GetManifest(true);
+        return result.Declaration + Environment.NewLine + result;
+    }
+
+    /// <summary>A copy of the manifest with the edits of the other pages, and those of the manifest builder when asked for.</summary>
+    public XDocument GetManifest(bool withEdits)
+    {
         ApplyModel();
-        return manifest.Declaration + Environment.NewLine + manifest;
+        var copy = new XDocument(manifest);
+        AddSupport(copy, CurrentFiles(), null);
+        if (withEdits) ManifestEdits.Apply(copy, Model.Msix.ManifestEdits);
+        return copy;
+    }
+
+    /// <summary>Lets the applications start with their fixups, and returns the files to add for that.</summary>
+    private IReadOnlyList<MsixPayload> AddSupport(XDocument to, IReadOnlyList<MsixPayload> files, string? folder)
+    {
+        if (SupportProblem is not null) return [];
+        if (SupportChanged) return PackageSupport.Apply(to, Model, files, folder);
+        if (support is not null) PackageSupport.UseLaunchers(to, support);
+        return [];
+    }
+
+    /// <summary>The files of the package without the hives, and without fixups that are made anew.</summary>
+    private List<MsixPayload> CurrentFiles()
+    {
+        var stored = payloads.ToDictionary(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()), p => p.SourcePath);
+        var renew = support is not null && SupportChanged;
+        return [.. Model.Files.Select(f => new MsixPayload(PathOf(f.Id) ?? "", f.SourcePath.Length > 0 ? Path.Combine(BaseFolder, f.SourcePath) : stored.GetValueOrDefault(f.Id) ?? "")).Where(f => !renew || !PackageSupport.IsSupportFile(f.PackagePath))];
     }
 
     /// <summary>Replaces the manifest with edited text and reads the model from it again.</summary>
@@ -79,8 +124,9 @@ public sealed class MsixDocument : PackageDocument
         XDocument parsed;
         try { parsed = XDocument.Parse(text); }
         catch (XmlException ex) { throw new BuildException($"The manifest is not valid XML. Line {ex.LineNumber}: {ex.Message}"); }
+        if (SupportProblem is null) PackageSupport.Direct(parsed, id => Model.Applications.FirstOrDefault(a => a.Id == id) is { } app ? PathOf(app.FileId) ?? app.ExecutablePath : null);
         ManifestEditor.Read(parsed, new PackageProject(), _ => null); // Reports missing essentials before anything is replaced.
-        var (registry, files) = (Model.Registry.ToList(), Model.Files.ToList());
+        var (registry, files, fixups) = (Model.Registry.ToList(), Model.Files.ToList(), Model.Fixups.ToList());
         manifest = parsed;
         ReadModel(files.Where(f => !f.IsImported));
         // Edits outside the manifest stay pending.
@@ -88,6 +134,8 @@ public sealed class MsixDocument : PackageDocument
         foreach (var file in files.Where(f => f.IsImported && f.SourcePath.Length > 0)) if (Model.Files.FirstOrDefault(f => f.Id == file.Id) is { } match) match.SourcePath = file.SourcePath;
         Model.Registry.Clear();
         foreach (var item in registry) Model.Registry.Add(item);
+        Model.Fixups.Clear();
+        foreach (var item in fixups) Model.Fixups.Add(item);
     }
 
     private void ApplyModel()
@@ -110,18 +158,17 @@ public sealed class MsixDocument : PackageDocument
     {
         path = Path.GetFullPath(path);
         ApplyModel();
-        var stored = payloads.ToDictionary(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()), p => p.SourcePath);
-        var files = new List<MsixPayload>();
         foreach (var file in Model.Files)
         {
-            var target = PathOf(file.Id) ?? throw new BuildException($"'{file.Name}' has no folder.");
-            var source = file.SourcePath.Length > 0 ? Path.Combine(BaseFolder, file.SourcePath) : stored.GetValueOrDefault(file.Id) ?? throw new BuildException($"The content of '{file.Name}' is missing.");
-            files.Add(new(target, source));
+            if (PathOf(file.Id) is null) throw new BuildException($"'{file.Name}' has no folder.");
+            if (file.SourcePath.Length == 0 && !payloads.Any(p => "file_" + Names.Hash(p.PackagePath.ToLowerInvariant()) == file.Id)) throw new BuildException($"The content of '{file.Name}' is missing.");
         }
+        var files = CurrentFiles();
+        files.AddRange(AddSupport(new XDocument(manifest), files, Path.Combine(work, Guid.NewGuid().ToString("N"))));
         var hives = payloads.Where(p => p.PackagePath is MsixRegistry.MachineHive or MsixRegistry.UserHive).ToList();
         if (RegistryProblem is null) files.AddRange(UpdateRegistry(hives));
         var temp = path + ".saving";
-        try { MsixArchive.Write(temp, files, manifest, WorkProgress.Part(progress, 0, 0.8), cancellationToken); File.Move(temp, path, true); }
+        try { MsixArchive.Write(temp, files, GetManifest(true), WorkProgress.Part(progress, 0, 0.8), cancellationToken); File.Move(temp, path, true); }
         finally { File.Delete(temp); }
         Load(path, WorkProgress.Part(progress, 0.8, 1));
         progress?.Report(new($"Saved {path}", 1));
@@ -143,8 +190,9 @@ public sealed class MsixDocument : PackageDocument
     /// <summary>The images the manifest names as logos, in every size the package has.</summary>
     public IReadOnlyList<(string Logo, FileItem File)> GetLogoFiles()
     {
-        var names = manifest.Descendants().Attributes().Where(a => a.Name.LocalName.EndsWith("Logo", StringComparison.Ordinal)).Select(a => a.Value)
-            .Concat(manifest.Root!.Elements().Where(e => e.Name.LocalName == "Properties").Elements().Where(e => e.Name.LocalName == "Logo").Select(e => e.Value)).Select(v => v.Replace('/', '\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var current = GetManifest(true);
+        var names = current.Descendants().Attributes().Where(a => a.Name.LocalName.EndsWith("Logo", StringComparison.Ordinal)).Select(a => a.Value)
+            .Concat(current.Root!.Elements().Where(e => e.Name.LocalName == "Properties").Elements().Where(e => e.Name.LocalName == "Logo").Select(e => e.Value)).Select(v => v.Replace('/', '\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var files = Model.Files.Select(f => (Path: PathOf(f.Id) ?? "", File: f)).ToList();
         return [.. names.SelectMany(name =>
         {
