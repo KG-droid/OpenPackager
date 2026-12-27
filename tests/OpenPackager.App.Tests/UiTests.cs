@@ -68,6 +68,10 @@ public sealed class UiTests : IDisposable
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         if (HeadlessApp.Shots is { } shots) { Directory.CreateDirectory(shots); frame.Save(Path.Combine(shots, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
+        // The text of a button is in line with its icon.
+        foreach (var row in window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).SelectMany(b => b.GetVisualDescendants().OfType<StackPanel>()).Where(p => p.Orientation == Avalonia.Layout.Orientation.Horizontal))
+            if (row.Children is [PathIcon icon, TextBlock text])
+                Assert.True(Math.Abs(icon.Bounds.Center.Y - text.Bounds.Center.Y) <= 1, $"{name}: '{text.Text}' is not in line with its icon ({icon.Bounds.Center.Y} and {text.Bounds.Center.Y}).");
     }
 
     [Fact]

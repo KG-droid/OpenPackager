@@ -147,7 +147,11 @@ static void SendProperties(MSIHANDLE install, HANDLE pipe)
 {
     MSIHANDLE database = MsiGetActiveDatabase(install), view = 0, record = 0;
     size_t i;
-    if (database && MsiDatabaseOpenViewW(database, L"SELECT `Property` FROM `_Property`", &view) == ERROR_SUCCESS && MsiViewExecute(view, 0) == ERROR_SUCCESS)
+    /* The name is in the first column, which is not called Property as it is in the table that is stored. */
+    UINT status = database ? MsiDatabaseOpenViewW(database, L"SELECT * FROM `_Property`", &view) : ERROR_INVALID_HANDLE;
+    if (status == ERROR_SUCCESS) status = MsiViewExecute(view, 0);
+    if (status != ERROR_SUCCESS) LogError(install, L"The command line could not be read", status);
+    else
         while (MsiViewFetch(view, &record) == ERROR_SUCCESS)
         {
             wchar_t name[256], *value, *at;

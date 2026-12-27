@@ -107,6 +107,7 @@ try {
     Exits 'setup says that the person stopped it' 1602
     Check 'still nothing installed' { -not (Test-Path $installed) }
     $task = Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore
+    Check 'the command line is kept' { Get-Content $log | Select-String 'Kept from the command line: SERVER$' }
     Check 'a task runs it tomorrow' { ([datetime]$task.Triggers[0].StartBoundary).Date -eq (Get-Date).Date.AddDays(1) }
     $kept = @(Get-ChildItem $home1 -Recurse -Filter ask.msi)
     Check 'the package is kept with its cabinet' { $kept.Count -eq 1 -and (Get-ChildItem $kept[0].DirectoryName -Filter *.cab) }
@@ -135,6 +136,7 @@ try {
     Check 'it is installed' { Test-Path $installed }
     Check 'with the command line of the first time' { (Get-ItemProperty HKLM:\SOFTWARE\OpWarning).Server -eq 'proxy one' }
     Check 'the program is closed' { -not (Get-Process notepad -ErrorAction Ignore) }
+    if (-not (Test-Path $installed)) { Get-ChildItem C:\Windows\Logs\OpenPackager\*.log | ForEach-Object { Get-Content $_ | Select-Object -Last 80 | Out-Host } }
     Check 'the task is gone' { -not (Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore) }
     Check 'what was kept is gone' { -not (Test-Path $home1) }
     Get-ChildItem C:\Windows\Logs\OpenPackager\*.log | ForEach-Object { Get-Content $_ | Select-String 'User warning:' } | ForEach-Object { "        $($_.Line)" } | Out-Host
