@@ -114,6 +114,10 @@
         </Setter>
       </ControlTheme>
 
+      <ControlTheme x:Key="{x:Type c:VariableTextBox}" TargetType="c:VariableTextBox">
+        <Setter Property="Template"><ControlTemplate><ContentPresenter Content="{TemplateBinding Content}" /></ControlTemplate></Setter>
+      </ControlTheme>
+
       <!-- MSI / MSIX marker. -->
       <ControlTheme x:Key="{x:Type c:FormatBadge}" TargetType="c:FormatBadge">
         <Setter Property="Template">
@@ -148,6 +152,23 @@
   </Style>
   <Style Selector="ae|TextEditor.log"><Setter Property="Height" Value="NaN" /><Setter Property="BorderThickness" Value="0" /></Style>
   <Style Selector="TextBox"><Setter Property="SelectionForegroundBrush" Value="White" /></Style>
+  <Style Selector="c|VariableTextBox">
+    <Setter Property="FontSize" Value="13" /><Setter Property="MinHeight" Value="{DynamicResource TextControlThemeMinHeight}" />
+  </Style>
+  <Style Selector="c|VariableTextBox Border#Frame"><Setter Property="Background" Value="{DynamicResource TextControlBackground}" /><Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" /></Style>
+  <Style Selector="c|VariableTextBox:pointerover Border#Frame"><Setter Property="Background" Value="{DynamicResource TextControlBackgroundPointerOver}" /><Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushPointerOver}" /></Style>
+  <Style Selector="c|VariableTextBox:focused Border#Frame"><Setter Property="Background" Value="{DynamicResource TextControlBackgroundFocused}" /><Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushFocused}" /><Setter Property="BorderThickness" Value="{DynamicResource TextControlBorderThemeThicknessFocused}" /></Style>
+  <Style Selector="c|VariableTextBox:disabled Border#Frame"><Setter Property="Background" Value="{DynamicResource TextControlBackgroundDisabled}" /><Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushDisabled}" /></Style>
+  <Style Selector="c|VariableTextBox Panel#Space"><Setter Property="Margin" Value="11,0,4,0" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="c|VariableTextBox:tall Panel#Space"><Setter Property="Margin" Value="11,7,4,6" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
+  <Style Selector="c|VariableTextBox TextBlock#Placeholder"><Setter Property="Foreground" Value="{DynamicResource TextControlPlaceholderForeground}" /></Style>
+  <Style Selector="c|VariableTextBox Button#Insert"><Setter Property="Foreground" Value="{DynamicResource Op.Muted}" /></Style>
+  <Style Selector="c|VariableTextBox ae|TextEditor"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" /></Style>
+  <Style Selector="c|VariableTextBox:disabled ae|TextEditor"><Setter Property="Foreground" Value="{DynamicResource TextControlForegroundDisabled}" /></Style>
+  <Style Selector="c|VariableTextBox Border.variable"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="5,0" /><Setter Property="Margin" Value="1,0" /><Setter Property="Height" Value="17" /></Style>
+  <Style Selector="c|VariableTextBox Border.variable > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="c|VariableTextBox.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
+  <Style Selector="Border.variables"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.ControlLine}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="8" /></Style>
   <Style Selector="TextBox.mono"><Setter Property="FontFamily" Value="{StaticResource Op.Mono}" /></Style>
 
   <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Op.Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Op.Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" /></Style>
@@ -193,6 +214,7 @@
   <Style Selector="ListBox.items > ListBoxItem"><Setter Property="Padding" Value="14,9" /><Setter Property="Margin" Value="4,2" /><Setter Property="CornerRadius" Value="7" /></Style>
   <Style Selector="ListBox.items > ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /></Style>
   <Style Selector="ListBox.items > ListBoxItem:pointerover:not(:selected) /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Sunken}" /></Style>
+  <Style Selector="ListBox.variables > ListBoxItem"><Setter Property="Focusable" Value="False" /><Setter Property="Padding" Value="9,5" /><Setter Property="Margin" Value="0" /><Setter Property="CornerRadius" Value="5" /></Style>
   <Style Selector="ListBox.compact > ListBoxItem"><Setter Property="Padding" Value="10,5" /><Setter Property="Margin" Value="4,0" /></Style>
   <Style Selector="TreeViewItem"><Setter Property="MinHeight" Value="30" /></Style>
   <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot"><Setter Property="CornerRadius" Value="6" /><Setter Property="MinHeight" Value="30" /></Style>

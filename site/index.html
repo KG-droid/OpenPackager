@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenPackager: make and edit MSI and MSIX packages</title>
+<meta name="description" content="A free, open-source Windows app that builds MSI and MSIX packages, edits existing ones and makes MSI transforms. With a command line and .NET libraries for build servers.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenPackager">
+<meta property="og:description" content="Make and edit MSI and MSIX packages. A free, open-source Windows app.">
+<!-- Sites that show a preview need the full address here. -->
+<meta property="og:url" content="https://kg-droid.github.io/OpenPackager/">
+<meta property="og:image" content="https://kg-droid.github.io/OpenPackager/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The OpenPackager window rising out of an open box">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="images/icon.png">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<div class="blue">
+  <header class="top wrap">
+    <a class="brand" href="#main"><svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><use href="#box"/></svg>OpenPackager</a>
+    <nav aria-label="Main">
+      <a href="#contents">Contents</a>
+      <a href="#msix">MSIX</a>
+      <a href="#warning">User warning</a>
+      <a href="#automate">Command line</a>
+      <a href="#get">Get it</a>
+    </nav>
+  </header>
+
+  <div class="hero wrap" id="main">
+    <h1>Make and edit MSI and MSIX packages</h1>
+    <div>
+      <p>OpenPackager is a Windows app that turns your program into an installer, and opens the installers you already have so that you can change them. It is free and open source.</p>
+      <p class="go"><a class="button" href="https://github.com/KG-droid/OpenPackager">Source on GitHub</a> <a class="button line" href="#get">How to get it</a></p>
+    </div>
+  </div>
+
+  <div class="stage">
+    <svg class="back" viewBox="0 0 1500 400" preserveAspectRatio="none" aria-hidden="true"><path fill="var(--flap)" d="M150 60 20 -50 620 -260 750 -150Z M1350 60 1480 -50 880 -260 750 -150Z"/><path fill="var(--box-in)" d="M150 60 750 -150 1350 60 750 270Z"/></svg>
+    <picture>
+      <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="images/files-narrow-dark.webp">
+      <source media="(max-width: 640px)" srcset="images/files-narrow-light.webp">
+      <source media="(prefers-color-scheme: dark)" srcset="images/files-dark-1x.webp 1280w, images/files-dark.webp 2560w" sizes="min(1080px, 86vw)">
+      <img class="window" src="images/files-light-1x.webp" srcset="images/files-light-1x.webp 1280w, images/files-light.webp 2560w" sizes="min(1080px, 86vw)" width="1280" height="800" fetchpriority="high" alt="The Files page: the folders a package installs on the left, and the six files of the example program Contoso Desk with their sizes and sources.">
+    </picture>
+    <svg class="front" viewBox="0 0 1500 400" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="var(--box-l)" d="M150 60 750 270V400H150Z"/>
+      <path fill="var(--box-r)" d="M1350 60 750 270V400H1350Z"/>
+    </svg>
+  </div>
+</div>
+
+<main>
+  <section class="wrap what">
+    <h2>What it is for</h2>
+    <dl>
+      <div><dt>You write a program</dt><dd>Give people an installer that upgrades and uninstalls cleanly. Start from your publish folder, and let your build server make the package for every release.</dd></div>
+      <div><dt>You package other people’s programs</dt><dd>Open the vendor’s MSI, see what is inside and change it. Or keep the MSI as it is and put your changes in a transform.</dd></div>
+      <div><dt>You look after computers</dt><dd>Get the <code>.intunewin</code> file for Intune with its commands and detection rule. Warn people before an update closes their work.</dd></div>
+    </dl>
+  </section>
+
+  <section class="band soft">
+    <div class="wrap split">
+      <div>
+        <h2>Start with what you have</h2>
+        <ul class="starts">
+          <li><b>A folder.</b> It is mirrored: every build takes the files that are there at that moment, and the app says what is new, changed or gone.</li>
+          <li><b>An MSI or MSIX.</b> Edit it directly, or import an MSI from WiX, Advanced Installer, InstallShield or another tool into a project. You get a list of what could not be carried over.</li>
+          <li><b>A setup program.</b> The app compares Windows before and after it runs and turns the difference into a project. That can happen in Windows Sandbox or in your Hyper-V machine.</li>
+          <li><b>A sentence.</b> The optional assistant fills in a project from your description, or changes an open package once you agree. It is a small language model on your own computer, so nothing you type leaves it. It can be wrong, so look before you build.</li>
+        </ul>
+      </div>
+      <figure>
+        <picture><source media="(prefers-color-scheme: dark)" srcset="images/assistant-dark.webp"><img src="images/assistant-light.webp" width="350" height="250" loading="lazy" alt="The assistant is asked that nobody should uninstall the program and that people are warned first. It lists the two changes it would make, with the buttons Apply and Don’t change."></picture>
+        <figcaption>The assistant shows each change and waits.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap" id="contents">
+    <div class="lead">
+      <h2>Everything a package can contain</h2>
+      <p>One project builds an MSI, an MSIX or both. These are the pages of the app. A tag marks what only one format has, and the build tells you what it leaves out of the other.</p>
+    </div>
+    <div class="index">
+      <div><h3>Package</h3><ul><li>General</li><li>Logo</li><li class="msi">Features</li></ul></div>
+      <div><h3>Contents</h3><ul><li>Files</li><li>Fonts</li><li>Registry</li><li class="msi">Shortcuts</li><li>File types and links</li></ul></div>
+      <div><h3>System</h3><ul><li>Services</li><li class="msi">Environment variables</li><li class="msi">Scheduled tasks</li><li class="msi">Certificates</li><li class="msi">Drivers</li><li>Firewall rules</li><li class="msi">Browser extensions</li><li class="msi">Users and groups</li><li class="msi">Permissions</li></ul></div>
+      <div><h3>Setup behavior</h3><ul><li class="msi">Setup wizard</li><li class="msi">Languages</li><li class="msi">Requirements</li><li class="msi">Close while installing</li><li class="msi">User warning</li><li class="msi">Prerequisites</li><li class="msi">Properties</li><li class="msi">Custom actions</li><li class="msi">Tables</li></ul></div>
+      <div><h3>MSIX</h3><ul><li class="msix">Applications</li><li class="msix">Fixups</li><li class="msix">Capabilities</li><li class="msix">Manifest</li></ul></div>
+    </div>
+  </section>
+
+  <section class="wrap split wide-left">
+    <figure>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="images/wizard-dark.webp"><img src="images/wizard-light.webp" width="426" height="436" loading="lazy" alt="The preview of a setup page called A few questions, with a text box, a check box and two options. Buttons below add more kinds of questions."></picture>
+    </figure>
+    <div>
+      <h2>Design the setup wizard</h2>
+      <p>Reword, hide and reorder its pages, and see the result as you type. Add your own questions. Each answer becomes a property that the rest of the MSI can use.</p>
+      <p>One MSI can hold several languages, and Windows shows the one the person uses. The standard texts come in ten languages besides English.</p>
+      <p>If your program needs .NET, the Visual C++ runtime or WebView2, a setup <code>.exe</code> installs what is missing first.</p>
+    </div>
+  </section>
+
+  <section class="band soft">
+    <div class="wrap">
+      <div class="lead">
+        <h2>Open an MSI down to its tables</h2>
+        <p>Search every table at once, and change, add or remove rows. Saving only touches the rows you changed. In a project, your table changes are applied again on every build.</p>
+      </div>
+      <picture>
+        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="images/tables-narrow-dark.webp">
+        <source media="(max-width: 640px)" srcset="images/tables-narrow-light.webp">
+        <source media="(prefers-color-scheme: dark)" srcset="images/tables-dark-1x.webp 1280w, images/tables-dark.webp 2560w" sizes="min(1160px, 90vw)">
+        <img class="shot" src="images/tables-light-1x.webp" srcset="images/tables-light-1x.webp 1280w, images/tables-light.webp 2560w" sizes="min(1160px, 90vw)" width="1280" height="800" loading="lazy" alt="The Tables page. A search for contososync finds 15 rows in 8 tables. The row of ContosoSync.exe in the File table is open for editing.">
+      </picture>
+      <dl class="under">
+        <div><dt>Transforms</dt><dd>Save your changes to somebody else’s MSI as an <code>.mst</code>. The MSI keeps its signature.</dd></div>
+        <div><dt>Compare</dt><dd>Put two versions side by side and see which files, registry values, services and settings changed.</dd></div>
+        <div><dt>Scripts</dt><dd>PowerShell custom actions can read and set MSI properties.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap" id="msix">
+    <div class="lead">
+      <h2>MSIX without writing XML</h2>
+      <p>Build the manifest from parts: right-click menus, COM servers, web links, sharing and more, with settings in plain words. The XML is one click away. One picture becomes every logo size that Windows asks for.</p>
+    </div>
+    <div class="pair">
+      <picture>
+        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="images/manifest-narrow-dark.webp">
+        <source media="(max-width: 640px)" srcset="images/manifest-narrow-light.webp">
+        <source media="(prefers-color-scheme: dark)" srcset="images/manifest-dark-1x.webp 1280w, images/manifest-dark.webp 2560w" sizes="min(860px, 90vw)">
+        <img class="shot" src="images/manifest-light-1x.webp" srcset="images/manifest-light-1x.webp 1280w, images/manifest-light.webp 2560w" sizes="min(860px, 90vw)" width="1280" height="800" loading="lazy" alt="The Manifest page: the parts of the manifest as a tree, and the settings of the application Contoso Desk beside it.">
+      </picture>
+      <div class="fix">
+        <h3>When a program breaks the rules</h3>
+        <p>Some programs save files in their own folder, which an MSIX does not allow. Say what goes wrong, and a fixup redirects it with Microsoft’s Package Support Framework. The program itself stays as it is.</p>
+        <picture><source media="(prefers-color-scheme: dark)" srcset="images/fixups-dark.webp"><img class="shot" src="images/fixups-light.webp" width="370" height="426" loading="lazy" alt="A fixup for a program that cannot save files in its folder. It redirects log and ini files to a copy for each user."></picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="desk" id="warning">
+    <div class="wrap">
+      <div class="words">
+        <h2>Warn people before an update</h2>
+        <p>Tools like Intune install in the background, in the middle of a call if it comes to that. Your MSI can ask first.</p>
+        <ul class="plain">
+          <li>It shows your app’s logo, your company’s logo and your colour.</li>
+          <li>It names the programs that are open and affected.</li>
+          <li>People can pick a time later the same day, on as many days as you allow. When the days run out, it goes ahead after a countdown.</li>
+          <li>An administrator can set the company look for everyone who builds packages.</li>
+        </ul>
+        <p class="note">It appears when an MSI installs silently as SYSTEM, on 64-bit Windows. Its standard texts are in English for now.</p>
+      </div>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="images/popup-dark.webp"><img class="popup" src="images/popup-light.webp" width="406" height="315" loading="lazy" alt="The message in the corner of the screen: Contoso Desk is about to be updated, please save your work. It shows the programs that are open, a bar that runs out in 20 minutes, and the buttons Later and Continue."></picture>
+    </div>
+    <div class="taskbar" aria-hidden="true"><svg viewBox="0 0 96 20"><rect x="0" width="20" height="20" rx="4"/><rect x="38" width="20" height="20" rx="4"/><rect x="76" width="20" height="20" rx="4"/></svg></div>
+  </section>
+
+  <section class="wrap">
+    <div class="lead">
+      <h2>Test it, and find out why it failed</h2>
+      <p>Install a package in Windows Sandbox or in your own Hyper-V machine, not on your computer. If it fails, the app finds the step in the Windows Installer log, explains the error and says what to try. It reads the log of any MSI, not only of yours.</p>
+    </div>
+    <picture>
+      <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="images/log-narrow-dark.webp">
+      <source media="(max-width: 640px)" srcset="images/log-narrow-light.webp">
+      <source media="(prefers-color-scheme: dark)" srcset="images/log-dark-1x.webp 1280w, images/log-dark.webp 2560w" sizes="min(1160px, 90vw)">
+      <img class="shot" src="images/log-light-1x.webp" srcset="images/log-light-1x.webp 1280w, images/log-light.webp 2560w" sizes="min(1160px, 90vw)" width="1280" height="800" loading="lazy" alt="The log viewer: Contoso Desk 2.4.0 failed at step StartServices, with error 1920, a service could not be started, and an explanation of the usual reasons.">
+    </picture>
+  </section>
+
+  <section class="band dark" id="automate">
+    <div class="wrap split">
+      <div>
+        <h2>The same engine on a build server</h2>
+        <p><code>opkg</code> does on the command line what the app does in its window. This makes a project from a publish folder, builds it, tests the MSI in Windows Sandbox and wraps it for Intune.</p>
+        <p>It can also write a winget manifest or an <code>.appinstaller</code> file that keeps an MSIX up to date. The engine is a set of .NET libraries, so you can call it from your own code too.</p>
+        <p><a href="https://github.com/KG-droid/OpenPackager/blob/main/docs/cli.md">All commands</a></p>
+      </div>
+      <pre tabindex="0" aria-label="Command line example"><code><i>opkg new</i> Contoso.opkg --from publish --exe Contoso.exe
+
+<i>opkg build</i> Contoso.opkg --msi --version 2.4.0 --out artifacts
+
+<i>opkg test</i> artifacts\Contoso-2.4.0-x64.msi
+
+<i>opkg intune</i> artifacts\Contoso-2.4.0-x64.msi</code></pre>
+    </div>
+  </section>
+
+  <section class="wrap get" id="get">
+    <div>
+      <h2>Get it</h2>
+      <p>OpenPackager is at version 0.1.0 and still in development. Finished versions appear on the <a href="https://github.com/KG-droid/OpenPackager/releases">Releases page</a>. If there are none yet, you can run it from the source with the .NET 11 SDK:</p>
+      <pre tabindex="0" aria-label="Commands to run it from the source"><code>git clone https://github.com/KG-droid/OpenPackager
+cd OpenPackager
+dotnet run --project src/OpenPackager.App</code></pre>
+      <p>New to packaging? A tour in the app makes a small practice package with you, and every page has its part of the <a href="https://github.com/KG-droid/OpenPackager/blob/main/docs/guide.md">guide</a> next to it.</p>
+    </div>
+    <div class="know">
+      <h3>Good to know</h3>
+      <ul class="plain">
+        <li>It runs on 64-bit Windows 10 (version 2004) and later, and on Windows 11.</li>
+        <li>Windows only installs an MSIX that is signed. The app can sign it with your certificate, or with one it makes for testing.</li>
+        <li>Your projects and packages stay on your computer. The app looks on GitHub once a day for a new version, and you can turn that off.</li>
+        <li>It is MIT licensed: use it at work, change it, share it.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="blue">
+  <div class="wrap">
+    <p class="brand"><svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><use href="#box"/></svg>OpenPackager</p>
+    <ul>
+      <li><a href="https://github.com/KG-droid/OpenPackager">Source</a></li>
+      <li><a href="https://github.com/KG-droid/OpenPackager/releases">Releases</a></li>
+      <li><a href="https://github.com/KG-droid/OpenPackager/issues">Report a problem</a></li>
+      <li><a href="https://github.com/KG-droid/OpenPackager/blob/main/LICENSE">MIT licence</a></li>
+    </ul>
+    <p class="small">Contoso is a made-up company for the examples. Microsoft, Windows and Intune are trademarks of Microsoft. OpenPackager is not made by Microsoft.</p>
+  </div>
+</footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="box" viewBox="0 0 256 256"><path fill="#16398a" d="M48 100 128 70 208 100 128 132Z"/><path fill="#dce6ff" d="M48 100 128 132V216L48 180Z"/><path fill="#a9c1fb" d="M208 100 128 132V216L208 180Z"/><path fill="#fff" d="M48 100 26 76 102 44 128 70Z M208 100 230 76 154 44 128 70Z"/></symbol></svg>
+</body>
+</html>

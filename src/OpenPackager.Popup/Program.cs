@@ -46,7 +46,7 @@ internal static class Program
     {
         var installation = Installation.Read(Console.OpenStandardInput());
         var settings = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(folder, "settings.json")), Json.Default.WarningSettings)!;
-        var computer = new Computer(folder, new() { Settings = settings, ProductName = installation.ProductName, ProductVersion = installation.ProductVersion });
+        var computer = new Computer(folder, new() { Settings = settings, ProductName = installation.ProductName, ProductVersion = installation.ProductVersion }, state => LaterInstallation.WriteState(installation.Key, state));
         var outcome = Decision.Make(settings, LaterInstallation.ReadState(installation.Key), installation.ProductCode, computer);
         var resumed = installation[Installation.ResumeProperty].Length > 0;
         if (outcome.Install)
@@ -101,8 +101,8 @@ internal static class Program
         return new()
         {
             ProductName = question.ProductName, Version = question.ProductVersion, ProductIcon = Picture("Icon"), CompanyLogo = Picture("Logo"),
-            Accent = settings.Accent, Action = settings.Action, Icon = settings.Icon, Minutes = settings.Minutes, CanDelay = question.CanDelay,
-            ContinuesByItself = settings.WhenTimeIsUp == WarningFallback.Continue || (settings.CanDelay && !question.CanDelay),
+            Accent = settings.Accent, Action = settings.Action, Icon = settings.Icon, Minutes = settings.Minutes, DaysLeft = question.DaysLeft,
+            ContinuesByItself = settings.WhenTimeIsUp == WarningFallback.Continue || (settings.CanDelay && question.DaysLeft == 0),
             Message = settings.Message,
             Programs = RunningPrograms.Find(settings.ProgramNames)
         };

@@ -47,6 +47,48 @@ public class MsiTests
         Assert.Equal(disabled ? 1 : 3, button.Int("Attributes"));
     }
 
+    [Theory]
+    [InlineData("https://example.com/a?b=1", "https://example.com/a?b=1", "")]
+    [InlineData("https://[SERVER]/start", "https://", "[SERVER]/start")]
+    [InlineData(@"C:\Tools\[int]\[ProductName].exe", @"C:\Tools\[int]\", "[ProductName].exe")]
+    [InlineData("[SystemFolder]notepad.exe", null, "[SystemFolder]notepad.exe")]
+    public async Task A_shortcut_to_an_address_fills_in_properties(string target, string? stored, string rest)
+    {
+        using var sample = new Sample();
+        sample.Project.Properties.Add(new() { Id = "SERVER", Name = "SERVER", Value = "example.com" });
+        sample.Project.Shortcuts.Add(new() { Id = "web", Name = "Web", DirectoryId = sample.Project.GetOrAddDirectory("ProgramMenuFolder").Id, CustomTarget = target });
+        using var document = MsiDocument.Open(await Build(sample));
+        Assert.Equal(stored, document.Database.ReadTable("Property").SingleOrDefault(r => r.Text("Property") == "ShortcutTarget_web")?.Text("Value"));
+        Assert.Equal((stored is null ? "" : "[ShortcutTarget_web]") + rest, document.Database.ReadTable("Shortcut").Single(r => r.Text("Shortcut") == "web").Text("Target"));
+        Assert.Equal(target, document.Model.Shortcuts.Single(s => s.Id == "web").CustomTarget);
+        Assert.DoesNotContain(document.Model.Properties, p => p.Name.StartsWith("ShortcutTarget_"));
+    }
+
+    [Fact]
+    public void The_output_folder_can_name_the_version()
+    {
+        using var sample = new Sample();
+        (sample.Project.Output.Folder, sample.Project.Output.FileName) = (@"dist\${Name}\${Version}", "${Name}");
+        Assert.Equal(Path.Combine(sample.Folder, @"dist\Contoso Notes\1.2.3\Contoso Notes.msi"), OutputPaths.For(sample.Project, sample.Paths, PackageFormats.Msi));
+    }
+
+    [Fact]
+    public async Task A_package_can_be_closed_while_its_tables_are_being_updated()
+    {
+        using var sample = new Sample();
+        var path = Path.Combine(sample.Folder, "closing.msi");
+        MsiBuilder.BuildPreview(sample.Project, sample.Paths, path);
+        for (var i = 0; i < 25; i++)
+        {
+            var document = MsiDocument.Open(path);
+            document.Model.Product.Name = $"Name {i}";
+            var updating = Task.Run(() => { try { while (true) { document.Synchronize(); _ = document.Database.ReadTable("Property"); } } catch (ObjectDisposedException) { } }, TestContext.Current.CancellationToken);
+            await Task.Delay(i * 3, TestContext.Current.CancellationToken);
+            document.Dispose();
+            await updating.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public async Task Failures_bring_everything_back()
     {

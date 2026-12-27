@@ -21,6 +21,8 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'av_libglesv2' or '%(Extension)' == '.pdb'" />
     </ItemGroup>
   </Target>
+  <!-- Only named as text, so trimming would leave out the font. -->
+  <ItemGroup><TrimmerRootAssembly Include="Avalonia.Fonts.Inter" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenPackager.Popup.Ui\OpenPackager.Popup.Ui.csproj" />
     <PackageReference Include="Avalonia.Win32" />

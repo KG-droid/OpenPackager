@@ -27,6 +27,16 @@ You can change everything later. Nothing is installed on your computer until you
 - A star next to the name means there are changes you have not saved. They are also copied as you work, so a crash does not lose them.
 - Undo with Ctrl+Z, redo with Ctrl+Y, save with Ctrl+S, and press F5 to go to Build.
 
+### Variables
+
+Boxes with **{x}** at the end can hold text that is filled in later, such as the product name. Press **{x}** or Ctrl+Space, or type `[`. On the Build and Distribute pages, type `$` instead. A list opens with what works in that box. Keep typing to search it, choose with the arrow keys, and press Enter.
+
+- The variable then stands in the text as one piece. Backspace removes all of it. Hold the mouse over it to see what it is.
+- You can also type or paste one as it is saved: `[ProductName]`, or `${Name}` on the Build page. Text that OpenPackager does not know stays as you typed it.
+- Setup fills in `[...]` on the computer where it runs. `[%NAME]` is an environment variable there. To write a square bracket itself, type `[\[]` or `[\]]`.
+- `${...}` is filled in while building. There, `${NAME}` can also be an environment variable, for example the number of a build on a server.
+- An MSIX has no setup that could fill anything in. Only `[INSTALLDIR]` in a registry value works there.
+
 ### When something goes wrong
 
 If an error happens that OpenPackager did not expect, it stays open and tells you. What you did last may be incomplete, so look at it before you save. **Copy details** puts everything about the error on the clipboard. The same details are in `errors.txt` in `%LOCALAPPDATA%\OpenPackager`. That file stays on your computer: OpenPackager never sends it anywhere.
@@ -139,13 +149,13 @@ Adds fonts for every program on the computer. Choose .ttf, .otf, .ttc or .fon fi
 
 Choose a root and a key on the left, then press **Add value**. If you already have the values on your computer, export them with Registry Editor and press **Import**, or drop the .reg file on the page.
 
-- A value can contain text such as `[INSTALLDIR]`. Setup replaces it with the real folder.
+- A value can contain variables such as `[INSTALLDIR]`. Type `[` to choose one. Setup replaces it with the real folder.
 - HKEY_CURRENT_USER only reaches the person who installs. For everyone, use HKEY_LOCAL_MACHINE.
 - **Keep when uninstalling** leaves the value behind on purpose.
 
 ## Shortcuts <!-- shortcuts -->
 
-Press **Add shortcut**, choose where it goes under **Place** and what it starts under **Opens**. To open a web page or a file that is not in the package, type it under **Or opens this instead**.
+Press **Add shortcut**, choose where it goes under **Place** and what it starts under **Opens**. To open a web page or a file that is not in the package, type it under **Or opens this instead**. Both that and the arguments can contain variables, for example `https://[SERVER]/start`.
 
 To start your program when people sign in, press **Start when people sign in**. It adds a shortcut to the Startup folder. People can turn it off in Task Manager. If the program needs administrator rights, or should start without anyone signed in, use **Scheduled tasks** or **Services** instead.
 
@@ -263,12 +273,18 @@ Together with the **User warning**, people are asked first: the message appears 
 Tools such as Intune install an MSI in the background, as SYSTEM. If that would cut off a call or close a program, warn the person at the computer first. The message appears before anything changes, and they can go ahead or delay it.
 
 1. Press **Warn people first** and write the message. Select some text to make it bold or italic, or to give it another size or colour. You see it as it will look.
-2. Set how many **minutes** there are to answer, and whether people can **delay it until later the same day**. Otherwise there is only the countdown.
+2. Set how many **minutes** there are to answer, and whether people can **delay it until later the same day**, and on how many days in a row. Otherwise there is only the countdown.
 3. Under **Programs it affects**, name programs such as `teams.exe`. The message shows the ones that are running. It can stay away when none is, and close them when the installation starts.
-4. Under **Look**, choose your logo and a colour. **Company look** remembers them for the next warning.
+4. Under **Look**, choose your company's logo and a colour. **Company look** remembers them for the next warning. The **app logo** beside the name is the logo of the package, unless you choose another one here.
 5. Look at the preview, or press **Try it** to see the real message in the corner of your screen.
 
-**Later** lets people choose a later time on the same day. The MSI then ends with exit code 1602 and keeps a copy of itself on the computer. A scheduled task named `OpenPackager\` and the product starts it again at that time, and the message comes back. From the day after the first message on, only the countdown is left. The installation then also goes ahead when nobody can answer, whatever you chose for that.
+The message looks the same as the one of Suite Creator, so with the same logo and colour people see one message from your organisation, whichever tool made the package.
+
+**Later** opens a clock to choose a later time on the same day, but never another day. The MSI then ends with exit code 1602 and keeps a copy of itself on the computer. A scheduled task named `OpenPackager\` and the product starts it again at that time, and the message comes back.
+
+The next day they can delay it again, until the number of days runs out. The days count from the first message, whether people delay it, ignore it or turn the computer off while it is open. Pointing at **Later** shows how many are left, and on the last day **Later** first says that it is the last. After that day, only the countdown is left, and the installation also goes ahead when nobody can answer, whatever you chose for that.
+
+If nobody answers, **When the time is up** decides. The installation starts, or it stops and people are asked again another time, as long as there are days left. A message that was cut off when the computer was turned off comes back at the next try, and if it had been delayed before, a minute after someone signs in.
 
 **When nobody can answer** says what to do when nobody is signed in, the screen is locked or Windows is still being set up. **Stop, and try again later** also ends with 1602, and leaves the next try to the tool that started the MSI.
 
@@ -385,7 +401,7 @@ If SignTool is missing, press **Download from nuget.org**. It comes from Microso
 
 ## Build <!-- build -->
 
-Choose what to create and where, then press **Build**.
+Choose what to create and where, then press **Build**. Type `$` in the file name or the folder to insert the product name, version or architecture, for example to give every version its own folder.
 
 - **Problems** lists what is wrong. Errors stop the build. Warnings do not, but read them once. Press one to go to it.
 - **Test** installs the package in Windows Sandbox or in your own Hyper-V virtual machine, not on this computer. Try this before you give a package to anyone.

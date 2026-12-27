@@ -18,12 +18,13 @@ internal static class AccessibleNames
         Control.LoadedEvent.AddClassHandler<TreeViewItem>(Name);
         Control.LoadedEvent.AddClassHandler<TextBox>(Box);
         Control.LoadedEvent.AddClassHandler<ComboBox>(Box);
+        Control.LoadedEvent.AddClassHandler<VariableTextBox>(Box);
     }
 
     /// <summary>A box that is not alone in its field, or has none.</summary>
     private static void Box(Control box, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(AutomationProperties.GetName(box)) && (box.FindAncestorOfType<Field>()?.Label ?? (box as TextBox)?.PlaceholderText) is { Length: > 0 } name) AutomationProperties.SetName(box, name);
+        if (string.IsNullOrEmpty(AutomationProperties.GetName(box)) && (box.FindAncestorOfType<Field>()?.Label ?? (box as TextBox)?.PlaceholderText ?? (box as VariableTextBox)?.PlaceholderText) is { Length: > 0 } name) AutomationProperties.SetName(box, name);
     }
 
     private static void Name(Control control, RoutedEventArgs e)

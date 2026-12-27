@@ -137,6 +137,8 @@ public sealed partial class TablesPage(WorkspaceViewModel workspace) : PageViewM
             ReadTables();
             SelectWanted();
         }
+        // The package was closed meanwhile, so nobody looks at this page any more.
+        catch (ObjectDisposedException) { }
         catch (Exception ex) when (ex is BuildException or IOException or MsiException or DllNotFoundException or UnauthorizedAccessException or ArgumentException or FormatException)
         {
             Problem = ex.Message + (ex is BuildException { Diagnostics: { Count: > 0 } d } ? "\n" + string.Join('\n', d.Where(x => x.Severity == Severity.Error).Select(x => x.Message)) : "");

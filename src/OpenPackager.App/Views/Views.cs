@@ -39,6 +39,7 @@ namespace OpenPackager.App.Views
                 UpdateLayout();
             }
             field.BringIntoView();
+            if (field.GetVisualDescendants().OfType<VariableTextBox>().FirstOrDefault(b => b is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) is { } variables) { variables.FocusAll(); return; }
             if ((field.GetVisualDescendants().OfType<RichTextBox>().FirstOrDefault() ?? field.GetVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true })) is not { } box) return;
             box.Focus(NavigationMethod.Tab);
             if (box is TextBox text) text.SelectAll();

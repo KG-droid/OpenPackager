@@ -25,6 +25,7 @@ public sealed partial class UserWarningPage : PageViewModel
 
     public UserWarning Settings => Model.Warning;
     public decimal MaxMinutes => UserWarning.MaxMinutes;
+    public decimal MaxDays => UserWarning.MaxDays;
     /// <summary>What the administrator chose for everyone.</summary>
     private CompanySettings shared = ReadShared();
     private static CompanySettings ReadShared() { try { return CompanySettings.Shared; } catch (BuildException) { return new(); } }
@@ -52,6 +53,12 @@ public sealed partial class UserWarningPage : PageViewModel
     }
     [RelayCommand] private void TurnOn() => IsOn = true;
     [RelayCommand] private void RemoveLogo() => (Settings.LogoPath, Settings.LogoInPackage) = ("", false);
+    [RelayCommand] private void RemoveAppLogo() => (Settings.AppLogoPath, Settings.AppLogoInPackage) = ("", false);
+    public bool HasAppLogo => Settings.AppLogoInPackage || Settings.AppLogoPath.Length > 0;
+    public string AppLogoText => Settings.AppLogoPath.Length > 0 ? "" : Settings.AppLogoInPackage ? "This package has its own logo for the message. Choose a file to replace it."
+        : Content.ProductIcon is not null ? "This is the logo of the package. Choose a file to show another one here." : "The package has no logo yet. Choose one here for the message only, or on the Logo page for everything.";
+    public bool HasAppLogoText => AppLogoText.Length > 0;
+    [RelayCommand] private void OpenLogo() => Workspace.NavigateTo("logo");
     /// <summary>The logo came with the opened package, and nothing replaces it.</summary>
     public bool KeepsLogo => Settings.LogoInPackage && Settings.LogoPath.Length == 0;
     public bool HasLogo => Settings.LogoInPackage || Settings.LogoPath.Length > 0;
@@ -76,7 +83,7 @@ public sealed partial class UserWarningPage : PageViewModel
     /// <summary>What the card shows. Replaced when anything it shows changes.</summary>
     [ObservableProperty] public partial WarningContent Content { get; private set; }
     [ObservableProperty] public partial bool OnDark { get; set; }
-    /// <summary>Shows the message as it is on the next day.</summary>
+    /// <summary>Shows the message as it is when it cannot be delayed any more.</summary>
     [ObservableProperty] public partial bool LastTime { get; set; }
     public bool CanDelay => Settings.CanDelay;
 
@@ -87,10 +94,12 @@ public sealed partial class UserWarningPage : PageViewModel
 
     private void Refresh()
     {
-        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasLogo), nameof(HasPrograms), nameof(HasOwnPrograms), nameof(ClosingText), nameof(SelectedIcon), nameof(CanDelay), nameof(CanChangeLogo), nameof(CanChangeAccent), nameof(CompanyText), nameof(HasCompanyText)]) OnPropertyChanged(name);
+        foreach (var name in (string[])[nameof(IsOn), nameof(KeepsLogo), nameof(HasAppLogo), nameof(HasLogo), nameof(HasPrograms), nameof(HasOwnPrograms), nameof(ClosingText), nameof(SelectedIcon), nameof(CanDelay), nameof(CanChangeLogo), nameof(CanChangeAccent), nameof(CompanyText), nameof(HasCompanyText)]) OnPropertyChanged(name);
         var next = MakeContent();
         // A list is only equal to itself, so the programs are compared one by one.
         if (next with { Programs = Content.Programs } != Content || !next.Programs.SequenceEqual(Content.Programs)) Content = next;
+        OnPropertyChanged(nameof(AppLogoText));
+        OnPropertyChanged(nameof(HasAppLogoText));
     }
 
     /// <summary>Whether a build replaces the look of this one with the administrator's.</summary>
@@ -101,13 +110,18 @@ public sealed partial class UserWarningPage : PageViewModel
     {
         ProductName = Model.Product.Name, Version = Model.Product.Version, Accent = TakesShared && shared.HasAccent ? shared.Accent : Settings.Accent, Action = Settings.Action, Icon = Settings.Icon, Minutes = Settings.Minutes,
         Message = Settings.Message,
-        ProductIcon = Picture(Model.Product.IconPath) ?? Picture(Model.Msix.LogoPath) ?? (Workspace.Document is MsiDocument msi && Model.Product.IconPath.Length == 0 ? Picture(msi.ExtractIcon() ?? "") : null),
-        CompanyLogo = Picture(SharedLogo() is { Length: > 0 } logo ? logo : Settings.LogoPath),
+        ProductIcon = Settings.AppLogoPath.Length > 0 ? Picture(Settings.AppLogoPath) : Settings.AppLogoInPackage ? InPackage(false) : Picture(Model.Product.IconPath) ?? Picture(Model.Msix.LogoPath) ?? (Workspace.Document is MsiDocument msi && Model.Product.IconPath.Length == 0 ? Picture(msi.ExtractIcon() ?? "") : null),
+        CompanyLogo = Picture(SharedLogo() is { Length: > 0 } logo ? logo : Settings.LogoPath) ?? (KeepsLogo ? InPackage(true) : null),
         ContinuesByItself = Settings.WhenTimeIsUp == WarningFallback.Continue || (CanDelay && LastTime),
-        CanDelay = CanDelay && !LastTime,
+        DaysLeft = CanDelay && !LastTime ? Math.Max(1, Settings.DaysToDelay) : 0,
         Programs = [.. ProjectResolver.Split(Settings.Programs).Concat(Closing).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => new AffectedProgram(p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p[..^4] : p, null))]
     };
 
+    private Bitmap? InPackage(bool company)
+    {
+        var key = company ? "|company" : "|app";
+        return pictures.TryGetValue(key, out var known) ? known : pictures[key] = (Workspace.Document as MsiDocument)?.ExtractWarningLogo(company) is { } path ? Picture(path) : null;
+    }
     private readonly Dictionary<string, Bitmap?> pictures = [];
     private Bitmap? Picture(string path)
     {

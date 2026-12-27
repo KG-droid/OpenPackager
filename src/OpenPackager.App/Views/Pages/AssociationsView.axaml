@@ -14,7 +14,7 @@
         <c:Field Label="Extension" Hint="Without the dot."><TextBox Text="{Binding Types.Selected.Extension}" PlaceholderText="contoso" /></c:Field>
         <c:Field Label="Description" Hint="Shown as the file type in Explorer."><TextBox Text="{Binding Types.Selected.Description}" /></c:Field>
         <c:Field Label="Opens with"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Types.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
-        <c:Field Label="Arguments" Hint="%1 is the file that was opened." IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Types.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Arguments" Hint="%1 is the file that was opened. Only an MSI fills in variables." IsVisible="{Binding Workspace.ShowMsi}"><c:VariableTextBox Use="Installed" Text="{Binding Types.Selected.Arguments}" /></c:Field>
         <c:Field Label="Content type"><TextBox Text="{Binding Types.Selected.ContentType}" PlaceholderText="application/x-contoso" /></c:Field>
         <c:Field Label="ProgID" IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Types.Selected.ProgId}" PlaceholderText="Made from the product name" /></c:Field>
         <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Types.Selected.FeatureId}" PlaceholderText="" /></c:Field>
@@ -34,7 +34,7 @@
         <c:Field Label="Link starts with" Hint="Lowercase, without the colon."><TextBox Text="{Binding Links.Selected.Scheme}" PlaceholderText="contoso" /></c:Field>
         <c:Field Label="Description"><TextBox Text="{Binding Links.Selected.Description}" /></c:Field>
         <c:Field Label="Opens with"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Links.Selected.FileId}" PlaceholderText="Choose a program" /></c:Field>
-        <c:Field Label="Arguments" Hint="%1 is the whole link." IsVisible="{Binding Workspace.ShowMsi}"><TextBox Text="{Binding Links.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Arguments" Hint="%1 is the whole link. Only an MSI fills in variables." IsVisible="{Binding Workspace.ShowMsi}"><c:VariableTextBox Use="Installed" Text="{Binding Links.Selected.Arguments}" /></c:Field>
         <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Links.Selected.FeatureId}" PlaceholderText="" /></c:Field>
       </StackPanel>
     </c:ListDetail.Detail>

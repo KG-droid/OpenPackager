@@ -19,13 +19,13 @@
 
           <Border Classes="card"><StackPanel Spacing="16">
             <TextBlock Classes="section" Text="Message" />
-            <c:Field Label="Text" Hint="Can contain [ProductName] and [ProductVersion]."><c:RichTextEditor Name="Editor" Markup="{Binding Settings.Message}" /></c:Field>
+            <c:Field Label="Text" Hint="Type [ to insert the name or version of the product."><c:RichTextEditor Name="Editor" Markup="{Binding Settings.Message}" /></c:Field>
             <Grid ColumnDefinitions="*,14,*">
               <c:Field Label="What happens, in a word" Hint="Such as Update, Installation or Removal."><TextBox Text="{Binding Settings.Action}" /></c:Field>
               <c:Field Grid.Column="2" Label="Icon">
                 <ComboBox ItemsSource="{Binding Icons}" SelectedItem="{Binding SelectedIcon}">
                   <ComboBox.ItemTemplate><DataTemplate DataType="vm:UserWarningPage+IconChoice"><StackPanel Orientation="Horizontal" Spacing="9">
-                    <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="{Binding Shape}" Stroke="{DynamicResource Op.Text}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                    <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="{Binding Shape}" Fill="{DynamicResource Op.Text}" /></Canvas></Viewbox>
                     <TextBlock Text="{Binding Name}" />
                   </StackPanel></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
@@ -36,10 +36,8 @@
           <Border Classes="card"><StackPanel Spacing="16">
             <TextBlock Classes="section" Text="Time and delay" />
             <c:Field Label="Minutes to answer"><NumericUpDown Minimum="1" Maximum="{Binding MaxMinutes}" FormatString="0" Value="{Binding Settings.Minutes}" /></c:Field>
-            <StackPanel Spacing="2">
-              <CheckBox Content="People can delay it until later the same day" IsChecked="{Binding Settings.CanDelay}" />
-              <TextBlock Classes="muted" FontSize="12" Margin="28,0,0,0" Text="From the next day on, there is only the countdown, and the installation goes ahead." />
-            </StackPanel>
+            <CheckBox Content="People can delay it until later the same day" IsChecked="{Binding Settings.CanDelay}" />
+            <c:Field Label="On how many days" IsVisible="{Binding CanDelay}" Hint="Each day they can only choose a time on that day. When they are asked again the next day, they can delay it again, until the days run out. Then there is only the countdown, and the installation goes ahead."><NumericUpDown Minimum="1" Maximum="{Binding MaxDays}" FormatString="0" Value="{Binding Settings.DaysToDelay}" /></c:Field>
             <c:Field Label="When the time is up"><ComboBox ItemsSource="{x:Static s:Text.WarningFallbacks}" SelectedItem="{Binding Settings.WhenTimeIsUp}" /></c:Field>
             <TextBlock Classes="muted" FontSize="12" Text="Windows installs one MSI at a time, so others wait while the message is open. Keep the time short." />
           </StackPanel></Border>
@@ -50,10 +48,16 @@
               <TextBlock Classes="section" Text="Look" VerticalAlignment="Center" />
             </DockPanel>
             <TextBlock Classes="muted" Text="{Binding CompanyText}" IsVisible="{Binding HasCompanyText}" TextWrapping="Wrap" />
+            <StackPanel Spacing="6">
+              <c:Field Label="App logo" Hint="Shown at the top, beside the name.">
+                <DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Reset" ToolTip.Tip="Back to the logo of the package" Command="{Binding RemoveAppLogoCommand}" IsVisible="{Binding HasAppLogo}" /><c:PathBox Value="{Binding Settings.AppLogoPath}" Kind="{x:Static s:FileKind.Image}" /></DockPanel>
+              </c:Field>
+              <DockPanel IsVisible="{Binding HasAppLogoText}"><Button DockPanel.Dock="Right" Classes="link" Content="Logo page" Command="{Binding OpenLogoCommand}" VerticalAlignment="Center" Margin="12,0,0,0" /><TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding AppLogoText}" /></DockPanel>
+            </StackPanel>
             <c:Field IsEnabled="{Binding CanChangeLogo}" Label="Company logo" Hint="Shown on a tab at the side. Without a logo there is no tab.">
               <DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Remove" Command="{Binding RemoveLogoCommand}" IsVisible="{Binding HasLogo}" /><c:PathBox Value="{Binding Settings.LogoPath}" Kind="{x:Static s:FileKind.Image}" /></DockPanel>
             </c:Field>
-            <TextBlock Classes="muted" FontSize="12" IsVisible="{Binding KeepsLogo}" Text="This package has a logo already, which the preview does not show. Choose a file to replace it." />
+            <TextBlock Classes="muted" FontSize="12" IsVisible="{Binding KeepsLogo}" Text="This package has a logo already. Choose a file to replace it." />
             <c:Field IsEnabled="{Binding CanChangeAccent}" Label="Colour" Hint="Such as #255FD9."><DockPanel><c:ReadableColorPicker DockPanel.Dock="Right" Margin="6,0,0,0" AutomationProperties.Name="Choose a colour" Color="{Binding Settings.Accent, Converter={x:Static s:Text.ColorText}}" /><TextBox Classes="mono" Text="{Binding Settings.Accent}" /></DockPanel></c:Field>
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Settings.Accent, Converter={x:Static s:Text.HardToSee}}" Text="This colour is hard to see on a light or on a dark message. The ones to choose from are not." />
             <ItemsControl IsEnabled="{Binding CanChangeAccent}" ItemsSource="{x:Static s:Text.Accents}">
@@ -93,7 +97,7 @@
           </DockPanel>
           <WrapPanel DockPanel.Dock="Bottom" Margin="16,8">
             <CheckBox Content="Dark" IsChecked="{Binding OnDark}" Margin="0,0,20,0" />
-            <CheckBox Content="On the next day" IsChecked="{Binding LastTime}" IsVisible="{Binding CanDelay}" />
+            <CheckBox Content="When the days run out" IsChecked="{Binding LastTime}" IsVisible="{Binding CanDelay}" />
           </WrapPanel>
           <ThemeVariantScope Name="Scope"><Border Background="{DynamicResource Op.Shell}"><ScrollViewer HorizontalScrollBarVisibility="Auto"><p:WarningCard Name="Card" HorizontalAlignment="Center" VerticalAlignment="Center" /></ScrollViewer></Border></ThemeVariantScope>
         </DockPanel>

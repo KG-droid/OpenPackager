@@ -23,7 +23,7 @@ public sealed record WarningContent
     public int Minutes { get; init; } = 15;
     /// <summary>Whether the installation goes ahead when nobody answers. Otherwise it stops and asks again another time.</summary>
     public bool ContinuesByItself { get; init; } = true;
-    /// <summary>Whether a later time on the same day can be chosen.</summary>
-    public bool CanDelay { get; init; }
+    /// <summary>On how many days a later time on the same day can still be chosen, with today. None when it is 0.</summary>
+    public int DaysLeft { get; init; }
     public IReadOnlyList<AffectedProgram> Programs { get; init; } = [];
 }

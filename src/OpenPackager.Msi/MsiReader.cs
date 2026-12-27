@@ -86,9 +86,10 @@ public static class MsiReader
             else item.CustomTarget = target;
             item.ImportedTarget = target;
             // An address or path this program stored in a property.
-            if (target == $"[{MsiGenerator.ShortcutTargetPrefix}{item.Id}]" && project.Properties.FirstOrDefault(p => p.Name == target[1..^1]) is { } stored)
+            var prefix = $"[{MsiGenerator.ShortcutTargetPrefix}{item.Id}]";
+            if (target.StartsWith(prefix, StringComparison.Ordinal) && project.Properties.FirstOrDefault(p => p.Name == prefix[1..^1]) is { } stored)
             {
-                item.CustomTarget = stored.Value; // Also clears ImportedTarget, so the property is written again.
+                item.CustomTarget = stored.Value + target[prefix.Length..]; // Also clears ImportedTarget, so the property is written again.
                 project.Properties.Remove(stored);
             }
             item.ImportedIcon = r.TextOrNull("Icon_");

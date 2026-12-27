@@ -38,7 +38,9 @@ public static class ProjectSerializer
     public static string SerializeWarning(UserWarning warning, IReadOnlyList<string> closing)
     {
         var json = JsonSerializer.SerializeToNode(warning, Compact)!.AsObject();
-        foreach (var name in (string[])[nameof(UserWarning.Enabled), nameof(UserWarning.LogoPath), nameof(UserWarning.LogoInPackage)]) json.Remove(name);
+        foreach (var name in (string[])[nameof(UserWarning.Enabled), nameof(UserWarning.LogoPath), nameof(UserWarning.LogoInPackage), nameof(UserWarning.AppLogoPath), nameof(UserWarning.AppLogoInPackage)]) json.Remove(name);
+        // Tells a logo that was chosen from the icon of the package, which follows the package.
+        if (warning.AppLogoPath.Length > 0 || warning.AppLogoInPackage) json[nameof(UserWarning.AppLogoInPackage)] = true;
         if (closing.Count > 0) json["AlsoCloses"] = string.Join("; ", closing);
         return json.ToJsonString(Compact);
     }
@@ -46,7 +48,13 @@ public static class ProjectSerializer
     /// <summary>Null when the text is not from us.</summary>
     public static UserWarning? DeserializeWarning(string json)
     {
-        try { return JsonSerializer.Deserialize<UserWarning>(json, Compact); }
+        try
+        {
+            var warning = JsonSerializer.Deserialize<UserWarning>(json, Compact);
+            // Packages from before there was a number of days can only be delayed on the first one.
+            if (warning is not null && !json.Contains($"\"{nameof(UserWarning.DaysToDelay)}\":", StringComparison.Ordinal) && !json.Contains("\"DelayDays\":", StringComparison.Ordinal)) warning.DaysToDelay = 1;
+            return warning;
+        }
         catch (JsonException) { return null; }
     }
 

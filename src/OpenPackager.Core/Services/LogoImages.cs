@@ -167,6 +167,16 @@ public static class LogoImages
         return stream.ToArray();
     }
 
+    /// <summary>A small PNG of any picture that can be a logo. The name says what the content is, so a different picture is seen as a change.</summary>
+    public static string PreparePicture(string path, string folder)
+    {
+        var picture = Path.Combine(folder, $"picture_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))[..16]}.png");
+        if (File.Exists(picture)) return picture;
+        using var source = Load(path);
+        File.WriteAllBytes(picture, Render(source, 128, 128));
+        return picture;
+    }
+
     /// <summary>Gives an MSI an icon file: its own, one made from the picture chosen as icon, or one made from the logo.</summary>
     /// <param name="project">A resolved project. Its icon path is replaced when an icon had to be made.</param>
     public static void PrepareIcon(Models.PackageProject project, string folder)

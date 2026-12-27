@@ -72,8 +72,8 @@
                 <TextBlock Classes="section" Text="Page" VerticalAlignment="Center" />
               </DockPanel>
               <CheckBox Content="Show this page" IsChecked="{Binding Page.IsShown}" IsVisible="{Binding CanHide}" />
-              <c:Field Label="Heading"><TextBox Text="{Binding Page.Title}" /></c:Field>
-              <c:Field Label="Text"><TextBox Text="{Binding Page.Text}" TextWrapping="Wrap" MinHeight="70" /></c:Field>
+              <c:Field Label="Heading"><c:VariableTextBox Use="Wizard" Text="{Binding Page.Title}" /></c:Field>
+              <c:Field Label="Text"><c:VariableTextBox Use="Wizard" Text="{Binding Page.Text}" TextWrapping="Wrap" MinHeight="70" /></c:Field>
               <c:Field Label="Licence file" Hint="An .rtf or .txt file. People must accept it to continue." IsVisible="{Binding IsLicense}"><c:PathBox Value="{Binding Msi.LicensePath}" Kind="{x:Static s:FileKind.License}" /></c:Field>
               <StackPanel Spacing="10" IsVisible="{Binding IsFeatures}">
                 <TextBlock Classes="muted" Text="Lists the features of your package. It appears when there are at least two." />
@@ -81,7 +81,7 @@
               </StackPanel>
               <StackPanel Spacing="16" IsVisible="{Binding IsFinish}">
                 <c:Field Label="Offer to start"><c:ChoiceBox ItemsSource="{Binding RunChoices}" Value="{Binding Design.RunFileId}" /></c:Field>
-                <c:Field Label="Check box text" IsVisible="{Binding Design.RunFileId.Length}"><TextBox Text="{Binding Design.RunText}" /></c:Field>
+                <c:Field Label="Check box text" IsVisible="{Binding Design.RunFileId.Length}"><c:VariableTextBox Use="Wizard" Text="{Binding Design.RunText}" /></c:Field>
                 <CheckBox Content="Ticked to begin with" IsChecked="{Binding Design.RunByDefault}" IsVisible="{Binding Design.RunFileId.Length}" />
               </StackPanel>
               <StackPanel Spacing="16" IsVisible="{Binding IsQuestionPage}">
@@ -101,7 +101,7 @@
                 <c:Field Label="When to show it"><c:ChoiceBox ItemsSource="{Binding ConditionChoices}" Value="{Binding SkipCondition}" /></c:Field>
                 <Expander Header="Custom condition" HorizontalAlignment="Stretch"><c:Field Label="Show the page"><c:ConditionBox Use="Page" Value="{Binding Page.Condition}" /></c:Field></Expander>
               </StackPanel>
-              <TextBlock Classes="muted" FontSize="12" Text="Texts can contain properties such as [ProductName]." />
+              <TextBlock Classes="muted" FontSize="12" Text="Type [ to insert the product name, an answer or another variable." />
             </StackPanel>
 
             <StackPanel Spacing="16" IsVisible="{Binding IsQuestion}">
@@ -114,7 +114,7 @@
                 <Button Classes="link" Content="Back to page" VerticalAlignment="Center" Command="{Binding BackToPageCommand}" />
               </DockPanel>
               <c:Field Label="Type"><ComboBox ItemsSource="{x:Static s:Text.QuestionKinds}" SelectedItem="{Binding SelectedQuestion.Kind}" /></c:Field>
-              <c:Field Label="Text"><TextBox Text="{Binding SelectedQuestion.Label}" TextWrapping="Wrap" /></c:Field>
+              <c:Field Label="Text"><c:VariableTextBox Use="Wizard" Text="{Binding SelectedQuestion.Label}" TextWrapping="Wrap" /></c:Field>
               <StackPanel Spacing="16" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.IsNot}, ConverterParameter=Text, FallbackValue=False}">
                 <c:Field Label="Choices" Hint="One per line. To store something other than the text, write: Text shown | value" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.Is}, ConverterParameter='RadioButtons|DropDown', FallbackValue=False}"><TextBox Text="{Binding SelectedQuestion.Choices}" AcceptsReturn="True" MinHeight="80" /></c:Field>
                 <c:Field Label="Starting value" IsVisible="{Binding SelectedQuestion.Kind, Converter={x:Static s:Text.IsNot}, ConverterParameter=CheckBox, FallbackValue=False}"><TextBox Text="{Binding SelectedQuestion.DefaultValue}" /></c:Field>
@@ -138,7 +138,7 @@
               <c:Field Label="Side picture" Hint="BMP or JPEG, about 164 x 312 pixels. Shown on the first and last page."><c:PathBox Value="{Binding Design.SideImagePath}" Kind="{x:Static s:FileKind.SetupImage}" /></c:Field>
               <c:Field Label="Logo" Hint="Square BMP or JPEG on white. Shown at the top right of the other pages."><c:PathBox Value="{Binding Design.LogoPath}" Kind="{x:Static s:FileKind.SetupImage}" /></c:Field>
               <c:Field Label="Font" Hint="Use one that every Windows computer has."><TextBox Text="{Binding Design.FontName}" /></c:Field>
-              <c:Field Label="Window title"><TextBox Text="{Binding Design.WindowTitle}" /></c:Field>
+              <c:Field Label="Window title"><c:VariableTextBox Use="Wizard" Text="{Binding Design.WindowTitle}" /></c:Field>
               <Grid ColumnDefinitions="*,14,*" RowDefinitions="Auto,14,Auto,14,Auto">
                 <c:Field Label="Next button"><TextBox Text="{Binding Design.NextText}" /></c:Field>
                 <c:Field Grid.Column="2" Label="Back button"><TextBox Text="{Binding Design.BackText}" /></c:Field>

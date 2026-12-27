@@ -4,6 +4,7 @@ using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using OpenPackager.App.Services;
 using OpenPackager.Popup.Ui;
 using System.Text;
 
@@ -65,8 +66,17 @@ public partial class RichTextEditor : UserControl
         NoColour.Click += (_, _) => ApplyStyle(s => s with { Color = null });
         Plain.Click += (_, _) => ApplyStyle(_ => default);
 
+        Variables = VariableList.Attach(Box, () => ConditionBox.GetWorkspace(this) is { } workspace ? ProjectVariables.For(workspace, VariableUse.Message) : VariableSet.None);
+        Insert.Click += (_, _) =>
+        {
+            Box.Focus();
+            if (Variables.IsOpen) Variables.Close(); else Variables.Open();
+        };
+
         UpdateToolbar();
     }
+
+    public VariableList Variables { get; }
 
     public string? Markup
     {

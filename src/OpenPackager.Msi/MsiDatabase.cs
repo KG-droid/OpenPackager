@@ -38,6 +38,8 @@ public sealed class MsiException(uint code, string message) : Exception(message)
 public sealed class MsiDatabase : IDisposable
 {
     private readonly uint handle;
+    // Windows Installer crashes the program when a database is closed while another thread uses it.
+    private readonly Lock gate = new();
     private bool disposed;
 
     private MsiDatabase(uint handle, string path) { this.handle = handle; FilePath = path; }
@@ -51,10 +53,16 @@ public sealed class MsiDatabase : IDisposable
         return new MsiDatabase(handle, path);
     }
 
-    public void Commit() => Check(NativeMsi.Commit(handle), "Could not save the MSI database");
+    public void Commit()
+    {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
+        Check(NativeMsi.Commit(handle), "Could not save the MSI database");
+    }
 
     public void Dispose()
     {
+        using var guard = gate.EnterScope();
         if (disposed) return;
         disposed = true;
         NativeMsi.Close(handle);
@@ -64,6 +72,7 @@ public sealed class MsiDatabase : IDisposable
 
     public void Execute(string sql, params object?[] parameters)
     {
+        using var guard = gate.EnterScope();
         using var view = OpenView(sql);
         using var record = parameters.Length > 0 ? CreateRecord(parameters) : default;
         Check(NativeMsi.Execute(view.Value, record.Value), sql);
@@ -72,6 +81,7 @@ public sealed class MsiDatabase : IDisposable
     /// <summary>Runs a SELECT and returns each row's values as string, int, <see cref="StreamMarker"/> or null.</summary>
     public List<object?[]> Query(string sql, params object?[] parameters)
     {
+        using var guard = gate.EnterScope();
         using var view = OpenView(sql);
         using var parameterRecord = parameters.Length > 0 ? CreateRecord(parameters) : default;
         Check(NativeMsi.Execute(view.Value, parameterRecord.Value), sql);
@@ -100,6 +110,7 @@ public sealed class MsiDatabase : IDisposable
 
     public IReadOnlyList<MsiColumn> GetColumns(string table)
     {
+        using var guard = gate.EnterScope();
         using var view = OpenView($"SELECT * FROM {Quote(table)}");
         var names = GetColumnInfo(view.Value, 0);
         var types = GetColumnInfo(view.Value, 1);
@@ -109,6 +120,8 @@ public sealed class MsiDatabase : IDisposable
 
     public IReadOnlyList<string> GetPrimaryKeys(string table)
     {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         Check(NativeMsi.GetPrimaryKeys(handle, table, out var record), $"Could not read the keys of table '{table}'");
         using var _ = new Handle(record);
         return [.. Enumerable.Range(1, (int)NativeMsi.GetFieldCount(record)).Select(i => GetString(record, (uint)i))];
@@ -142,6 +155,7 @@ public sealed class MsiDatabase : IDisposable
     /// <summary>Inserts rows given in column order.</summary>
     public void Insert(string table, IReadOnlyList<MsiColumn> columns, IEnumerable<object?[]> rows)
     {
+        using var guard = gate.EnterScope();
         var sql = $"INSERT INTO {Quote(table)} ({string.Join(", ", columns.Select(c => Quote(c.Name)))}) VALUES ({string.Join(", ", columns.Select(_ => "?"))})";
         using var view = OpenView(sql);
         foreach (var row in rows)
@@ -155,10 +169,13 @@ public sealed class MsiDatabase : IDisposable
     /// <summary>Changes one non-key cell.</summary>
     public void Update(string table, IReadOnlyList<MsiColumn> columns, object?[] keys, string column, object? value)
     {
+        using var guard = gate.EnterScope();
         var where = Where(columns, keys, out var parameters);
         // MSI SQL cannot assign NULL through a parameter to every column type, but it accepts a null field in a record.
         if (value is StreamFile)
         {
+            // A row of just a name and a stream, such as in Binary, is made anew. Updating the stream alone does not work everywhere.
+            if (columns.Count == keys.Length + 1) { Delete(table, columns, keys); Execute("DELETE FROM `_Streams` WHERE `Name` = ?", $"{table}.{string.Join('.', keys)}"); Insert(table, columns, [[.. columns.Select(c => c.IsKey ? keys[columns.Where(k => k.IsKey).ToList().IndexOf(c)] : value)]]); return; }
             using var view = OpenView($"SELECT {Quote(column)} FROM {Quote(table)} WHERE {where}");
             using var key = CreateRecord(parameters);
             Check(NativeMsi.Execute(view.Value, key.Value), table);
@@ -201,6 +218,7 @@ public sealed class MsiDatabase : IDisposable
 
     private unsafe bool ExtractStream(string sql, string path, WorkProgress? meter, object?[] parameters)
     {
+        using var guard = gate.EnterScope();
         using var view = OpenView(sql);
         using var record = CreateRecord(parameters);
         Check(NativeMsi.Execute(view.Value, record.Value), sql);
@@ -226,6 +244,8 @@ public sealed class MsiDatabase : IDisposable
     /// <summary>Writes the changes that turn <paramref name="reference"/> into this database. Returns false when there are none.</summary>
     public bool GenerateTransform(MsiDatabase reference, string path, TransformValidation validation = TransformValidation.Default)
     {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         var result = NativeMsi.GenerateTransform(handle, reference.handle, path, 0, 0);
         if (result == 232) return false; // ERROR_NO_DATA: the databases are identical.
         Check(result, "Could not create the transform");
@@ -234,19 +254,33 @@ public sealed class MsiDatabase : IDisposable
         return true;
     }
 
-    public void ApplyTransform(string path, bool ignoreConflicts = true) =>
+    public void ApplyTransform(string path, bool ignoreConflicts = true)
+    {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         Check(NativeMsi.ApplyTransform(handle, path, ignoreConflicts ? 0x1F : 0), $"Could not apply '{Path.GetFileName(path)}'");
+    }
 
-    public void ExportTable(string table, string path) =>
+    public void ExportTable(string table, string path)
+    {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         Check(NativeMsi.Export(handle, table, Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileName(path)), $"Could not export '{table}'");
+    }
 
-    public void ImportTable(string path) =>
+    public void ImportTable(string path)
+    {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         Check(NativeMsi.Import(handle, Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileName(path)), $"Could not import '{Path.GetFileName(path)}'");
+    }
 
     // ---- Summary information -------------------------------------------------------------------------------------
 
     public unsafe object? GetSummary(SummaryProperty property)
     {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         Check(NativeMsi.GetSummary(handle, null, 0, out var summary), "Could not read the summary information");
         using var _ = new Handle(summary);
         uint length = 0;
@@ -262,6 +296,8 @@ public sealed class MsiDatabase : IDisposable
 
     public void SetSummary(IReadOnlyDictionary<SummaryProperty, object?> values)
     {
+        using var guard = gate.EnterScope();
+        ObjectDisposedException.ThrowIf(disposed, this);
         Check(NativeMsi.GetSummary(handle, null, 20, out var summary), "Could not open the summary information");
         using var _ = new Handle(summary);
         foreach (var (property, value) in values)

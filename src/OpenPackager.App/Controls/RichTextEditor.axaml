@@ -102,6 +102,7 @@
       <Button Name="Plain" Classes="quiet icon" Width="32" Focusable="False" ToolTip.Tip="Remove all formatting" AutomationProperties.Name="Remove formatting">
         <Canvas Width="16" Height="16"><Path Data="M2,4 V2 H12 V4 M7,2 V13 M5,13 H8 M10.500,9.500 L15,14 M15,9.500 L10.500,14" Stroke="{DynamicResource Op.Text}" StrokeThickness="1.300" StrokeLineCap="Round" /></Canvas>
       </Button>
+      <Button Name="Insert" Classes="quiet" Focusable="False" Content="{}{x}" ToolTip.Tip="Insert a variable (type [ or press Ctrl+Space)" AutomationProperties.Name="Insert a variable" />
     </WrapPanel>
     <c:RichTextBox x:Name="Box" Template="{StaticResource RichTextBoxTemplate}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="320" VerticalContentAlignment="Top" AutomationProperties.Name="Message text" />
   </StackPanel>

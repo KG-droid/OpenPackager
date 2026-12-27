@@ -56,7 +56,7 @@ public sealed class WarningWindow : Window
     {
         if (Screens.Primary is not { } screen) return;
         var size = PixelSize.FromSize(ClientSize, screen.Scaling);
-        Position = new(screen.WorkingArea.Right - size.Width, screen.WorkingArea.Bottom - size.Height);
+        Position = new(screen.WorkingArea.Right - size.Width - 5, screen.WorkingArea.Bottom - size.Height - 5);
     }
 }
 

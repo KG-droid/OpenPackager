@@ -11,7 +11,7 @@ public sealed record FilePayload(string FileId, string SourcePath);
 public sealed record SequenceRow(string Action, string? Condition, int Number);
 
 /// <summary>Context for generating rows into an MSI that already exists.</summary>
-public sealed record ExistingPackage(IReadOnlyDictionary<string, IReadOnlyList<SequenceRow>> Sequences, int LastFileSequence, int NextDiskId, string CabinetName);
+public sealed record ExistingPackage(IReadOnlyDictionary<string, IReadOnlyList<SequenceRow>> Sequences, int LastFileSequence, int NextDiskId, string CabinetName, Func<string?> Icon, Func<string, string?> Picture);
 
 /// <summary>
 /// Turns a resolved project into MSI table rows. For an existing MSI the same code runs on the model before and after
@@ -362,8 +362,10 @@ public sealed partial class MsiGenerator
             if (s.ImportedTarget is null && !target.StartsWith('['))
             {
                 // Windows Installer takes a target without brackets for the name of a feature.
-                Rows.Set("Property", ShortcutTargetPrefix + s.Id, target);
-                target = $"[{ShortcutTargetPrefix}{s.Id}]";
+                // A property is not filled in itself, so what follows from the first [Property] on stands behind it.
+                var literal = PropertyReference().Matches(target).FirstOrDefault(m => IsReference(m.Value))?.Index ?? target.Length;
+                Rows.Set("Property", ShortcutTargetPrefix + s.Id, target[..literal]);
+                target = $"[{ShortcutTargetPrefix}{s.Id}]{target[literal..]}";
             }
             if (s.IconPath.Length > 0) icon = AddIcon(s.Id, s.IconPath);
             Rows.Set("Shortcut", s.Id, s.DirectoryId, shortNames.Format("L|" + s.DirectoryId, s.Name), component,
@@ -801,14 +803,22 @@ public sealed partial class MsiGenerator
         Rows.Set("Binary", WarningFiles.Name, new StreamFile(WarningFiles.Library));
         Rows.Set("Binary", WarningFiles.Files, new StreamFile(WarningFiles.PopupCabinet));
         // A logo that came with an opened package stays where it is.
-        if (warning.LogoPath.Length > 0 || warning.LogoInPackage) Rows.Set("Binary", WarningFiles.Logo, new StreamFile(warning.LogoPath));
-        if (Path.GetExtension(project.Product.IconPath).ToLowerInvariant() is ".ico" or ".png") Rows.Set("Binary", WarningFiles.Icon, new StreamFile(project.Product.IconPath));
+        if (warning.LogoPath.Length > 0 || warning.LogoInPackage) Rows.Set("Binary", WarningFiles.Logo, new StreamFile(warning.LogoPath.Length > 0 ? warning.LogoPath : Present(WarningFiles.Logo)));
+        if (warning.AppLogoPath.Length > 0) Rows.Set("Binary", WarningFiles.Icon, new StreamFile(WarningFiles.Picture(warning.AppLogoPath)));
+        else if (warning.AppLogoInPackage) Rows.Set("Binary", WarningFiles.Icon, new StreamFile(Present(WarningFiles.Icon)));
+        // An icon that cannot be read is no reason to have no message.
+        else if ((project.Product.IconPath.Length > 0 ? project.Product.IconPath : existing?.Icon()) is { } icon)
+            try { Rows.Set("Binary", WarningFiles.Icon, new StreamFile(WarningFiles.Picture(icon))); }
+            catch (Exception e) when (e is BuildException or IOException or ArgumentException) { Diagnostics.Add(new(Severity.Warning, $"The user warning has no app logo, because the icon could not be read: {e.Message}", "warning", null, PackageFormats.Msi)); }
         Rows.Set("CustomAction", WarningFiles.Name, 1, WarningFiles.Name, "Warn");
         // After the requirements, so that nobody is asked about an installation that cannot work. People who install by hand see the installer itself.
         const string condition = "NOT Installed AND NOT UPGRADINGPRODUCTCODE AND UILevel < 5";
         if (!execute.Add(WarningFiles.Name, condition, "LaunchConditions") && !execute.Add(WarningFiles.Name, condition, "CostInitialize", before: true))
             throw new BuildException("The user warning has no place in this package, because it has neither LaunchConditions nor CostInitialize.");
     }
+
+    /// <summary>A picture as it was when the package was opened, so that it can also come back.</summary>
+    private string Present(string name) => existing?.Picture(name) ?? "";
 
     private void WriteUpgrades()
     {

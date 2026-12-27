@@ -22,6 +22,7 @@ public sealed class MsiDocument : PackageDocument
 
     private MsiDocument(string basePath, DocumentKind kind) { BasePath = basePath; Kind = kind; }
 
+    private readonly Lock gate = new();
     public override DocumentKind Kind { get; }
     public override PackageFormats SupportedFormats => PackageFormats.Msi;
 
@@ -68,6 +69,7 @@ public sealed class MsiDocument : PackageDocument
     /// <summary>Reads the model from the working copy again, discarding unsynchronized model edits.</summary>
     public void Reload()
     {
+        using var guard = gate.EnterScope();
         var model = MsiReader.Read(database);
         // Files added in this session are already rows in the working copy, but their content still comes from disk.
         foreach (var file in model.Files) if (payloads.FirstOrDefault(p => p.FileId == file.Id) is { } pending) file.SourcePath = pending.SourcePath;
@@ -75,6 +77,8 @@ public sealed class MsiDocument : PackageDocument
             ? (Math.Max(database.ReadTable("File").Select(r => r.Int("Sequence")).DefaultIfEmpty().Max(), database.ReadTable("Media").Select(r => r.Int("LastSequence")).DefaultIfEmpty().Max()),
                database.ReadTable("Media").Select(r => r.Int("DiskId")).DefaultIfEmpty().Max() + 1, $"op{Guid.NewGuid():N}"[..12] + ".cab")
             : (existing.LastFileSequence, existing!.NextDiskId, existing.CabinetName);
+        var pictures = new Dictionary<string, string?>();
+        var ownIcon = new Lazy<string?>(ExtractIcon);
         existing = new ExistingPackage(
             new Dictionary<string, IReadOnlyList<SequenceRow>>
             {
@@ -82,9 +86,15 @@ public sealed class MsiDocument : PackageDocument
                 ["InstallUISequence"] = MsiReader.ReadSequence(database, "InstallUISequence"),
                 ["CustomActions"] = [.. database.ReadTable("CustomAction").Select(r => new SequenceRow(r.Text("Action"), null, 0))]
             },
-            sequence, disk, cabinet);
+            sequence, disk, cabinet, () => ownIcon.Value, Picture);
         synced = MsiGenerator.Generate(model, existing).Rows;
         Model = model;
+        string? Picture(string name)
+        {
+            if (pictures.TryGetValue(name, out var known)) return known;
+            var path = Path.Combine(work, $"{Guid.NewGuid():N}.png");
+            return pictures[name] = database.HasTable("Binary") && database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", path, name) ? path : null;
+        }
     }
 
     /// <summary>Saves the icon shown in Installed apps to a file and returns its path, or null when there is none.</summary>
@@ -129,6 +139,7 @@ public sealed class MsiDocument : PackageDocument
     /// <summary>Writes model edits to the tables of the working copy, touching only the cells that changed.</summary>
     public IReadOnlyList<Diagnostic> Synchronize()
     {
+        using var guard = gate.EnterScope();
         var paths = new PathResolver(BaseFolder);
         var resolved = ProjectResolver.Resolve(Model, paths);
         LogoImages.PrepareIcon(resolved, work);
@@ -136,6 +147,7 @@ public sealed class MsiDocument : PackageDocument
         payloads = generator.Payloads;
         var changes = RowSet.Compare(synced, generator.Rows).ToList();
         foreach (var change in changes) Apply(change);
+        if (changes.Any(c => c is { Table: "Property", Before: not null, After: not null } && Equals(c.After[0], WarningFiles.Name))) RenewPopup();
         if (changes.Any(c => c.Table is "AppSearch") && database.HasTable("AppSearch") && !database.HasTable("Signature")) CreateTable("Signature");
         RemoveDependents(changes, generator.Rows);
         RemoveOrphans(changes);
@@ -143,6 +155,24 @@ public sealed class MsiDocument : PackageDocument
         synced = generator.Rows;
         database.Commit();
         return generator.Diagnostics;
+    }
+
+    /// <summary>A popup from an older version of OpenPackager does not know all settings, so it is replaced together with them.</summary>
+    private void RenewPopup()
+    {
+        foreach (var (name, file) in new[] { (WarningFiles.Name, WarningFiles.Library), (WarningFiles.Files, WarningFiles.PopupCabinet) })
+        {
+            var present = Path.Combine(work, "present-popup");
+            if (!database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", present, name) || File.ReadAllBytes(present).AsSpan().SequenceEqual(File.ReadAllBytes(file))) continue;
+            database.Update("Binary", database.GetColumns("Binary"), [name], "Data", new StreamFile(file));
+        }
+    }
+
+    /// <summary>A logo in the user warning of this package as a file, or null when there is none.</summary>
+    public string? ExtractWarningLogo(bool company)
+    {
+        var path = Path.Combine(work, company ? "warning-company.png" : "warning-app.png");
+        return database.HasTable("Binary") && database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", path, company ? WarningFiles.Logo : WarningFiles.Icon) ? path : null;
     }
 
     private void Apply(RowSet.Change change)
@@ -469,6 +499,13 @@ public sealed class MsiDocument : PackageDocument
             (project.Warning.LogoPath, project.Warning.LogoInPackage) = (Path.Combine("binaries", "Warning logo.png"), false);
         }
 
+        if (project.Warning.AppLogoInPackage)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "binaries"));
+            database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", Path.Combine(folder, "binaries", "Warning app logo.png"), WarningFiles.Icon);
+            (project.Warning.AppLogoPath, project.Warning.AppLogoInPackage) = (Path.Combine("binaries", "Warning app logo.png"), false);
+        }
+
         project.Formats = PackageFormats.Both;
         project.Msix.IdentityName = Names.MsixIdentity(project.Product.Manufacturer, project.Product.Name);
         project.Msix.Publisher = "CN=" + project.Product.Manufacturer.Replace(",", "").Replace("\"", "");
@@ -547,6 +584,8 @@ public sealed class MsiDocument : PackageDocument
 
     public override void Dispose()
     {
+        // A page may still be bringing the tables up to date in the background.
+        using var guard = gate.EnterScope();
         database?.Dispose();
         try { Directory.Delete(work, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         base.Dispose();

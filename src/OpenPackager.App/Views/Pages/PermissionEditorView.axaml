@@ -13,7 +13,7 @@
                 <c:ChoiceBox ItemsSource="{Binding Accounts}" Value="{Binding Account}" AutomationProperties.Name="Account" />
                 <Button Grid.Column="2" Classes="quiet icon" ToolTip.Tip="Remove" AutomationProperties.Name="Remove account" Command="{Binding $parent[UserControl].((vm:PermissionsPage)DataContext).RemoveEntryCommand}" CommandParameter="{Binding}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
               </Grid>
-              <TextBox Text="{Binding CustomName}" IsVisible="{Binding IsOther}" PlaceholderText="DOMAIN\name or [PROPERTY]" AutomationProperties.Name="Account name" />
+              <c:VariableTextBox Use="Given" Text="{Binding CustomName}" IsVisible="{Binding IsOther}" PlaceholderText="DOMAIN\name or [PROPERTY]" AutomationProperties.Name="Account name" />
               <Grid ColumnDefinitions="86,6,*">
                 <c:ChoiceBox ItemsSource="{Binding Kinds}" Value="{Binding Kind}" AutomationProperties.Name="Allow or deny" />
                 <c:ChoiceBox Grid.Column="2" ItemsSource="{Binding Levels}" Value="{Binding Level}" AutomationProperties.Name="Access" />

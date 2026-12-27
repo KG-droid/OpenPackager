@@ -138,6 +138,8 @@ public sealed partial class ServicesPage : PageViewModel
     public override string Group => "System";
     public override int Count => Model.Services.Count;
     public ListEditor<ServiceItem> Editor { get; }
+    /// <summary>An MSIX takes the text as it is.</summary>
+    public VariableUse TextVariables => Model.Formats.HasFlag(PackageFormats.Msi) ? VariableUse.Installed : VariableUse.None;
     public override void Reveal(string itemId) => Editor.SelectById(itemId);
 }
 
@@ -489,10 +491,10 @@ public sealed partial class ActionsPage : PageViewModel
         watched = Editor.Selected;
         if (watched is not null) watched.PropertyChanged += OnItem;
         Notify();
-        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(CustomActionItem.Kind) or nameof(CustomActionItem.Timing)) Notify(); }
+        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(CustomActionItem.Kind) or nameof(CustomActionItem.Timing) or nameof(CustomActionItem.Anchor) or nameof(CustomActionItem.Position)) Notify(); }
     }
 
-    private void Notify() { foreach (var n in (string[])[nameof(TargetLabel), nameof(TargetHint), nameof(ShowTarget), nameof(IsScript), nameof(DetailWidth), nameof(HasTiming), nameof(RunsProgram), nameof(IsMultiline)]) OnPropertyChanged(n); }
+    private void Notify() { foreach (var n in (string[])[nameof(TargetLabel), nameof(TargetHint), nameof(ShowTarget), nameof(IsScript), nameof(DetailWidth), nameof(HasTiming), nameof(RunsProgram), nameof(IsMultiline), nameof(TargetVariables)]) OnPropertyChanged(n); }
 
     public override string Key => "actions";
     public override string Title => "Custom actions";
@@ -547,6 +549,13 @@ public sealed partial class ActionsPage : PageViewModel
                 ? "Runs in Windows PowerShell before setup changes anything. Read properties with Get-MsiProperty and set them with Set-MsiProperty."
                 : "Runs in Windows PowerShell. Text such as [INSTALLDIR] is replaced with the property's value. Only scripts that run While preparing can set properties.",
         CustomActionKind.ShowError => "Setup stops and shows this text.", CustomActionKind.SetProperty => "Can refer to other properties, for example [ProgramFilesFolder]Contoso", _ => ""
+    };
+    /// <summary>Folders and files have no place before CostFinalize. What a type without an editor does with its target depends on the type.</summary>
+    public VariableUse TargetVariables => Kind switch
+    {
+        null or CustomActionKind.PowerShell or CustomActionKind.CallEmbeddedDll => VariableUse.None,
+        CustomActionKind.Other when (Editor.Selected!.RawType & 0x3F) is not (2 or 18 or 34 or 35 or 50 or 51) => VariableUse.None,
+        _ => Editor.Selected!.Anchor is "FindRelatedProducts" or "AppSearch" or "LaunchConditions" or "ValidateProductID" or "CostInitialize" or "FileCost" || Editor.Selected is { Anchor: "CostFinalize", Position: ActionPosition.Before } ? VariableUse.Early : VariableUse.Installed
     };
     public bool ShowTarget => Kind is not null and not CustomActionKind.PowerShell;
     public bool IsScript => Kind is CustomActionKind.PowerShell;

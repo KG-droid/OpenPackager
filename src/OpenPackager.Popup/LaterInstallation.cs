@@ -94,6 +94,7 @@ public static class LaterInstallation
         }
     }
 
+    /// <summary>Besides the chosen time, the task runs when someone signs in, in case the computer was turned off while the message was open. Before the time it does nothing.</summary>
     private static void CreateTask(Installation installation, string folder, DateTime at)
     {
         static string Text(string value) => SecurityElement.Escape(value)!;
@@ -101,7 +102,7 @@ public static class LaterInstallation
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo><Description>{Text($"Installs {installation.ProductName} {installation.ProductVersion}, which was delayed until {at:g}.")}</Description></RegistrationInfo>
-              <Triggers><TimeTrigger><StartBoundary>{at:yyyy-MM-ddTHH:mm:ss}</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>
+              <Triggers><TimeTrigger><StartBoundary>{at:yyyy-MM-ddTHH:mm:ss}</StartBoundary><Enabled>true</Enabled></TimeTrigger><LogonTrigger><Enabled>true</Enabled><Delay>PT1M</Delay></LogonTrigger></Triggers>
               <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
               <Settings>
                 <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -163,6 +164,10 @@ public static class LaterInstallation
                 info.Arguments = $"/d /c for /l %n in (1,1,120) do @(rd /s /q \"{old}\" 2>nul & if not exist \"{old}\" (rd \"{folder}\" 2>nul & rd \"{Root}\" 2>nul & exit) & ping -n 2 127.0.0.1 >nul)";
                 Process.Start(info)?.Dispose();
             }
+        // The message was open there when the computer was turned off.
+        foreach (var left in Directory.GetDirectories(Root, "run-*").Where(d => Directory.GetCreationTimeUtc(d) < DateTime.UtcNow.AddSeconds(-10)))
+            // Windows does not delete a program that is running, so a message that is still open keeps its files.
+            try { File.Delete(Path.Combine(left, "OpenPackager.Popup.exe")); Directory.Delete(left, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // Only when empty.
         foreach (var empty in (string[])[folder, Root])
             try { Directory.Delete(empty); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

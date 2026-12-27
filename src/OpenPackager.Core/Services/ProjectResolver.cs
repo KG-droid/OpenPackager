@@ -28,6 +28,7 @@ public static class ProjectResolver
         project.SetupDesign.SideImagePath = paths.Resolve(project.SetupDesign.SideImagePath);
         project.SetupDesign.LogoPath = paths.Resolve(project.SetupDesign.LogoPath);
         project.Warning.LogoPath = paths.Resolve(project.Warning.LogoPath);
+        project.Warning.AppLogoPath = paths.Resolve(project.Warning.AppLogoPath);
         project.Msix.LogoPath = paths.Resolve(project.Msix.LogoPath);
         project.Signing.PfxPath = paths.Resolve(project.Signing.PfxPath);
         CollectFolders(project);

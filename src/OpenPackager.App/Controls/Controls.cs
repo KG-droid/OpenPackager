@@ -86,7 +86,7 @@ public class ListDetail : TemplatedControl
     {
         base.OnKeyDown(e);
         // Delete removes the item unless the user is typing in a text box, which handles the key itself.
-        if (e.Handled || e.Key != Avalonia.Input.Key.Delete || e.Source is TextBox || Editor?.RemoveCommand.CanExecute(null) != true) return;
+        if (e.Handled || e.Key != Avalonia.Input.Key.Delete || e.Source is TextBox or AvaloniaEdit.Editing.TextArea || Editor?.RemoveCommand.CanExecute(null) != true) return;
         Editor.RemoveCommand.Execute(null);
         e.Handled = true;
     }

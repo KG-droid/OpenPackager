@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The look of the popup of Suite Creator, so that people see one kind of message from their organization. It has its own look here,
+       and does not use the one of the app, so that the preview is the same as the popup on a computer without the app. -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="CardBack" Color="#FFFFFF" /><SolidColorBrush x:Key="CardText" Color="#161616" /><SolidColorBrush x:Key="CardSoft" Color="#CCCCCC" />
+      <SolidColorBrush x:Key="CardHover" Color="#161616" Opacity="0.1" /><SolidColorBrush x:Key="CardPressed" Color="#737373" /><SolidColorBrush x:Key="CardDisabled" Color="#737373" />
+      <SolidColorBrush x:Key="CardCheckedHover" Color="#1E9BFF" /><SolidColorBrush x:Key="CardArrow" Color="#A0A0A0" />
+      <BoxShadows x:Key="CardShadow">-3 3 10 1 LightGray</BoxShadows><Color x:Key="CardShadowColor">LightGray</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="CardBack" Color="#161616" /><SolidColorBrush x:Key="CardText" Color="#D3D3D3" /><SolidColorBrush x:Key="CardSoft" Color="#333333" />
+      <SolidColorBrush x:Key="CardHover" Color="#D3D3D3" Opacity="0.1" /><SolidColorBrush x:Key="CardPressed" Color="#676767" /><SolidColorBrush x:Key="CardDisabled" Color="#676767" />
+      <SolidColorBrush x:Key="CardCheckedHover" Color="#005396" /><SolidColorBrush x:Key="CardArrow" Color="#D3D3D3" />
+      <BoxShadows x:Key="CardShadow">-4 1 15 1 Black</BoxShadows><Color x:Key="CardShadowColor">Black</Color>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+  <SolidColorBrush x:Key="CardChecked" Color="#0073CF" />
+
+  <ControlTheme x:Key="CardButton" TargetType="Button">
+    <Setter Property="Padding" Value="8,5,8,6" /><Setter Property="CornerRadius" Value="3" /><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="MinHeight" Value="0" /><Setter Property="MinWidth" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource CardSoft}" /><Setter Property="Foreground" Value="{DynamicResource CardText}" />
+    <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="1" /><Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:.075" /></Transitions></Setter>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="Focus" CornerRadius="5" Margin="-3" BorderThickness="2" />
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}" CornerRadius="{TemplateBinding CornerRadius}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource CardHover}" /><Setter Property="Foreground" Value="{DynamicResource CardText}" /></Style>
+    <Style Selector="^:pressed"><Setter Property="RenderTransform" Value="scale(0.98)" /></Style>
+    <Style Selector="^:pressed /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource CardPressed}" /><Setter Property="Foreground" Value="{DynamicResource CardText}" /></Style>
+    <Style Selector="^:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource CardSoft}" /><Setter Property="Foreground" Value="{DynamicResource CardDisabled}" /></Style>
+    <Style Selector="^:focus-visible /template/ Border#Focus"><Setter Property="BorderBrush" Value="{DynamicResource CardText}" /></Style>
+  </ControlTheme>
+  <ControlTheme x:Key="CardToggle" TargetType="ToggleButton" BasedOn="{StaticResource CardButton}">
+    <Style Selector="^:checked /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource CardChecked}" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="^:checked:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource CardCheckedHover}" /><Setter Property="Foreground" Value="White" /></Style>
+  </ControlTheme>
+</ResourceDictionary>

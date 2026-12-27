@@ -87,6 +87,10 @@ var result = await new MsiBuilder().BuildAsync(project, new PathResolver(Environ
 - Do not put passwords in a package. Use a property such as `[SERVICEPASSWORD]` and pass its value when installing. Service passwords typed into a project are also part of its recovery copy; the signing password is never saved.
 - If the window stays blank in a virtual machine, set `OPENPACKAGER_SOFTWARE_RENDERING=1`.
 
+## Web page
+
+The source of the web page is in `site/`: plain HTML and CSS without a build step. `.github/workflows/pages.yml` publishes it.
+
 ## Licence
 
-MIT. Built with [Avalonia](https://avaloniaui.net), [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) and [LLamaSharp](https://github.com/SciSharp/LLamaSharp), all MIT.
+MIT. Built with [Avalonia](https://avaloniaui.net), [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit), the [.NET Community Toolkit](https://github.com/CommunityToolkit/dotnet) and [LLamaSharp](https://github.com/SciSharp/LLamaSharp), all MIT.

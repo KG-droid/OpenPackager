@@ -1,3 +1,4 @@
+using Avalonia.LogicalTree;
 using Avalonia.Input;
 using System.Runtime.Versioning;
 using Avalonia;
@@ -1065,12 +1066,12 @@ public sealed class UiTests : IDisposable
         Assert.Equal((PermissionTarget.File, row.Item!.Id), (editor.Target, editor.TargetId));
         editor.Entries[0].Account = "?";
         await Shoot(window, "86-files-file-permissions");
-        var name = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText?.StartsWith("DOMAIN") == true && t.IsEffectivelyVisible);
-        name.Focus();
+        var name = window.GetVisualDescendants().OfType<VariableTextBox>().Single(t => t.PlaceholderText?.StartsWith("DOMAIN") == true && t.IsEffectivelyVisible);
+        name.FocusAll();
         name.Text = "CONTOSO\\Editors";
         workspace.Settle();
         await Task.Delay(50);
-        Assert.True(name.IsFocused && files.SelectedFile == row.Item);
+        Assert.True(name.IsKeyboardFocusWithin && files.SelectedFile == row.Item);
         Assert.Equal("CONTOSO\\Editors", workspace.Model.PermissionEntries.Last().Account);
 
         // Back to the folder shows the folder's, without it being asked for.
@@ -1778,7 +1779,7 @@ public sealed class UiTests : IDisposable
         void Press(string name) { Find<Button>(name).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); }
         await Shoot(window, "warning");
         // The preview has a theme of its own, also when that is the app's.
-        Assert.NotNull(Find<Avalonia.Controls.Shapes.Path>("ActionIcon").Stroke);
+        Assert.NotNull(Find<Avalonia.Controls.Shapes.Path>("ActionIcon").Fill);
         Assert.StartsWith(workspace.Model.Product.Name + " is about to be updated", string.Concat(Find<TextBlock>("Message").Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)));
 
         // The marks of the popup's text.
@@ -1786,7 +1787,7 @@ public sealed class UiTests : IDisposable
         Assert.Equal([new("A ", default), new("[b]&Co 1.0", new(true, false, null, null)), new("!", default)], RichText.Fill("A [b][ProductName] [ProductVersion][/b]!", "[b]&Co", "1.0"));
         Assert.Equal("[/b] a [size=x] [b", string.Concat(RichText.Parse("[/b] a [size=x] [b").Select(r => r.Text)));
         foreach (var color in new[] { Avalonia.Media.Colors.White, Avalonia.Media.Colors.Black, Avalonia.Media.Colors.Yellow, Avalonia.Media.Colors.Navy })
-            Assert.InRange(ReadableColors.Luminance(ReadableColors.Clamp(color)), 0.13, 0.30);
+            Assert.InRange(ReadableColors.Luminance(ReadableColors.Clamp(color)), 0.12, 0.30);
 
         for (var hue = 0; hue < 360; hue += 15)
             foreach (var (strength, level) in new[] { (0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0), (0.5, 0.5) }) Assert.True(ReadableColors.IsReadable(ReadableColors.At(hue, strength, level)));
@@ -1859,19 +1860,42 @@ public sealed class UiTests : IDisposable
         (page.Settings.Programs, page.Settings.LogoPath) = ("teams.exe; outlook.exe; Contoso Customer Desktop.exe", "missing.png");
         page.SelectedIcon = page.Icons.First(i => i.Name == "Network");
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(("Network", true, 4), (page.Settings.Icon, card.Warning.CanDelay, card.Warning.Programs.Count));
-        Assert.Contains("The upgrade starts by itself in 20 minutes", Find<TextBlock>("Countdown").Text);
-        Assert.False(Find<Panel>("Tab").IsVisible);
+        Assert.Equal(("Network", true, 4), (page.Settings.Icon, card.Warning.DaysLeft > 0, card.Warning.Programs.Count));
+        Assert.Contains("If no choice is made, the Upgrade will Continue after the timer below expires in 20min", Find<TextBlock>("Countdown").Text);
+        Assert.False(Find<Canvas>("Tab").IsVisible);
         page.Settings.WhenTimeIsUp = WarningFallback.Stop;
         Dispatcher.UIThread.RunJobs();
-        Assert.Contains("asked again another time", Find<TextBlock>("Countdown").Text);
+        Assert.Contains("the Upgrade will Skip", Find<TextBlock>("Countdown").Text);
         page.Settings.WhenTimeIsUp = WarningFallback.Continue;
         File.WriteAllBytes(Path.Combine(folder, "company.png"), LogoImages.Render(LogoImages.Placeholder("Contoso"), 128, 128));
         page.Settings.LogoPath = Path.Combine(folder, "company.png");
         page.OnDark = true;
         Dispatcher.UIThread.RunJobs();
-        Assert.True(Find<Panel>("Tab").IsVisible);
+        Assert.True(Find<Canvas>("Tab").IsVisible);
         await Shoot(window, "warning-dark");
+
+        // The app has the logo of the package, or one of its own.
+        Assert.Equal((false, true), (page.HasAppLogo, page.HasAppLogoText));
+        page.Settings.AppLogoPath = Path.Combine(folder, "company.png");
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(page.HasAppLogo && Find<Image>("ProductIcon").IsVisible);
+        // And the days that are left.
+        Assert.Equal("7 days remaining", ToolTip.GetTip(Find<Button>("Later")));
+        page.Settings.DaysToDelay = 1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("1 day remaining", ToolTip.GetTip(Find<Button>("Later")));
+        Press("Later");
+        Assert.True(Find<StackPanel>("FinalNotice").IsVisible);
+        await Shoot(window, "warning-final-dark");
+        Press("Understood");
+        Assert.True(Find<StackPanel>("Picker").IsVisible);
+        Press("Back");
+        Assert.True(Find<StackPanel>("Question").IsVisible);
+        page.Settings.DaysToDelay = 3;
+        window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Company logo").BringIntoView();
+        await Shoot(window, "warning-look-dark");
+        window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "When the time is up").BringIntoView();
+        await Shoot(window, "warning-days-dark");
 
         // Later asks for a time on the same day.
         DateTime? until = null;
@@ -1879,12 +1903,38 @@ public sealed class UiTests : IDisposable
         card.Decided += time => until = time;
         Press("Later");
         await Shoot(window, "warning-later-dark");
-        Press("HourDown");
+        var clock = Find<ClockTimePicker>("Time");
+        T Part<T>(string name) where T : Control => clock.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+        Assert.Equal(new TimeSpan(14, 32, 0), clock.Time);
+        clock.IsOpen = true;
+        await Shoot(window, "warning-clock-dark");
+        // A click on the hour, after which it asks for the minute.
+        void Click(double x, double y)
+        {
+            var face = Part<Canvas>("Face");
+            var root = TopLevel.GetTopLevel(face)!;
+            var place = face.TranslatePoint(new(x, y), root)!.Value;
+            root.MouseDown(place, Avalonia.Input.MouseButton.Left);
+            root.MouseUp(place, Avalonia.Input.MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Click(139, 32);
+        Assert.Equal(new TimeSpan(13, 32, 0), clock.Time);
         Assert.False(Find<Button>("Delay").IsEnabled);
-        Assert.Contains("has passed", Find<TextBlock>("PickerNote").Text);
-        Press("HourUp");
-        Press("HourUp");
-        Press("MinuteUp");
+        Assert.True(Find<TextBlock>("PickerNote").IsVisible);
+        Click(32, 139);
+        Assert.Equal(new TimeSpan(13, 40, 0), clock.Time);
+        await Shoot(window, "warning-minutes-dark");
+        Part<Avalonia.Controls.Primitives.ToggleButton>("Am").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(new TimeSpan(1, 40, 0), clock.Time);
+        Part<Avalonia.Controls.Primitives.ToggleButton>("Pm").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Part<Button>("Hour").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Part<Canvas>("Face").Focus();
+        TopLevel.GetTopLevel(Part<Canvas>("Face"))!.KeyPressQwerty(Avalonia.Input.PhysicalKey.ArrowUp, Avalonia.Input.RawInputModifiers.None);
+        TopLevel.GetTopLevel(Part<Canvas>("Face"))!.KeyPressQwerty(Avalonia.Input.PhysicalKey.ArrowUp, Avalonia.Input.RawInputModifiers.None);
+        Assert.Equal(new TimeSpan(15, 40, 0), clock.Time);
+        Part<Button>("Done").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.False(clock.IsOpen);
         Assert.False(Find<TextBlock>("PickerNote").IsVisible);
         page.OnDark = false;
         await Shoot(window, "warning-later");
@@ -1895,8 +1945,8 @@ public sealed class UiTests : IDisposable
         card.Clock = () => new(2026, 3, 5, 23, 40, 0);
         Press("Later");
         Press("Delay");
-        Assert.Equal(new DateTime(2026, 3, 5, 23, 55, 0), until);
-        card.Clock = () => new(2026, 3, 5, 23, 56, 0);
+        Assert.Equal(new DateTime(2026, 3, 5, 23, 59, 0), until);
+        card.Clock = () => new(2026, 3, 5, 23, 59, 30);
         card.SetRemaining(TimeSpan.FromMinutes(5));
         Assert.False(Find<Button>("Later").IsVisible);
         // Midnight goes by while the message is there.
@@ -1908,12 +1958,12 @@ public sealed class UiTests : IDisposable
         card.SetRemaining(TimeSpan.FromMinutes(5));
         Assert.True(Find<Button>("Later").IsVisible);
 
-        // On the next day there is no Later.
+        // When the days have run out there is no Later.
         page.LastTime = true;
         workspace.Model.Product.Name = "Contoso Secure Network Access and Telephony Client for Enterprises";
         Dispatcher.UIThread.RunJobs();
         Assert.False(Find<Button>("Later").IsVisible);
-        Assert.Contains("cannot be delayed", Find<TextBlock>("DelayNote").Text);
+        Assert.StartsWith("The Upgrade will Continue", Find<TextBlock>("Countdown").Text);
         await Shoot(window, "warning-last");
         window.Width = 1000;
         await Shoot(window, "warning-narrow");
@@ -1924,7 +1974,7 @@ public sealed class UiTests : IDisposable
         popup.Finished += r => result = r;
         popup.Show();
         Dispatcher.UIThread.RunJobs();
-        Assert.NotNull(popup.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(p => p.Name == "ActionIcon").Stroke);
+        Assert.NotNull(popup.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(p => p.Name == "ActionIcon").Fill);
         popup.Close();
         Assert.True(popup.IsVisible);
         popup.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Continue").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -2017,4 +2067,251 @@ public sealed class UiTests : IDisposable
         Assert.Null(window.Shell.Current?.Text);
         return main;
     }
+
+    // ---- Variables ----
+
+    private static VariableTextBox Box(MainWindow window, string label) =>
+        window.GetVisualDescendants().OfType<Field>().Single(f => f.Label == label && f.IsEffectivelyVisible).GetVisualDescendants().OfType<VariableTextBox>().Single();
+    private static List<string> Pills(VariableTextBox box) => [.. box.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("variable")).OrderBy(b => b.Bounds.X).Select(b => ((TextBlock)b.Child!).Text!)];
+    private static async Task Settled() { for (var i = 0; i < 3; i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); } }
+    private static async Task Press(MainWindow window, params PhysicalKey[] keys) { foreach (var key in keys) { window.KeyPressQwerty(key, RawInputModifiers.None); await Settled(); } }
+    private static async Task Hold(MainWindow window, PhysicalKey key) { window.KeyPressQwerty(key, RawInputModifiers.Control); await Settled(); }
+    private static async Task Type(MainWindow window, string text) { foreach (var c in text) window.KeyTextInput(c.ToString()); await Settled(); }
+
+    [Fact]
+    public Task Variables_are_searched_and_inserted_while_typing() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("build");
+        await Settled();
+        var output = workspace.Model.Output;
+        var box = Box(window, "File name");
+        Assert.Equal(["ProductName", "Version", "Architecture"], Pills(box));
+        await Shoot(window, "v01-build");
+
+        // Typed, searched and chosen with Enter. The project keeps its own way of writing them.
+        box.FocusAll();
+        await Type(window, "setup-$");
+        Assert.True(box.List.IsOpen);
+        Assert.Equal(["ProductName", "Version", "Architecture"], box.List.Shown.Select(v => v.Name));
+        Assert.Equal(workspace.Model.Product.Name, box.List.Shown[0].Value);
+        await Shoot(window, "v02-list");
+        await Type(window, "{product n");
+        await Shoot(window, "v02b-search");
+        Assert.Equal("ProductName", box.List.Shown[0].Name);
+        await Press(window, PhysicalKey.Enter);
+        Assert.False(box.List.IsOpen);
+        Assert.Equal("setup-${Name}", output.FileName);
+        await Type(window, "_{");
+        await Press(window, PhysicalKey.ArrowDown, PhysicalKey.ArrowDown, PhysicalKey.ArrowUp, PhysicalKey.Tab);
+        Assert.Equal("setup-${Name}_${Version}", output.FileName);
+        Assert.Equal(["ProductName", "Version"], Pills(box));
+        Assert.True(box.IsKeyboardFocusWithin);
+
+        // One piece for the caret and for Backspace, and undo brings it back.
+        await Press(window, PhysicalKey.ArrowLeft, PhysicalKey.ArrowLeft);
+        Assert.Equal("setup-${Name}".Length, box.Editor.CaretOffset);
+        await Press(window, PhysicalKey.Backspace);
+        Assert.Equal("setup-_${Version}", output.FileName);
+        await Hold(window, PhysicalKey.Z);
+        Assert.Equal("setup-${Name}_${Version}", output.FileName);
+        Assert.Equal(["ProductName", "Version"], Pills(box));
+        await Hold(window, PhysicalKey.Y);
+        Assert.Equal("setup-_${Version}", output.FileName);
+
+        // Copied text is what the project has, and pasting it gives the same variables. Lines have no place in a name.
+        await Hold(window, PhysicalKey.A);
+        await Hold(window, PhysicalKey.C);
+        await Press(window, PhysicalKey.End);
+        await Hold(window, PhysicalKey.V);
+        Assert.Equal("setup-_${Version}setup-_${Version}", output.FileName);
+        Assert.Equal(2, Pills(box).Count);
+        await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(window.Clipboard!, "a\r\nb\r\n");
+        await Hold(window, PhysicalKey.A);
+        await Hold(window, PhysicalKey.V);
+        Assert.Equal("a b", output.FileName);
+        await Press(window, PhysicalKey.Enter);
+        Assert.Equal("a b", output.FileName);
+
+        // Escape leaves the text alone, until another one is begun.
+        await Type(window, "$");
+        await Press(window, PhysicalKey.Escape);
+        Assert.False(box.List.IsOpen);
+        await Type(window, "V");
+        Assert.False(box.List.IsOpen);
+        await Type(window, "ersion $nothing");
+        Assert.False(box.List.IsOpen);
+        Assert.Equal("a b$Version $nothing", output.FileName);
+
+        // Ctrl+Space and the button need no opening character. What is typed next still searches.
+        output.FileName = "";
+        await Hold(window, PhysicalKey.Space);
+        Assert.True(box.List.IsOpen);
+        await Type(window, "arch");
+        await Press(window, PhysicalKey.Enter);
+        Assert.Equal("${Architecture}", output.FileName);
+        var button = box.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Insert");
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settled();
+        var item = box.List.Items[1];
+        var top = TopLevel.GetTopLevel(item)!;
+        var at = item.TranslatePoint(new(20, 10), top)!.Value;
+        top.MouseDown(at, MouseButton.Left);
+        top.MouseUp(at, MouseButton.Left);
+        await Settled();
+        Assert.Equal("${Architecture}${Version}", output.FileName);
+        Assert.True(box.IsKeyboardFocusWithin && !box.List.IsOpen);
+
+        // The Tab key goes on to the next box, and an issue leads to this one.
+        await Press(window, PhysicalKey.Tab);
+        Assert.False(box.IsKeyboardFocusWithin);
+        Assert.Equal("${Architecture}${Version}", output.FileName);
+        box.FocusAll();
+        Assert.Equal(output.FileName, box.Editor.SelectedText);
+        await Hold(window, PhysicalKey.A);
+        await Type(window, "[x]{");
+        await Press(window, PhysicalKey.Escape);
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        output.FileName = "${Name}-${Version} ${Unknown.Thing}";
+        await Hold(window, PhysicalKey.Space);
+        await Shoot(window, "v03-list-dark");
+        Assert.Equal(["ProductName", "Version"], Pills(box));
+    });
+
+    [Fact]
+    public Task Boxes_offer_the_variables_that_work_there_and_keep_other_text() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var project = Sample();
+        project.Formats = PackageFormats.Msi;
+        project.Properties.Add(new() { Id = "SERVER", Name = "SERVER", Value = "example.com" });
+        main.Show(new ProjectDocument(project));
+        var workspace = main.Workspace!;
+        var model = workspace.Model;
+
+        // Showing a text never changes it, whatever is in it.
+        workspace.NavigateTo("registry", "r2");
+        await Settled();
+        var item = model.Registry.Single(r => r.Id == "r2");
+        item.Type = RegistryValueType.String;
+        var box = Box(window, "Value");
+        foreach (var (text, pills) in new (string, string[])[]
+        {
+            (@"[INSTALLDIR]data", ["INSTALLDIR"]), (@"[\[]INSTALLDIR[\]]", []), ("[[SERVER]]", ["SERVER"]), ("{[SERVER]:80}", ["SERVER"]), ("[server] [Nothing] [~]", []), ("[%PATH];[SERVER]", ["%PATH%", "SERVER"]),
+            ("a\r\nb\n[SERVER]\r\n", ["SERVER"]), ("[#Contoso", []), ("tab\there [", []), ("[SERVER][SERVER]", ["SERVER", "SERVER"])
+        })
+        {
+            item.Value = text;
+            await Settled();
+            Assert.Equal((text, text), (item.Value, box.Editor.Text));
+            Assert.Equal(pills, Pills(box));
+        }
+
+        // Known text that is typed by hand becomes a variable as well. An escaped bracket opens nothing.
+        item.Value = "";
+        box.FocusAll();
+        await Type(window, "[SERVER]");
+        Assert.False(box.List.IsOpen);
+        Assert.Equal(["SERVER"], Pills(box));
+        await Type(window, @"[\[");
+        Assert.False(box.List.IsOpen);
+        await Type(window, "]");
+        await Press(window, PhysicalKey.Enter);
+        await Type(window, "[install f");
+        Assert.Equal("INSTALLDIR", box.List.Shown[0].Name);
+        await Shoot(window, "v04-registry");
+        await Press(window, PhysicalKey.Enter);
+        Assert.Equal(@"[SERVER][\[]" + "\n[INSTALLDIR]", item.Value.ReplaceLineEndings("\n"));
+
+        IReadOnlyList<string> Offered(VariableTextBox b) => [.. ProjectVariables.For(workspace, b.Use).All.Select(v => v.Token)];
+        Assert.Superset(new HashSet<string> { "[ProductName]", "[SERVER]", "[INSTALLDIR]", "[ProgramFiles64Folder]" }, new HashSet<string>(Offered(box)));
+        Assert.Contains(Offered(box), t => t.StartsWith("[#"));
+        item.Type = RegistryValueType.DWord;
+        Assert.Contains("[SERVER]", Offered(box));
+        Assert.DoesNotContain("[INSTALLDIR]", Offered(box));
+        item.Type = RegistryValueType.Binary;
+        Assert.Empty(Offered(box));
+        item.Type = RegistryValueType.String;
+        model.Formats = PackageFormats.Msix;
+        Assert.Equal(["[INSTALLDIR]"], Offered(new() { Use = ((RegistryPage)workspace.CurrentPage!).ValueVariables }));
+        model.Formats = PackageFormats.Msi;
+
+        // Folders are not known yet at the start of setup.
+        workspace.NavigateTo("requirements", "l1");
+        await Settled();
+        box = Box(window, "Otherwise show this message");
+        Assert.Contains("[ProductName]", Offered(box));
+        Assert.DoesNotContain("[INSTALLDIR]", Offered(box));
+        workspace.NavigateTo("actions");
+        var actions = (ActionsPage)workspace.CurrentPage!;
+        var action = new CustomActionItem { Id = "x", Name = "X", Kind = CustomActionKind.RunCommand, Anchor = "InstallFiles", Target = "\"[INSTALLDIR]tool.exe\" /name \"[ProductName]\"" };
+        model.CustomActions.Add(action);
+        actions.Editor.Selected = action;
+        Assert.Equal(VariableUse.Installed, actions.TargetVariables);
+        await Settled();
+        await Shoot(window, "v05-action");
+        action.Anchor = "LaunchConditions";
+        Assert.Equal(VariableUse.Early, actions.TargetVariables);
+        action.Kind = CustomActionKind.CallEmbeddedDll;
+        Assert.Equal(VariableUse.None, actions.TargetVariables);
+
+        // On a narrow window too.
+        window.Width = window.MinWidth;
+        workspace.NavigateTo("shortcuts", "s1");
+        await Settled();
+        box = Box(window, "Arguments");
+        box.FocusAll();
+        await Type(window, "/open [");
+        await Shoot(window, "v06-narrow");
+        Assert.True(box.List.IsOpen);
+        workspace.NavigateTo("services", "ContosoSync");
+        await Settled();
+        await Shoot(window, "v07-services");
+        model.Msi.Ui = InstallerUi.Wizard;
+        workspace.NavigateTo("setup-ui");
+        await Settled();
+        window.Width = 1360;
+        await Shoot(window, "v08-wizard");
+    });
+
+    [Fact]
+    public Task The_variable_list_works_with_an_ordinary_text_box() => Run(async () =>
+    {
+        var (window, shell) = Open();
+        shell.Show(new ProjectDocument(Sample()));
+        var workspace = shell.Workspace!;
+        foreach (var content in new Control[] { new TextBox { Text = "Hello " }, new RichTextEditor { Markup = "Hello " } })
+        {
+            ConditionBox.SetWorkspace(content, workspace);
+            window.Content = new StackPanel { Children = { content } };
+            await Settled();
+            var box = content as TextBox ?? content.GetVisualDescendants().OfType<RichTextBox>().Single();
+            Assert.Equal("Hello ", box.Text);
+            var list = (content as RichTextEditor)?.Variables ?? VariableList.Attach(box, () => new(VariableSyntax.Property, () => [new("[ProductName]", "ProductName", "Name", "Contoso"), new("[ProductVersion]", "ProductVersion", "Version", "1.0")]));
+            await Settled();
+            box.Focus();
+            box.CaretIndex = 6;
+            await Type(window, "[prod");
+            Assert.True(list.IsOpen);
+            await Press(window, PhysicalKey.ArrowDown, PhysicalKey.Enter);
+            Assert.Equal(("Hello [ProductVersion]", 22, false), (box.Text, box.CaretIndex, list.IsOpen));
+            await Hold(window, PhysicalKey.Space);
+            await Press(window, PhysicalKey.Tab);
+            Assert.Equal("Hello [ProductVersion][ProductName]", box.Text);
+            await Hold(window, PhysicalKey.Z);
+            Assert.Equal("Hello [ProductVersion]", box.Text);
+            Assert.True(box.IsFocused);
+            if (content is RichTextEditor editor) 
+            {
+                Assert.Contains("Hello [ProductVersion]", editor.Markup);
+                Assert.Equal(2, ProjectVariables.For(workspace, VariableUse.Message).All.Count);
+                editor.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Insert").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await Settled();
+                Assert.True(list.IsOpen);
+                await Shoot(window, "v09-message");
+            }
+        }
+    });
 }

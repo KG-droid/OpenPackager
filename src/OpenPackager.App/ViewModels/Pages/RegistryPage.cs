@@ -39,7 +39,7 @@ public sealed partial class RegistryPage : PageViewModel
     public KeyNode? TreeSelection { get => SelectedKey; set { if (value is not null) SelectedKey = value; } }
     [ObservableProperty] public partial IReadOnlyList<RegistryItem> Values { get; set; } = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(IsKeyAction), nameof(ValueHint))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(IsKeyAction), nameof(ValueHint), nameof(ValueVariables))]
     public partial RegistryItem? Selected { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = "";
     public bool HasSelection => Selected is not null;
@@ -49,8 +49,16 @@ public sealed partial class RegistryPage : PageViewModel
     public string ValueHint => Selected?.Type switch
     {
         RegistryValueType.DWord => "A whole number, or hexadecimal such as 0x1F.", RegistryValueType.Binary => "Hexadecimal bytes, for example 01 A0 FF.", RegistryValueType.MultiString => "One entry per line.",
-        _ => "Text such as [INSTALLDIR] is replaced during setup."
+        _ => "Type [ to insert something setup fills in, such as [INSTALLDIR]."
     };
+    /// <summary>An MSIX only knows the install folder. Numbers can come from a property, bytes cannot.</summary>
+    public VariableUse ValueVariables => Selected?.Type switch
+    {
+        RegistryValueType.Binary => VariableUse.None, RegistryValueType.DWord => Model.Formats.HasFlag(PackageFormats.Msi) ? VariableUse.Given : VariableUse.None,
+        _ => Model.Formats.HasFlag(PackageFormats.Msi) ? VariableUse.Installed : VariableUse.InstallFolder
+    };
+    /// <summary>An MSIX takes the name of a key as it is.</summary>
+    public VariableUse KeyVariables => Model.Formats == PackageFormats.Msi ? VariableUse.Installed : VariableUse.None;
     public IReadOnlyList<RegistryItem> Selection { get; set; } = [];
 
     partial void OnSelectedKeyChanged(KeyNode? value) { if (value is not null) SearchText = ""; RefreshValues(); RemoveKeyCommand.NotifyCanExecuteChanged(); RenameKeyCommand.NotifyCanExecuteChanged(); }
@@ -59,7 +67,7 @@ public sealed partial class RegistryPage : PageViewModel
     {
         if (oldValue is not null) oldValue.PropertyChanged -= OnItem;
         if (newValue is not null) newValue.PropertyChanged += OnItem;
-        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(RegistryItem.Type)) OnPropertyChanged(nameof(ValueHint)); }
+        void OnItem(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(RegistryItem.Type)) { OnPropertyChanged(nameof(ValueHint)); OnPropertyChanged(nameof(ValueVariables)); } }
     }
 
     public override void Activated() => Refresh();

@@ -73,12 +73,17 @@ function Owner($process) { (Invoke-CimMethod $process -MethodName GetOwner).User
 
 # ---- Answering --------------------------------------------------------------------------------------------------------------------
 $automation = [System.Windows.Automation.AutomationElement]
+function Find([string]$name, $property = $automation::NameProperty) {
+    foreach ($popup in Popups '--show') {
+        # The clock is a window of its own.
+        foreach ($window in $automation::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, [int]$popup.ProcessId))) {
+            if ($found = $window.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($property, $name))) { return $found }
+        }
+    }
+}
 function Element([string]$name, [int]$seconds = 60) {
     for ($end = (Get-Date).AddSeconds($seconds); (Get-Date) -lt $end; Start-Sleep -Milliseconds 300) {
-        foreach ($popup in Popups '--show') {
-            $window = $automation::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, [int]$popup.ProcessId))
-            if ($window -and ($found = $window.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, $name)))) { return $found }
-        }
+        if ($found = Find $name) { return $found }
         if (Test-Path "$work\exit.txt") { break }
     }
     Picture 'missing'
@@ -87,8 +92,20 @@ function Element([string]$name, [int]$seconds = 60) {
 function Press([string]$name) { (Element $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 }
 
 $installed = 'C:\Program Files\Op Warning\proxy.exe'
+# As if a day has gone by and the chosen time has come.
+function Next-Day {
+    $state = (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName
+    $s = Get-Content $state -Raw | ConvertFrom-Json
+    # Exactly one day of the calendar, also shortly after midnight.
+    $s.FirstShown = ([datetime]$s.FirstShown).AddDays(-1).ToString('yyyy-MM-ddTHH:mm:ss')
+    $s.NotBefore = (Get-Date).AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ss')
+    $s | ConvertTo-Json | Set-Content $state
+}
+Add-Type -AssemblyName System.Drawing
+$bitmap = [System.Drawing.Bitmap]::new(200, 200); $g = [System.Drawing.Graphics]::FromImage($bitmap); $g.Clear([System.Drawing.Color]::MediumSeaGreen); $g.Dispose(); $bitmap.Save("$work\logo.png"); $bitmap.Dispose()
+
 try {
-    New-Package 'ask' @{ Message = '[b][ProductName][/b] changes the proxy, which [color=#D13438][i]ends calls[/i][/color].'; Action = 'Upgrade'; Icon = 'Network'; WaitForCalls = $true; Programs = 'notepad.exe'; OnlyWhenRunning = $false; ClosePrograms = $true }
+    New-Package 'ask' @{ Message = '[b][ProductName][/b] changes the proxy, which [color=#D13438][i]ends calls[/i][/color].'; Action = 'Upgrade'; Icon = 'Network'; WaitForCalls = $true; Programs = 'notepad.exe'; OnlyWhenRunning = $false; ClosePrograms = $true; DaysToDelay = 2; AppLogoPath = 'logo.png' }
     New-Package 'quiet' @{ Programs = 'notepad.exe'; OnlyWhenRunning = $true }
     New-Package 'stop' @{ Minutes = 1; WhenTimeIsUp = 'Stop' }
     $ask = "/i `"$work\out\ask.msi`" SERVER=`"proxy one`""
@@ -98,12 +115,20 @@ try {
     Start-AsSystem $ask
     Check 'the message appears' { Element 'Later' }
     Start-Sleep 2; Picture 'question'
+    Check 'it has the logo of the app' { Get-ChildItem $home1 -Recurse -Filter Icon | Where-Object Length -gt 100 }
+    Check 'it says how many days are left' { (Element 'Later').Current.HelpText -eq '2 days remaining' }
+    Check 'the first day is kept while it is open' { (Get-Content (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName -Raw | ConvertFrom-Json).FirstShown }
     Check 'it runs as the person' { (Owner (Popups '--show')[0]) -eq $env:USERNAME }
     Check 'the decision runs as SYSTEM' { (Owner (Popups '--decide')[0]) -eq 'SYSTEM' }
     Check 'nothing is installed yet' { -not (Test-Path $installed) }
     Press 'Later'
     Picture 'picker'
-    Press 'Delay'
+    (Find 'Open' $automation::AutomationIdProperty).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep 1
+    Check 'the clock opens' { Element 'Done' 5 }
+    Picture 'clock'
+    Press 'Done'
+    Press 'Ok'
     Exits 'setup says that the person stopped it' 1602
     Check 'still nothing installed' { -not (Test-Path $installed) }
     $task = Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore
@@ -123,16 +148,40 @@ try {
     Write-Host 'The next day'
     # As if a day has gone by, and the original is gone, as it is with Intune.
     Rename-Item out away
-    $state = (Get-ChildItem $home1 -Recurse -Filter state.json)[0].FullName
-    $s = Get-Content $state -Raw | ConvertFrom-Json
-    # Exactly one day of the calendar, also shortly after midnight.
-    $s.FirstShown = ([datetime]$s.FirstShown).AddDays(-1).ToString('yyyy-MM-ddTHH:mm:ss')
-    $s.NotBefore = (Get-Date).AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ss')
-    $s | ConvertTo-Json | Set-Content $state
+    Next-Day
     Remove-Item "$work\exit.txt"
+    Check 'the task also runs when someone signs in' { @($task.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -eq 1 }
     $task | Start-ScheduledTask
     Check 'the message appears again' { Element 'Continue' }
-    Check 'and cannot be delayed on the next day' { Element 'This cannot be delayed any more.' 5 }
+    Check 'and can be delayed on the last day' { (Element 'Later').Current.HelpText -eq '1 day remaining' }
+    Start-Sleep 2; Picture 'last-day'
+    Press 'Later'
+    Check 'it says that this is the last day' { Element 'Final Notice' 5 }
+    Picture 'final-notice'
+    Press 'OK'
+    Press 'Ok'
+    for ($i = 0; $i -lt 60 -and (Get-ScheduledTask -TaskPath '\OpenPackager\').State -eq 'Running'; $i++) { Start-Sleep 1 }
+    $task = Get-ScheduledTask -TaskPath '\OpenPackager\'
+    Check 'it waits for the new time' { -not (Test-Path $installed) -and ([datetime]$task.Triggers[0].StartBoundary) -gt (Get-Date) }
+    $task | Start-ScheduledTask
+    Start-Sleep 5
+    Check 'signing in before that time shows nothing' { -not (Popups '--show') -and -not (Test-Path $installed) }
+
+    Write-Host 'The computer is turned off while the message is open'
+    Next-Day
+    $task | Start-ScheduledTask
+    [void](Element 'Continue')
+    Popups '' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
+    Get-Process msiexec -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
+    for ($i = 0; $i -lt 60 -and (Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore).State -eq 'Running'; $i++) { Start-Sleep 1 }
+    # No computer starts again faster.
+    Start-Sleep 10
+    Check 'what is needed to ask again is still there' { (Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore) -and (Get-ChildItem $home1 -Recurse -Filter ask.msi) -and -not (Test-Path $installed) }
+
+    Write-Host 'The days have run out'
+    Get-ScheduledTask -TaskPath '\OpenPackager\' | Start-ScheduledTask
+    Check 'the message appears again' { Element 'Continue' }
+    Check 'and cannot be delayed any more' { (Element 'Continue') -and -not (Find 'Later') }
     Press 'Continue'
     for ($i = 0; $i -lt 120 -and -not ((Test-Path $installed) -and -not (Test-Path $home1)); $i++) { Start-Sleep 1 }
     Check 'it is installed' { Test-Path $installed }
@@ -143,6 +192,11 @@ try {
     Check 'what was kept is gone' { -not (Test-Path $home1) }
     Get-ChildItem C:\Windows\Logs\OpenPackager\*.log | ForEach-Object { Get-Content $_ | Select-String 'User warning:' } | ForEach-Object { "        $($_.Line)" } | Out-Host
     Get-ChildItem $home1 -Recurse -ErrorAction Ignore | ForEach-Object FullName | Out-Host
+    if (Test-Path $home1) {
+        Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*OpenPackager*' -or $_.Name -in 'cmd.exe', 'msiexec.exe' } | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)" } | Out-Host
+        Get-ChildItem $home1 -Directory | ForEach-Object { "$($_.Name) $($_.CreationTimeUtc) $([DateTime]::UtcNow)" } | Out-Host
+        Get-ChildItem $home1 -Recurse -Filter *.exe | ForEach-Object { try { [IO.File]::Delete($_.FullName); 'deleted' } catch { "$_" } } | Out-Host
+    }
     Rename-Item away out
 
     Write-Host 'Removing it'

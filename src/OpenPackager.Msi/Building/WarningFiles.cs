@@ -39,6 +39,9 @@ internal static class WarningFiles
         return path;
     });
 
+    /// <summary>A small copy of a picture, an icon or the icon of a program.</summary>
+    public static string Picture(string path) => LogoImages.PreparePicture(path, Folder.Value);
+
     public static string Library => library.Value;
     public static string PopupCabinet => cabinet.Value;
 }

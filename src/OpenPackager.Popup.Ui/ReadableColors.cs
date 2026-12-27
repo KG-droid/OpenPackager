@@ -6,8 +6,8 @@ namespace OpenPackager.Popup.Ui;
 public static class ReadableColors
 {
     private const double Contrast = 3, Margin = 0.005;
-    // The backgrounds of the card are #1C1D21 and white.
-    private static readonly double Darkest = Contrast * (Luminance(Color.FromRgb(0x1C, 0x1D, 0x21)) + 0.05) - 0.05, Lightest = 1.05 / Contrast - 0.05;
+    // The backgrounds of the card are #161616 and white.
+    private static readonly double Darkest = Contrast * (Luminance(Color.FromRgb(0x16, 0x16, 0x16)) + 0.05) - 0.05, Lightest = 1.05 / Contrast - 0.05;
 
     /// <summary>Whether a button or a shape in this colour stands out on a light and on a dark message. That takes less contrast than text.</summary>
     public static bool StandsOut(Color color) => Luminance(color) is var l && l + 0.05 >= 2 * (Darkest + 0.05) / Contrast && 1.05 / (l + 0.05) >= 2;

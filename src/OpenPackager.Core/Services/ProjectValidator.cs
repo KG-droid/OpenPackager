@@ -347,6 +347,8 @@ public static class ProjectValidator
             if (string.IsNullOrWhiteSpace(warning.Message)) Error("The user warning needs a message.", section, null, msi, field: "Text");
             if (string.IsNullOrWhiteSpace(warning.Action)) Error("The user warning needs a word for what is about to happen, such as Update.", section, null, msi, field: "What happens, in a word");
             if (warning.Minutes is < 1 or > UserWarning.MaxMinutes) Error($"The user warning can wait for 1 to {UserWarning.MaxMinutes} minutes.", section, null, msi, field: "Minutes to answer");
+            if (warning.CanDelay && warning.DaysToDelay is < 1 or > UserWarning.MaxDays) Error($"The installation can be delayed on 1 to {UserWarning.MaxDays} days.", section, null, msi, field: "On how many days");
+            CheckSource(warning.AppLogoPath, "App logo", section, null, msi, field: "App logo");
             if (!company.HasAccent && !SetupLayout.TryParseColor(warning.Accent, out _)) Error($"'{warning.Accent}' is not a colour such as {SetupDesign.DefaultAccent}.", section, null, msi, field: "Colour");
             if (!company.HasLogo) CheckSource(warning.LogoPath, "Company logo", section, null, msi, field: "Company logo");
             var programs = warning.Programs.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -150,6 +150,7 @@ public static class ProjectPaths
         project.SetupDesign.SideImagePath = Move(project.SetupDesign.SideImagePath);
         project.SetupDesign.LogoPath = Move(project.SetupDesign.LogoPath);
         project.Warning.LogoPath = Move(project.Warning.LogoPath);
+        project.Warning.AppLogoPath = Move(project.Warning.AppLogoPath);
         project.Msix.LogoPath = Move(project.Msix.LogoPath);
         project.Signing.PfxPath = Move(project.Signing.PfxPath);
     }

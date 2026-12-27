@@ -14,8 +14,8 @@
         <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
         <c:Field Label="Place" c:TourLayer.Id="shortcut-place"><DockPanel><Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="New folder here" AutomationProperties.Name="New folder here" Command="{Binding NewSubfolderCommand}"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button><c:ChoiceBox ItemsSource="{Binding Folders}" Value="{Binding FolderId}" PlaceholderText="" /></DockPanel></c:Field>
         <c:Field Label="Opens"><c:ChoiceBox ItemsSource="{Binding Workspace.FileChoices}" Value="{Binding Editor.Selected.TargetFileId}" PlaceholderText="Choose a file" /></c:Field>
-        <c:Field Label="Or opens this instead" Hint="A path or web address, used when no file is chosen." IsVisible="{Binding Editor.Selected.TargetFileId, Converter={x:Static s:Text.Is}, ConverterParameter=''}"><TextBox Text="{Binding Editor.Selected.CustomTarget}" PlaceholderText="[SystemFolder]notepad.exe" /></c:Field>
-        <c:Field Label="Arguments"><TextBox Text="{Binding Editor.Selected.Arguments}" /></c:Field>
+        <c:Field Label="Or opens this instead" Hint="A path or web address, used when no file is chosen." IsVisible="{Binding Editor.Selected.TargetFileId, Converter={x:Static s:Text.Is}, ConverterParameter=''}"><c:VariableTextBox Use="Installed" Text="{Binding Editor.Selected.CustomTarget}" PlaceholderText="[SystemFolder]notepad.exe" /></c:Field>
+        <c:Field Label="Arguments"><c:VariableTextBox Use="Installed" Text="{Binding Editor.Selected.Arguments}" /></c:Field>
         <c:Field Label="Tooltip"><TextBox Text="{Binding Editor.Selected.Description}" /></c:Field>
         <c:Field Label="Start in"><c:ChoiceBox ItemsSource="{Binding Workspace.FolderChoices}" Value="{Binding Editor.Selected.WorkingDirectoryId}" PlaceholderText="" /></c:Field>
         <c:Field Label="Icon"><c:PathBox Value="{Binding Editor.Selected.IconPath}" Kind="{x:Static s:FileKind.Icon}" Placeholder="Same as the program" /></c:Field>

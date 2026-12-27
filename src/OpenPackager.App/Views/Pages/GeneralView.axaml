@@ -26,7 +26,7 @@
         <c:Field Label="Product code" Hint="Identifies this exact version."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="New" Command="{Binding NewProductCodeCommand}" /><TextBox Text="{Binding Msi.ProductCode}" PlaceholderText="New code for every build" Classes="mono" /></DockPanel></c:Field>
         <Expander Header="More MSI settings" HorizontalAlignment="Stretch"><StackPanel Spacing="16">
         <Grid ColumnDefinitions="*,14,*" IsVisible="{Binding Workspace.IsProject}"><c:Field Label="Compression"><ComboBox ItemsSource="{x:Static s:Text.Compressions}" SelectedItem="{Binding Msi.Compression}" /></c:Field><c:Field Grid.Column="2" Label="Language code" Hint="1033 is English (United States)."><NumericUpDown Value="{Binding Msi.Language}" Minimum="0" Maximum="65535" FormatString="0" ShowButtonSpinner="False" /></c:Field></Grid>
-        <c:Field Label="Message when a newer version is installed" IsVisible="{Binding Workspace.IsProject}"><TextBox Text="{Binding Msi.DowngradeMessage}" /></c:Field>
+        <c:Field Label="Message when a newer version is installed" IsVisible="{Binding Workspace.IsProject}"><c:VariableTextBox Use="Start" Text="{Binding Msi.DowngradeMessage}" /></c:Field>
         <StackPanel><CheckBox Content="Store the files inside the MSI" IsVisible="{Binding Workspace.IsProject}" ToolTip.Tip="Otherwise they are in .cab files next to it. Packages of about 2 GB and more always are, because an MSI cannot be larger." IsChecked="{Binding Msi.EmbedCabinets}" /></StackPanel>
       </StackPanel></Expander>
       </StackPanel></Border>

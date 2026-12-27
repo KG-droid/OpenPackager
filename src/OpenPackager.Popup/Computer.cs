@@ -8,7 +8,7 @@ using Microsoft.Win32.SafeHandles;
 namespace OpenPackager.Popup;
 
 /// <summary>The computer as SYSTEM sees it. Everything that people see or answer happens in a process that runs as them, in their session.</summary>
-public sealed unsafe partial class Computer(string folder, Question question) : IComputer
+public sealed unsafe partial class Computer(string folder, Question question, Action<WarningState> remember) : IComputer
 {
     /// <summary>Exit codes of the process that shows the message.</summary>
     public const int Continue = 10, Later = 11, TimeIsUp = 12, InCall = 13;
@@ -69,12 +69,18 @@ public sealed unsafe partial class Computer(string folder, Question question) : 
 
     private static List<Process> Processes(IReadOnlyList<string> programs) => [.. Process.GetProcesses().Where(p => programs.Contains(p.ProcessName, StringComparer.OrdinalIgnoreCase))];
 
-    public Reply Ask(int session, bool canDelay)
+    public void Remember(WarningState state)
+    {
+        try { remember(state); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"The day could not be remembered: {e.Message}"); }
+    }
+
+    public Reply Ask(int session, int daysLeft)
     {
         var file = Path.Combine(folder, "question.json");
         try
         {
-            File.WriteAllText(file, JsonSerializer.Serialize(question with { CanDelay = canDelay }, Json.Default.Question));
+            File.WriteAllText(file, JsonSerializer.Serialize(question with { DaysLeft = daysLeft }, Json.Default.Question));
             Log($"Showing the message to {UserName(session)} for {question.Settings.Minutes} minutes.");
             var (code, output) = RunInSession(session, $"--show \"{folder}\"", TimeSpan.FromMinutes(question.Settings.Minutes) + ShortWait);
             switch (code)

@@ -14,7 +14,7 @@
         <c:Field Label="User name"><TextBox Text="{Binding Users.Selected.Name}" /></c:Field>
         <c:Field Label="Full name"><TextBox Text="{Binding Users.Selected.FullName}" /></c:Field>
         <c:Field Label="Description"><TextBox Text="{Binding Users.Selected.Description}" /></c:Field>
-        <c:Field Label="Password" Hint="Keep a property such as [USERPASSWORD] here and pass the value when installing: msiexec /i app.msi USERPASSWORD=..."><TextBox Text="{Binding Users.Selected.Password}" /></c:Field>
+        <c:Field Label="Password" Hint="Keep a property such as [USERPASSWORD] here and pass the value when installing: msiexec /i app.msi USERPASSWORD=..."><c:VariableTextBox Use="Given" Text="{Binding Users.Selected.Password}" /></c:Field>
         <c:Field Label="Member of" Hint="Group names separated by semicolons."><TextBox Text="{Binding Users.Selected.Groups}" PlaceholderText="Users;Remote Desktop Users" /></c:Field>
         <StackPanel><CheckBox Content="Password never expires" IsChecked="{Binding Users.Selected.PasswordNeverExpires}" /><CheckBox Content="Delete the account when uninstalling" IsChecked="{Binding Users.Selected.RemoveOnUninstall}" /></StackPanel>
         <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Users.Selected.FeatureId}" PlaceholderText="" /></c:Field>

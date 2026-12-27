@@ -18,18 +18,28 @@ public class UserWarningTests
         public int? ActiveSession { get; set; } = 1;
         public bool Locked, Call, Running = true;
         public Reply Reply = new(Answer.Continue);
-        public List<bool> Asked = [];
+        public List<int> Asked = [];
+        public WarningState? Kept;
         public List<string> Lines = [];
         public bool IsLocked(int session) => Locked;
         public bool IsInCall(int session) => Call;
         public bool AnyRunning(IReadOnlyList<string> programs) => Running;
-        public Reply Ask(int session, bool canDelay) { Asked.Add(canDelay); return Reply; }
+        public Reply Ask(int session, int daysLeft) { Asked.Add(daysLeft); return Reply; }
+        public void Remember(WarningState state) => Kept = state;
         public void Log(string text) => Lines.Add(text);
     }
 
     private static readonly WarningSettings Settings = new() { CanDelay = true, WaitForCalls = true };
     private readonly FakeComputer computer = new();
     private Outcome Decide(WarningSettings? settings = null, WarningState? state = null, string product = "{A}") => Decision.Make(settings ?? Settings, state, product, computer);
+
+    [Fact]
+    public void The_message_has_its_own_font()
+    {
+        // The program is trimmed, and nothing else fails when the font is gone.
+        var program = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Popup", "OpenPackager.Popup.exe"));
+        Assert.True(program.AsSpan().IndexOf("Avalonia.Fonts.Inter.dll"u8) >= 0);
+    }
 
     [Fact]
     public void Later_waits_until_the_chosen_time_and_then_asks_again()
@@ -45,7 +55,7 @@ public class UserWarningTests
         var between = Decide(state: first.State);
         Assert.Equal((false, null, 1), (between.Install, between.RunAgainAt, computer.Asked.Count));
 
-        // Another time on the same day is fine, a computer that was off until the next day has to go ahead.
+        // Another time on the same day is fine, a computer that was off until after the last day has to go ahead.
         computer.Now = until;
         computer.Reply = new(Answer.Later, until.AddHours(1));
         var second = Decide(state: first.State);
@@ -53,7 +63,53 @@ public class UserWarningTests
         computer.Now = until.Date.AddDays(1);
         computer.Reply = new(Answer.Later, computer.Now.AddHours(1));
         Assert.True(Decide(state: second.State).Install);
-        Assert.Equal([true, true, false], computer.Asked);
+        Assert.Equal([1, 1, 0], computer.Asked);
+    }
+
+    [Fact]
+    public void It_can_be_delayed_every_day_until_the_days_run_out()
+    {
+        var settings = Settings with { DaysToDelay = 3, WhenTimeIsUp = Fallback.Stop, WhenNobodyIsSignedIn = Fallback.Stop };
+        computer.Reply = new(Answer.Later, computer.Now.AddHours(2));
+        var state = Decide(settings).State;
+        // The next day nobody answers. The day counts all the same.
+        computer.Now = computer.Now.AddDays(1).AddHours(-3);
+        computer.Reply = new(Answer.TimeIsUp);
+        var ignored = Decide(settings, state);
+        Assert.False(ignored.Install);
+        // Only the same day can be chosen, although there is another one left.
+        computer.Reply = new(Answer.Later, computer.Now.AddDays(1));
+        Assert.Null(Decide(settings, state).RunAgainAt);
+        // The last day.
+        computer.Now = computer.Now.AddDays(1);
+        computer.Reply = new(Answer.Later, computer.Now.AddHours(1));
+        var last = Decide(settings, ignored.State);
+        Assert.Equal((false, computer.Now.AddHours(1)), (last.Install, last.RunAgainAt));
+        // Now it goes ahead, whatever anyone does.
+        computer.Now = computer.Now.AddDays(1);
+        computer.Reply = new(Answer.TimeIsUp);
+        Assert.True(Decide(settings, last.State).Install);
+        computer.ActiveSession = null;
+        Assert.True(Decide(settings, last.State).Install);
+        Assert.Equal([3, 2, 2, 1, 0], computer.Asked);
+        // A clock that was set back gives no more days than there are.
+        computer.ActiveSession = 1;
+        computer.Now = computer.Now.AddDays(-30);
+        Decide(settings, state);
+        Assert.Equal(3, computer.Asked[^1]);
+    }
+
+    [Fact]
+    public void Turning_the_computer_off_does_not_start_the_days_again()
+    {
+        computer.Reply = new(Answer.TimeIsUp);
+        Decide();
+        // This is all there is when the computer goes off before anyone answers.
+        Assert.Equal(("{A}", computer.Now), (computer.Kept!.ProductCode, computer.Kept.FirstShown));
+        var first = computer.Now;
+        computer.Now = first.AddHours(3);
+        Decide(state: computer.Kept);
+        Assert.Equal(first, computer.Kept.FirstShown);
     }
 
     [Fact]
@@ -63,13 +119,13 @@ public class UserWarningTests
         computer.Reply = new(Answer.Later, computer.Now.AddHours(1));
         var strict = Settings with { WhenTimeIsUp = Fallback.Stop, WhenLocked = Fallback.Stop };
         Assert.True(Decide(strict, state).Install);
-        Assert.Equal([false], computer.Asked);
+        Assert.Equal([0], computer.Asked);
         computer.Locked = true;
         Assert.True(Decide(strict, state).Install);
         // A new version starts again.
         computer.Locked = false;
         Assert.False(Decide(strict, state, "{B}").Install);
-        Assert.Equal([false, true], computer.Asked);
+        Assert.Equal([0, 1], computer.Asked);
     }
 
     [Fact]
@@ -90,7 +146,8 @@ public class UserWarningTests
     {
         var old = ProjectSerializer.Deserialize("""{ "Warning": { "Enabled": true, "Message": "[b][ProductName][/b] *stops* your ***calls***. 2 * 3", "DelayDays": 0 } }""").Warning;
         Assert.Equal((false, "[b][ProductName][/b] [i]stops[/i] your [b][i]calls[/i][/b]. 2 * 3"), (old.CanDelay, old.Message));
-        Assert.True(ProjectSerializer.DeserializeWarning("""{"Message":"a","DelayDays":3}""")!.CanDelay);
+        Assert.True(ProjectSerializer.DeserializeWarning("""{"Message":"a","DelayDays":3}""") is { CanDelay: true, DaysToDelay: 3 });
+        Assert.Equal(1, ProjectSerializer.DeserializeWarning("""{"Message":"a","CanDelay":true}""")!.DaysToDelay);
         // Stars mean nothing now.
         var project = new PackageProject { Warning = new() { Message = "**a**", CanDelay = false } };
         var json = ProjectSerializer.Serialize(project);
@@ -159,6 +216,7 @@ public class UserWarningTests
         using var sample = new Sample(true);
         var warning = sample.Project.Warning;
         (warning.Enabled, warning.Message, warning.Minutes, warning.Programs, warning.WhenLocked) = (true, "[b][ProductName][/b] \"now\"\nor later?", 20, "teams.exe", Core.Models.WarningFallback.Stop);
+        warning.DaysToDelay = 4;
         warning.LogoPath = sample.Write("logo.png", "a picture");
         var path = await Build(sample);
         Assert.InRange(new FileInfo(path).Length, 5_000_000, Sample.IsWine ? 40_000_000 : 20_000_000);
@@ -174,7 +232,7 @@ public class UserWarningTests
         // The popup reads the same names, or a setting would silently do nothing.
         var stored = document.Database.ReadTable("Property").Single(r => r.Text("Property") == "OpenPackagerWarning").Text("Value");
         var popup = JsonSerializer.Deserialize(stored, OpenPackager.Popup.Json.Default.WarningSettings)!;
-        Assert.Equal((warning.Message, 20, true, Fallback.Stop, true), (popup.Message, popup.Minutes, popup.CanDelay, popup.WhenLocked, popup.WaitForCalls));
+        Assert.Equal((warning.Message, 20, 4, true, Fallback.Stop, true), (popup.Message, popup.Minutes, popup.DaysToDelay, popup.CanDelay, popup.WhenLocked, popup.WaitForCalls));
         using var json = JsonDocument.Parse(stored);
         Assert.Equal(typeof(WarningSettings).GetProperties().Select(p => p.Name).Where(n => n is not (nameof(WarningSettings.ProgramNames) or nameof(WarningSettings.AlsoCloses) or "EqualityContract")).Order(), json.RootElement.EnumerateObject().Select(p => p.Name).Order());
 
@@ -195,6 +253,70 @@ public class UserWarningTests
         var without = Path.Combine(sample.Folder, "without.msi");
         using (var document = MsiDocument.Open(with)) { document.Model.Warning.Enabled = false; document.Save(without, null, TestContext.Current.CancellationToken); }
         Assert.Equal((0, 0, 0), (Rows(without, "Binary"), Rows(without, "CustomAction"), Rows(without, "InstallExecuteSequence")));
+    }
+
+    private static byte[]? AppLogo(string msi)
+    {
+        using var database = MsiDatabase.Open(msi, MsiOpenMode.ReadOnly);
+        var path = msi + ".logo";
+        return database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", path, "OpenPackagerWarningIcon") ? File.ReadAllBytes(path) : null;
+    }
+    private static byte[] Square(Sample sample, string name, System.Drawing.Color color)
+    {
+        using var picture = new System.Drawing.Bitmap(128, 128);
+        using (var g = System.Drawing.Graphics.FromImage(picture)) g.Clear(color);
+        picture.Save(Path.Combine(sample.Folder, name), System.Drawing.Imaging.ImageFormat.Png);
+        return File.ReadAllBytes(LogoImages.PreparePicture(Path.Combine(sample.Folder, name), sample.Folder));
+    }
+
+    [Fact]
+    public async Task The_message_has_a_logo_of_its_own_or_the_one_of_the_package()
+    {
+        using var sample = new Sample();
+        var token = TestContext.Current.CancellationToken;
+        Square(sample, "product.png", System.Drawing.Color.Green);
+        var (own, other) = (Square(sample, "own.png", System.Drawing.Color.Red), Square(sample, "other.png", System.Drawing.Color.Blue));
+        sample.Project.Product.IconPath = "product.png";
+        string Named(string name) => Path.Combine(sample.Folder, name);
+        string Edit(string from, string to, Action<PackageProject> change) { using var d = MsiDocument.Open(Named(from)); change(d.Model); d.Save(Named(to), null, token); return Named(to); }
+
+        // An existing MSI gets a warning, and shows the icon that is in it.
+        File.Copy(await Build(sample), Named("plain.msi"));
+        var automatic = AppLogo(Edit("plain.msi", "auto.msi", p => p.Warning.Enabled = true));
+        Assert.NotNull(automatic);
+        // One that was chosen stays through edits, and can be replaced, removed and imported.
+        Assert.Equal(own, AppLogo(Edit("auto.msi", "own.msi", p => p.Warning.AppLogoPath = Named("own.png"))));
+        using (var document = MsiDocument.Open(Named("own.msi")))
+        {
+            Assert.True(document.Model.Warning is { AppLogoInPackage: true, AppLogoPath: "" });
+            Assert.Equal(own, File.ReadAllBytes(document.ExtractWarningLogo(false)!));
+            Assert.Null(document.ExtractWarningLogo(true));
+            var project = document.ConvertToProject(Named("imported"), token);
+            Assert.Equal(own, File.ReadAllBytes(Path.Combine(Named("imported"), project.Warning.AppLogoPath)));
+        }
+        Assert.Equal(own, AppLogo(Edit("own.msi", "edited.msi", p => (p.Warning.Minutes, p.Product.IconPath) = (3, Named("product.png")))));
+        Assert.Equal(other, AppLogo(Edit("own.msi", "other.msi", p => p.Warning.AppLogoPath = Named("other.png"))));
+        Assert.Equal(automatic, AppLogo(Edit("own.msi", "back.msi", p => p.Warning.AppLogoInPackage = false)));
+        // Nothing to write when nothing changed.
+        using (var document = MsiDocument.Open(Named("auto.msi"))) { document.ExtractIcon(); document.Synchronize(); Assert.False(document.Model.Warning.AppLogoInPackage); Assert.Equal(automatic, File.ReadAllBytes(document.ExtractWarningLogo(false)!)); }
+    }
+
+    [Fact]
+    public async Task Changing_the_warning_of_an_older_package_renews_its_popup()
+    {
+        using var sample = new Sample();
+        var token = TestContext.Current.CancellationToken;
+        sample.Project.Warning.Enabled = true;
+        var path = await Build(sample);
+        var old = sample.Write("old.cab", "an older popup");
+        using (var database = MsiDatabase.Open(path, MsiOpenMode.Direct)) { database.Update("Binary", database.GetColumns("Binary"), ["OpenPackagerWarningFiles"], "Data", new StreamFile(old)); database.Commit(); }
+        long Popup(string msi) { using var d = MsiDatabase.Open(msi, MsiOpenMode.ReadOnly); d.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", msi + ".cab", "OpenPackagerWarningFiles"); return new FileInfo(msi + ".cab").Length; }
+        Assert.Equal(14, Popup(path));
+        var (same, renewed) = (Path.Combine(sample.Folder, "same.msi"), Path.Combine(sample.Folder, "renewed.msi"));
+        using (var document = MsiDocument.Open(path)) { document.Model.Product.Name = "Other"; document.Save(same, null, token); }
+        Assert.Equal(14, Popup(same));
+        using (var document = MsiDocument.Open(path)) { document.Model.Warning.DaysToDelay = 3; document.Save(renewed, null, token); }
+        Assert.InRange(Popup(renewed), 1_000_000, 40_000_000);
     }
 
     [Fact]
@@ -234,8 +356,8 @@ public class UserWarningTests
     public void Mistakes_are_found()
     {
         using var sample = new Sample();
-        sample.Project.Warning = new() { Enabled = true, Message = " ", Minutes = 90, Accent = "red-ish", Programs = @"C:\teams.exe" };
+        sample.Project.Warning = new() { Enabled = true, Message = " ", Minutes = 90, DaysToDelay = 0, Accent = "red-ish", Programs = @"C:\teams.exe" };
         var fields = ProjectValidator.Validate(sample.Project, sample.Paths).Where(d => d.Section == "warning" && d.Severity == Severity.Error).Select(d => d.Field);
-        Assert.Equal(["Colour", "Minutes to answer", "Programs", "Text"], fields.Order(StringComparer.Ordinal));
+        Assert.Equal(["Colour", "Minutes to answer", "On how many days", "Programs", "Text"], fields.Order(StringComparer.Ordinal));
     }
 }

@@ -15,7 +15,7 @@ public sealed record Reply(Answer Answer, DateTime Until = default);
 public sealed record WarningState
 {
     public string ProductCode { get; init; } = "";
-    /// <summary>When the message was first shown. It can only be delayed on this day.</summary>
+    /// <summary>When the message was first shown. The days on which it can be delayed count from here.</summary>
     public DateTime? FirstShown { get; init; }
     public DateTime? NotBefore { get; init; }
     public DateTime? CallSince { get; init; }
@@ -31,7 +31,10 @@ public interface IComputer
     bool IsLocked(int session);
     bool IsInCall(int session);
     bool AnyRunning(IReadOnlyList<string> programs);
-    Reply Ask(int session, bool canDelay);
+    /// <param name="daysLeft">On how many days it can still be delayed, with today. None when it is 0.</param>
+    Reply Ask(int session, int daysLeft);
+    /// <summary>Keeps this even if the computer is turned off right after.</summary>
+    void Remember(WarningState state);
     void Log(string text);
 }
 
@@ -47,15 +50,18 @@ public static class Decision
         // A new version is a new message.
         var state = known?.ProductCode == productCode ? known : new WarningState { ProductCode = productCode };
         var now = computer.Now;
-        if (state.NotBefore > now)
+        // Only a time today can be chosen. A later day means that the clock was set back, which must not hold it up.
+        if (state.NotBefore > now && state.NotBefore.Value.Date == now.Date)
         {
             computer.Log($"The installation has been delayed until {state.NotBefore:g}.");
             return new(false, state);
         }
         state = state with { NotBefore = null };
 
-        // It can wait until later on the day of the first message. After that day, nothing holds it up any more.
-        var due = settings.CanDelay && state.FirstShown?.Date < now.Date;
+        // It can wait until later on the same day, on a number of days in a row. After those, nothing holds it up any more.
+        var days = Math.Max(1, settings.DaysToDelay);
+        var daysLeft = !settings.CanDelay ? 0 : state.FirstShown is { } first ? Math.Clamp(days - (now.Date - first.Date).Days, 0, days) : days;
+        var due = settings.CanDelay && daysLeft == 0;
         if (computer.IsBeingSetUp) return Fallback(settings.DuringDeviceSetup, "Windows is still being set up.");
         if (settings.OnlyWhenRunning && settings.ProgramNames.Count > 0 && !computer.AnyRunning(settings.ProgramNames))
         {
@@ -76,8 +82,10 @@ public static class Decision
         }
 
         state = state with { FirstShown = state.FirstShown ?? now, CallSince = null };
-        var canDelay = settings.CanDelay && !due;
-        var reply = computer.Ask(session, canDelay);
+        // First, or turning the computer off while the message is open would start the days again every time.
+        computer.Remember(state);
+        var asked = now.Date;
+        var reply = computer.Ask(session, daysLeft);
         now = computer.Now;
         switch (reply.Answer)
         {
@@ -85,7 +93,7 @@ public static class Decision
                 computer.Log("The person chose to continue.");
                 return new(true, state);
             // The answer comes from a program that runs as the person, so it only counts within the limits.
-            case Answer.Later when canDelay && reply.Until.Date <= state.FirstShown.Value.Date:
+            case Answer.Later when daysLeft > 0 && reply.Until.Date <= asked:
                 var until = reply.Until > now ? reply.Until : now.AddMinutes(1);
                 computer.Log($"The person delayed the installation until {until:g}.");
                 return new(false, state with { NotBefore = until }, until);

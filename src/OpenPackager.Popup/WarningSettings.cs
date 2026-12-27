@@ -13,6 +13,8 @@ public sealed record WarningSettings
     public string Accent { get; init; } = "";
     public int Minutes { get; init; } = 15;
     public bool CanDelay { get; init; }
+    /// <summary>On how many days in a row, counted from the first message.</summary>
+    public int DaysToDelay { get; init; } = 1;
     public WarningFallback WhenTimeIsUp { get; init; }
     public WarningFallback WhenNobodyIsSignedIn { get; init; }
     public WarningFallback WhenLocked { get; init; }
@@ -38,7 +40,8 @@ public sealed record Question
     public WarningSettings Settings { get; init; } = new();
     public string ProductName { get; init; } = "";
     public string ProductVersion { get; init; } = "";
-    public bool CanDelay { get; init; }
+    /// <summary>On how many days it can still be delayed, with today.</summary>
+    public int DaysLeft { get; init; }
 }
 
 /// <summary>How to start the installation again.</summary>

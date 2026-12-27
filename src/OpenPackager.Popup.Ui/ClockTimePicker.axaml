@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.Popup.Ui.ClockTimePicker">
+  <UserControl.Resources>
+    <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceInclude Source="avares://OpenPackager.Popup.Ui/CardTheme.axaml" /></ResourceDictionary.MergedDictionaries></ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <!-- Again what the theme says, because the styles of the app come before a theme. -->
+    <Style Selector="Button"><Setter Property="Theme" Value="{StaticResource CardButton}" /><Setter Property="MinHeight" Value="0" /><Setter Property="MinWidth" Value="0" /><Setter Property="Padding" Value="8,5,8,6" /><Setter Property="CornerRadius" Value="3" /><Setter Property="FontSize" Value="14" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style Selector="ToggleButton"><Setter Property="Theme" Value="{StaticResource CardToggle}" /><Setter Property="MinHeight" Value="0" /><Setter Property="MinWidth" Value="0" /><Setter Property="Padding" Value="8,5,8,6" /><Setter Property="CornerRadius" Value="3" /><Setter Property="FontSize" Value="14" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style Selector="Button.digits"><Setter Property="FontSize" Value="24" /><Setter Property="Padding" Value="4,0" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+    <Style Selector="ToggleButton.half"><Setter Property="FontSize" Value="11" /><Setter Property="Padding" Value="8,2" /></Style>
+    <Style Selector="TextBlock.number"><Setter Property="FontSize" Value="14" /><Setter Property="Width" Value="26" /><Setter Property="Height" Value="20" /><Setter Property="TextAlignment" Value="Center" /><Setter Property="Foreground" Value="{DynamicResource CardText}" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
+    <Style Selector="TextBlock.number.selected"><Setter Property="Foreground" Value="White" /><Setter Property="FontWeight" Value="Bold" /></Style>
+    <Style Selector="Canvas#Face:focus-visible Ellipse#Dial"><Setter Property="Stroke" Value="{DynamicResource CardText}" /><Setter Property="StrokeThickness" Value="2" /></Style>
+  </UserControl.Styles>
+  <Panel>
+    <ToggleButton Name="Open" HorizontalAlignment="Center" Padding="16,8" CornerRadius="6" FontSize="16" FontWeight="SemiBold" />
+    <Popup Name="Drop" PlacementTarget="{Binding #Open}" Placement="Top" IsLightDismissEnabled="True" Topmost="True" WindowManagerAddShadowHint="False">
+      <Border Background="{DynamicResource CardBack}" CornerRadius="12" Padding="16" TextElement.FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter, Segoe UI" TextElement.FontSize="13" BoxShadow="0 2 12 0 #40000000">
+        <StackPanel Spacing="12" Width="232">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Name="Hour" Classes="digits" />
+              <TextBlock Text=":" FontSize="24" VerticalAlignment="Center" Foreground="{DynamicResource CardText}" />
+              <Button Name="Minute" Classes="digits" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <ToggleButton Name="Am" Classes="half" Content="AM" HorizontalAlignment="Stretch" />
+              <ToggleButton Name="Pm" Classes="half" Content="PM" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+          <Canvas Name="Face" Width="200" Height="200" Background="Transparent" HorizontalAlignment="Center" Focusable="True">
+            <Ellipse Name="Dial" Width="200" Height="200" IsHitTestVisible="False" Fill="{DynamicResource CardSoft}" />
+            <Line Name="Hand" IsHitTestVisible="False" Stroke="{StaticResource CardChecked}" StrokeThickness="2" StartPoint="100,100" />
+            <Ellipse Name="Knob" Width="30" Height="30" IsHitTestVisible="False" Fill="{StaticResource CardChecked}" />
+            <Ellipse Width="8" Height="8" Canvas.Left="96" Canvas.Top="96" IsHitTestVisible="False" Fill="{StaticResource CardChecked}" />
+          </Canvas>
+          <Button Name="Done" Content="Done" HorizontalAlignment="Right" Padding="14,4" />
+        </StackPanel>
+      </Border>
+    </Popup>
+  </Panel>
+</UserControl>

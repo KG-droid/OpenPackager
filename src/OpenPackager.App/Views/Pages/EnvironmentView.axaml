@@ -13,7 +13,7 @@
       <StackPanel Spacing="16">
         <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" /></c:Field>
         <c:Field Label="Do this"><ComboBox ItemsSource="{x:Static s:Text.EnvironmentActions}" SelectedItem="{Binding Editor.Selected.Action}" /></c:Field>
-        <c:Field Label="Value" Hint="Text such as [INSTALLDIR] is replaced during setup." IsVisible="{Binding Editor.Selected.Action, Converter={x:Static s:Text.IsNot}, ConverterParameter=Remove}"><TextBox Text="{Binding Editor.Selected.Value}" /></c:Field>
+        <c:Field Label="Value" Hint="Type [ to insert something setup fills in, such as [INSTALLDIR]." IsVisible="{Binding Editor.Selected.Action, Converter={x:Static s:Text.IsNot}, ConverterParameter=Remove}"><c:VariableTextBox Use="Installed" Text="{Binding Editor.Selected.Value}" /></c:Field>
         <StackPanel><CheckBox Content="For everyone on the computer" IsChecked="{Binding Editor.Selected.IsSystem}" /><CheckBox Content="Keep when uninstalling" IsChecked="{Binding Editor.Selected.KeepOnUninstall}" /></StackPanel>
         <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
       </StackPanel>

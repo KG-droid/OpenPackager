@@ -7,8 +7,8 @@
       <Border Classes="card" IsVisible="{Binding Workspace.IsProject}"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="Create" />
         <StackPanel Orientation="Horizontal" Spacing="22"><CheckBox Content="MSI package" IsChecked="{Binding BuildMsi}" /><CheckBox Content="MSIX package" IsChecked="{Binding BuildMsix}" /></StackPanel>
-        <c:Field Label="Output folder"><c:PathBox Value="{Binding Output.Folder}" /></c:Field>
-        <c:Field Label="File name" Hint="${Name}, ${Version} and ${Architecture} are filled in."><TextBox Text="{Binding Output.FileName}" /></c:Field>
+        <c:Field Label="Output folder"><DockPanel><Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="Browse" AutomationProperties.Name="Browse" Command="{Binding ChooseFolderCommand}"><PathIcon Data="{StaticResource Icon.Open}" /></Button><c:VariableTextBox Use="Output" Text="{Binding Output.Folder}" /></DockPanel></c:Field>
+        <c:Field Label="File name" Hint="Type $ to insert the product name, version or architecture."><c:VariableTextBox Use="Output" Text="{Binding Output.FileName}" /></c:Field>
         <StackPanel Orientation="Horizontal"><Button c:TourLayer.Id="build-now" Classes="accent" Command="{Binding BuildCommand}"><StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Build}" /><TextBlock Text="Build" /></StackPanel></Button></StackPanel>
         <StackPanel Spacing="4" IsVisible="{Binding PickedUp.Count}"><TextBlock Classes="muted" Text="This build picked up changes in mirrored directories:" /><ItemsControl ItemsSource="{Binding PickedUp}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:MirrorReport"><v:MirrorReportView Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
         <ItemsControl c:TourLayer.Id="results" ItemsSource="{Binding Results}" IsVisible="{Binding HasResults}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:BuildOutput">
