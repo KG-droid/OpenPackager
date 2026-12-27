@@ -5,6 +5,7 @@ It changes the computer, so it only runs on a build server unless -Force is give
 #>
 param([string]$Opkg, [switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\finish.ps1"
 if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
 
 $failures = 0
@@ -15,9 +16,9 @@ function Check([string]$what, [scriptblock]$test) {
 }
 function Opkg { & $Opkg @args | Out-Host; if ($LASTEXITCODE) { throw "opkg $($args[0]) returned $LASTEXITCODE" } }
 function Msi([string]$arguments, [int]$expected = 0) {
-    $p = Start-Process msiexec "$arguments /qn /norestart /l*v `"$work\msi.log`"" -PassThru -Wait
-    if ($p.ExitCode -eq $expected) { return }
-    Write-Host "  FAIL  msiexec $arguments returned $($p.ExitCode) instead of $expected"; $script:failures++
+    $code = Finish msiexec "$arguments /qn /norestart /l*v `"$work\msi.log`"" "$work\msi.log"
+    if ($code -eq $expected) { return }
+    Write-Host "  FAIL  msiexec $arguments returned $code instead of $expected"; $script:failures++
     Get-Content "$work\msi.log" | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 15 | Out-Host
 }
 function Task([string]$name) { Get-ScheduledTask "Op All $name" -ErrorAction Ignore }
@@ -44,9 +45,16 @@ function Look {
     foreach ($key in 'HKLM:\SOFTWARE', 'HKCU:\Software', 'HKLM:\SOFTWARE\Classes', 'HKCU:\Software\Classes', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\Classes\Installer\Products', 'HKLM:\SOFTWARE\Classes\Installer\UpgradeCodes', 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application') {
         Get-ChildItem $key -ErrorAction Ignore | ForEach-Object { "key $($_.Name)" } }
 }
+# Windows sets up and updates its own apps in the background. Their files are in folders of their own, and what they
+# register for the user names them somewhere, or nobody. What we register has our names or our program in it.
+function IsWindows([string]$change) {
+    if ($change -match '\\WindowsApps\\(Microsoft|MicrosoftWindows|Windows)\.') { return $true }
+    if ($change -notmatch '^left behind: key HKEY_CURRENT_USER\\Software\\Classes\\(.+)$') { return $false }
+    -not ("$($Matches[1]) $(reg.exe query "HKCU\Software\Classes\$($Matches[1])" /s 2>&1)" -match 'op.?all|op.?next|contoso|openpackager|opkg')
+}
 function Same([string]$what, $before) {
     $now = @(Look)
-    $changes = @([Linq.Enumerable]::Except([string[]]$now, [string[]]$before) | ForEach-Object { "left behind: $_" }) + @([Linq.Enumerable]::Except([string[]]$before, [string[]]$now) | ForEach-Object { "missing: $_" })
+    $changes = @([Linq.Enumerable]::Except([string[]]$now, [string[]]$before) | ForEach-Object { "left behind: $_" } | Where-Object { -not (IsWindows $_) }) + @([Linq.Enumerable]::Except([string[]]$before, [string[]]$now) | ForEach-Object { "missing: $_" } | Where-Object { -not (IsWindows $_) })
     Check $what { $changes.Count -eq 0 }
     $changes | Select-Object -First 25 | ForEach-Object { Write-Host "          $_" }
 }

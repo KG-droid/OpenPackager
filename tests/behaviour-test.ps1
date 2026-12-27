@@ -5,6 +5,7 @@ It changes the computer, so it only runs on a build server unless -Force is give
 #>
 param([string]$Opkg, [switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\finish.ps1"
 if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
 
 $failures = 0
@@ -15,9 +16,9 @@ function Check([string]$what, [scriptblock]$test) {
 }
 function Opkg { & $Opkg @args | Out-Host; if ($LASTEXITCODE) { throw "opkg $($args[0]) returned $LASTEXITCODE" } }
 function Msi([string]$arguments, [int]$expected = 0) {
-    $p = Start-Process msiexec "$arguments /qn /l*v `"$work\msi.log`"" -PassThru -Wait
-    if ($p.ExitCode -eq $expected) { return }
-    Write-Host "  FAIL  msiexec $arguments returned $($p.ExitCode) instead of $expected"; $script:failures++
+    $code = Finish msiexec "$arguments /qn /l*v `"$work\msi.log`"" "$work\msi.log"
+    if ($code -eq $expected) { return }
+    Write-Host "  FAIL  msiexec $arguments returned $code instead of $expected"; $script:failures++
     if ($expected -eq 0) { Get-Content "$work\msi.log" | Select-String 'return value 3', 'error' | Select-Object -First 15 | Out-Host }
 }
 $log = 'C:\Users\Public\opprobe.txt'

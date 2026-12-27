@@ -4,6 +4,7 @@ It installs programs and scheduled tasks, so it only runs on a build server unle
 #>
 param([string]$Opkg, [string]$Pictures, [switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\finish.ps1"
 if (-not $env:CI -and -not $Force) { throw 'This installs programs. Run it in a virtual machine with -Force.' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $Opkg = (Resolve-Path $Opkg).Path
@@ -161,9 +162,9 @@ try {
     Check 'no task is left' { -not (Get-ScheduledTask -TaskPath '\OpenPackager\' -ErrorAction Ignore) }
 
     Write-Host 'Installing by hand'
-    $p = Start-Process msiexec "/i `"$work\out\stop.msi`" /qn /l*v `"$log`"" -Wait -PassThru
-    Check "an administrator is not asked ($($p.ExitCode))" { $p.ExitCode -eq 0 -and (Test-Path $installed) }
-    Start-Process msiexec "/x `"$work\out\stop.msi`" /qn" -Wait
+    $code = Finish msiexec "/i `"$work\out\stop.msi`" /qn /l*v `"$log`"" $log
+    Check "an administrator is not asked ($code)" { $code -eq 0 -and (Test-Path $installed) }
+    Finish msiexec "/x `"$work\out\stop.msi`" /qn" | Out-Null
 }
 finally {
     Unregister-ScheduledTask OpWarningTest -Confirm:$false -ErrorAction Ignore

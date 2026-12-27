@@ -4,6 +4,7 @@ build server unless -Force is given.
 #>
 param([string]$Setup, [string]$Pictures, [switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\finish.ps1"
 if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
 
 $failures = 0
@@ -26,7 +27,7 @@ function Picture([string]$path, [string]$name) {
 }
 function Run([string]$path, [string]$arguments) {
     $log = Join-Path $env:TEMP 'own-setup.log'
-    $code = (Start-Process $path "$arguments /quiet /log `"$log`"" -PassThru -Wait).ExitCode
+    $code = Finish $path "$arguments /quiet /log `"$log`"" $log
     if ($code -notin 0, 3010) { Write-Host "  FAIL  $path $arguments returned $code"; $script:failures++; Get-Content $log -ErrorAction Ignore | Select-String 'return value 3', 'error' | Select-Object -First 20 | Out-Host }
 }
 
@@ -70,7 +71,7 @@ Run $exe '/uninstall'
 Check 'the app is gone' { -not (Test-Path "$app\OpenPackager.exe") -and -not (Test-Path $shortcut) }
 Check 'opkg is off the path' { [Environment]::GetEnvironmentVariable('PATH', 'Machine') -notlike "*$app*" }
 Check 'the model stays for the next version' { (Get-ChildItem "$app\Assistant\granite-*.gguf").Count -eq 3 }
-$code = (Start-Process msiexec "/x `"$msi`" /qn" -PassThru -Wait).ExitCode
+$code = Finish msiexec "/x `"$msi`" /qn"
 Check "the model can be removed too ($code)" { -not (Test-Path $app) }
 $rest = @(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*' | ForEach-Object { $_; Get-ChildItem $_ -Force } | ForEach-Object FullName)
 Check "setup cleans up $rest" { -not $rest }

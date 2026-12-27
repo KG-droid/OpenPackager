@@ -4,6 +4,7 @@ build server unless -Force is given. Use a virtual machine.
 #>
 param([string]$Opkg, [string]$App, [string]$Pictures, [string]$Model, [switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\finish.ps1"
 if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
 
 $failures = 0
@@ -15,14 +16,14 @@ function Check([string]$what, [scriptblock]$test) {
 function Opkg { & $Opkg @args | Out-Host; if ($LASTEXITCODE) { throw "opkg $($args[0]) returned $LASTEXITCODE" } }
 function Msi([string]$arguments) {
     $log = Join-Path $work 'msi.log'
-    $p = Start-Process msiexec "$arguments /qn /l*v `"$log`"" -PassThru -Wait
-    if ($p.ExitCode -notin 0, 3010) {
+    $code = Finish msiexec "$arguments /qn /l*v `"$log`"" $log
+    if ($code -notin 0, 3010) {
         # Run the script that failed once more, against a key of its own, to see what it says.
         New-Item HKLM:\SOFTWARE\ContosoTest -Force | Out-Null
         $text = Get-Content $log -Raw
         if ($text -match '(?s)Note: 1: 1722 2: (\w+) 3:.*? 4: ("[^"]+powershell\.exe".*?)\s*\r?\nMSI') { Write-Host "Running $($Matches[1]) again"; Set-Content "$work\again.cmd" $Matches[2].Replace('%', '%%'); cmd /c "$work\again.cmd" 2>&1 | Out-Host }
         Remove-Item HKLM:\SOFTWARE\ContosoTest -Recurse
- Write-Host "  FAIL  msiexec $arguments returned $($p.ExitCode)"; $script:failures++; Get-Content $log | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 25 | Out-Host }
+ Write-Host "  FAIL  msiexec $arguments returned $code"; $script:failures++; Get-Content $log | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 25 | Out-Host }
 }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Picture([string]$name) {
@@ -229,7 +230,7 @@ function Broken([string]$name, [string]$expected, [scriptblock]$change) {
     $b.Formats = 'Msi'
     $b | ConvertTo-Json -Depth 20 | Set-Content "$name.opkg"
     Opkg build "$name.opkg" --out "$work\$name"
-    $exit = (Start-Process msiexec "/i `"$((Get-ChildItem "$work\$name\*.msi").FullName)`" /qn /l*v `"$work\$name.log`"" -PassThru -Wait).ExitCode
+    $exit = Finish msiexec "/i `"$((Get-ChildItem "$work\$name\*.msi").FullName)`" /qn /l*v `"$work\$name.log`""
     $text = (& $Opkg log "$work\$name.log") -join "`n"
     Check "${name}: exit code $exit is explained" { $exit -eq 1603 -and $text -match $expected }
     Write-Host $text
@@ -255,7 +256,7 @@ function Setup([string]$name, $prerequisites) {
     Opkg build "$name.opkg" --msi
     (Get-ChildItem "$work\$name" -Filter *.exe).FullName
 }
-function Start-Setup([string]$path, [string]$arguments) { (Start-Process $path $arguments -PassThru -Wait).ExitCode }
+function Start-Setup([string]$path, [string]$arguments) { Finish $path $arguments }
 $setup = Setup 'setup' @($there, $need, $download)
 Check 'setup program is signed' { (Get-AuthenticodeSignature $setup).SignerCertificate.Subject -eq 'CN=Contoso' }
 $code = Start-Setup $setup "/quiet /norestart /log `"$work\setup.log`" `"NAME=A b`""

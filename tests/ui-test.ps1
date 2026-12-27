@@ -4,6 +4,7 @@ It needs a desktop that nobody else is using. It installs a program, so it only 
 #>
 param([string]$App, [string]$Pictures, [switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\finish.ps1"
 if (-not $env:CI -and -not $Force) { throw 'This takes over the mouse and installs a program. Run it in a virtual machine with -Force.' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type @'
@@ -122,10 +123,10 @@ finally { Stop-Process $process -Force -ErrorAction Ignore }
 Write-Host 'Installing what came out'
 $failures = 0
 function Check([string]$what, [scriptblock]$test) { $ok = $false; try { $ok = [bool](& $test) } catch { $what += " ($($_.Exception.Message))" }; if ($ok) { Write-Host "  ok    $what" } else { Write-Host "  FAIL  $what"; $script:failures++ } }
-Check 'installs' { (Start-Process msiexec "/i `"$msi`" /qn" -Wait -PassThru).ExitCode -eq 0 }
+Check 'installs' { (Finish msiexec "/i `"$msi`" /qn") -eq 0 }
 Check 'program' { Test-Path 'C:\Program Files\Practice App\Practice.exe' }
 Check 'shortcut on the desktop' { Test-Path 'C:\Users\Public\Desktop\Practice App.lnk' }
 Check 'registry value typed in the app' { (Get-ItemProperty HKLM:\SOFTWARE\OpUiTest).Where -eq 'C:\Program Files\Practice App\' }
-Check 'removes' { (Start-Process msiexec "/x `"$msi`" /qn" -Wait -PassThru).ExitCode -eq 0 -and -not (Test-Path 'C:\Program Files\Practice App\Practice.exe') }
+Check 'removes' { (Finish msiexec "/x `"$msi`" /qn") -eq 0 -and -not (Test-Path 'C:\Program Files\Practice App\Practice.exe') }
 if ($failures) { throw "$failures check(s) failed." }
 Write-Host 'Everything worked.'
