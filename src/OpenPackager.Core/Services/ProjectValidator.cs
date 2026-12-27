@@ -177,6 +177,7 @@ public static class ProjectValidator
 
         CheckExtensions();
         CheckComLibraries();
+        CheckLinks();
         CheckClosing();
         foreach (var file in Fonts.Of(project))
         {
@@ -276,6 +277,7 @@ public static class ProjectValidator
         Skipped(project.Certificates.Count, "certificate", "certificates");
         Skipped(project.Drivers.Count, "driver", "drivers");
         Skipped(project.BrowserExtensions.Count, "browser extension", "extensions");
+        Skipped(project.Links.Count, "link", "links");
         Skipped(project.ComLibraries.Count, "COM library registration", "com");
         Skipped(project.Users.Count + project.Groups.Count, "account", "users");
         Skipped(project.Permissions.Count, "permission", "permissions");
@@ -325,6 +327,17 @@ public static class ProjectValidator
                 else if (item.Source == ExtensionSource.ChromeWebStore && item.InEdge) Warn($"{name}: on computers that no organization manages, Edge only installs extensions from Edge Add-ons this way.", section, item.Id, msi, field: "Browsers");
             }
             foreach (var group in project.BrowserExtensions.Where(e => e.Source != ExtensionSource.File && e.ExtensionId.Length > 0).GroupBy(e => e.ExtensionId).Where(g => g.Count() > 1)) Error($"The extension '{group.Key}' is there twice.", section, group.Last().Id, msi);
+        }
+        void CheckLinks()
+        {
+            const string section = "links";
+            foreach (var item in project.Links.Where(i => !i.IsImported))
+            {
+                if (Links.FindProblem(project, item) is { } problem) { Error(problem.Text, section, item.Id, msi, field: problem.Field); continue; }
+                if (item.Kind == LinkKind.FileLink && project.Files.Any(f => f.DirectoryId == item.DirectoryId && f.Name.Equals(item.Name.Trim(), StringComparison.OrdinalIgnoreCase))) Error($"The package also has a file with the name of the link '{item.Name}', in the same folder.", section, item.Id, msi, field: "Name");
+                if (perUser && item.Kind != LinkKind.Junction) Warn($"Windows only lets administrators make the symbolic link '{item.Name}', except in developer mode. A per-user install works with a junction.", section, item.Id, msi, field: "Kind");
+            }
+            foreach (var group in project.Links.Where(i => i.Name.Length > 0).GroupBy(i => Links.Place(project, i), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)) Error($"The link '{group.Key}' is there twice.", section, group.Last().Id, msi, field: "Name");
         }
         void CheckComLibraries()
         {

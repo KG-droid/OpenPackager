@@ -5,7 +5,7 @@ using OpenPackager.Core.Services;
 
 namespace OpenPackager.Core.Capture;
 
-public enum CapturedKind { Files, Registry, Shortcuts, Services, Environment }
+public enum CapturedKind { Files, Registry, Shortcuts, Services, Environment, Links }
 
 /// <summary>Changes that belong together, such as everything in one folder. The user decides about them as one.</summary>
 public sealed class CapturedGroup(CapturedKind kind, string name, IReadOnlyList<string> items, bool include)
@@ -28,6 +28,7 @@ public sealed partial class CapturedChanges
     private readonly List<(string Key, string Name)> values = [];
     private readonly List<string> services = [];
     private readonly List<string> variables = [];
+    private readonly Dictionary<string, (LinkKind Kind, string Target)> links = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<CapturedGroup> Groups { get; private set; } = [];
     public InstalledProgram? Program { get; private set; }
@@ -46,6 +47,7 @@ public sealed partial class CapturedChanges
         var changed = new List<string>();
         foreach (var (path, now) in after.Files)
             if (!before.Files.TryGetValue(path, out var then)) changes.files.Add(path); else if (then != now) changed.Add(path);
+        foreach (var (path, link) in after.Links) if (!before.Links.TryGetValue(path, out var then) || then != link) changes.links[path] = link;
         var gone = before.Files.Keys.Count(p => !after.Files.ContainsKey(p));
         if (changed.Count > 0) notes.Add($"{Count(changed.Count, "file")} that existed before changed and {(changed.Count == 1 ? "is" : "are")} not included: {Some(changed)}");
         if (gone > 0) notes.Add($"{Count(gone, "file")} {(gone == 1 ? "was" : "were")} deleted. The project does not delete files.");
@@ -143,6 +145,7 @@ public sealed partial class CapturedChanges
         foreach (var group in values.GroupBy(v => KeyOf(v.Key), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             groups.Add(new(CapturedKind.Registry, group.Key, [.. group.Select(v => $"{v.Key}\\{(v.Name.Length > 0 ? v.Name : "(Default)")}")], true));
         Add(CapturedKind.Shortcuts, "Shortcuts", files.Where(IsShortcut));
+        Add(CapturedKind.Links, "Junctions and links", links.Keys.Order(StringComparer.OrdinalIgnoreCase));
         Add(CapturedKind.Services, "Services", services);
         Add(CapturedKind.Environment, "Environment variables", variables.Select(v => v[(v.LastIndexOf('\\') + 1)..]));
         Groups = groups;
@@ -171,6 +174,7 @@ public sealed partial class CapturedChanges
     internal static bool IsShortcut(string file) => Path.GetExtension(file).ToLowerInvariant() is ".lnk" or ".url";
 
     internal IEnumerable<string> Included(CapturedKind kind) => Groups.Where(g => g.Kind == kind && g.Include).SelectMany(g => g.Items);
+    internal IEnumerable<(string Path, LinkKind Kind, string Target)> IncludedLinks() => Included(CapturedKind.Links).Select(p => (p, links[p].Kind, links[p].Target));
     internal IEnumerable<(string Key, string Name)> IncludedValues()
     {
         var chosen = Included(CapturedKind.Registry).ToHashSet(StringComparer.OrdinalIgnoreCase);

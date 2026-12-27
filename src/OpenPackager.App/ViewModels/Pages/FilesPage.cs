@@ -417,6 +417,7 @@ public sealed partial class FilesPage : PageViewModel
         if (all.Contains(PackageProject.InstallDirId)) { Shell.Notify("The install folder is inside this folder, so it cannot be removed."); return; }
         var files = Model.Files.Where(f => all.Contains(f.DirectoryId)).ToList();
         if (Model.Shortcuts.Any(s => all.Contains(s.DirectoryId))) { Shell.Notify("A shortcut is placed in this folder. Move or remove the shortcut first."); return; }
+        if (Model.Links.Any(l => all.Contains(l.DirectoryId))) { Shell.Notify("A link is placed in this folder. Remove it on the page Junctions and links first."); return; }
         if (files.Count > 0 && await Shell.AskAsync($"Remove {node.Name}?", $"{files.Count} file{(files.Count == 1 ? " is" : "s are")} removed from the package with it. Files on disk are not touched.", "Remove", "Cancel") != 0) return;
         Forget(files);
         Permissions?.RemoveFor(PermissionTarget.Folder, all);

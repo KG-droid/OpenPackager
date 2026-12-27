@@ -161,6 +161,7 @@ namespace OpenPackager.App.Views.Pages
             RowMenu.Attach(List, new RowAction("Remove", "Icon.Delete", () => (DataContext as LanguagesPage)?.RemoveCommand, Shown: () => (DataContext as LanguagesPage)?.IsExtra == true));
         }
     }
+    public partial class LinksView : UserControl { public LinksView() => InitializeComponent(); }
     public partial class ComLibrariesView : UserControl { public ComLibrariesView() => InitializeComponent(); }
     public partial class FontsView : UserControl { public FontsView() => InitializeComponent(); }
     public partial class ClosingView : UserControl { public ClosingView() => InitializeComponent(); }

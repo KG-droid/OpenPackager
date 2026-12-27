@@ -140,6 +140,7 @@ public sealed partial class PackageProject : ObservableObject
     public ObservableCollection<FirewallRuleItem> FirewallRules { get; set; } = [];
     public ObservableCollection<BrowserExtensionItem> BrowserExtensions { get; set; } = [];
     public ObservableCollection<ComLibraryItem> ComLibraries { get; set; } = [];
+    public ObservableCollection<LinkItem> Links { get; set; } = [];
     /// <summary>Programs and services that are out of the way during the installation.</summary>
     public ObservableCollection<ClosingItem> Closing { get; set; } = [];
     public ObservableCollection<PrerequisiteItem> Prerequisites { get; set; } = [];
@@ -201,7 +202,7 @@ public sealed partial class PackageProject : ObservableObject
     [
         Directories, Features, Files, FolderSources, Registry, Shortcuts, Services, Environment, ScheduledTasks, Certificates,
         Drivers, Users, Groups, Properties, Searches, LaunchConditions, CustomActions, TableEdits, FileAssociations, Protocols,
-        Applications, Capabilities, Fixups, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, BrowserExtensions, ComLibraries, Closing, Prerequisites, SetupLanguages, SetupTranslations
+        Applications, Capabilities, Fixups, SetupPages, SetupQuestions, Permissions, PermissionEntries, LogoImages, FirewallRules, BrowserExtensions, ComLibraries, Links, Closing, Prerequisites, SetupLanguages, SetupTranslations
     ];
 
     public IEnumerable<ObservableObject> SettingsObjects() => [this, Product, Msi, Msix, Signing, Output, Distribution, SetupDesign, Warning];

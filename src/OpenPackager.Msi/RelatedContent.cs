@@ -32,6 +32,7 @@ public sealed partial record RelatedContent(string Section, string? Table, strin
         ("services", "services", Of(@"\bsc(\.exe)?""?\s+(create|config)\b|\bNew-Service\b")),
         ("environment", "environment variables", Of(@"\bsetx\b|SetEnvironmentVariable\b")),
         ("extensions", "browser extensions", Of(@"\\ExtensionSettings\b|\\ExtensionInstallForcelist\b")),
+        ("links", "junctions or links", Of(@"\bmklink\b|\bNew-Item\b[^\r\n]*\b(Junction|SymbolicLink)\b|\bjunction(64)?\.exe\b")),
         ("com", "COM libraries", Of(@"\bregsvr32\b|\bregasm\b|[/-]regserver\b")),
         ("registry", "registry values", Of(@"\breg(\.exe)?""?\s+(add|import)\b|\bregedit\b"))
     ];

@@ -52,6 +52,7 @@ MsiLockPermissionsEx: *MsiLockPermissionsEx=s72, LockObject=s72, Table=s32, SDDL
 MsiServiceConfig: *MsiServiceConfig=s72, Name=s255, Event=i4, ConfigType=i4, Argument=S0, Component_=s72
 MsiServiceConfigFailureActions: *MsiServiceConfigFailureActions=s72, Name=s255, Event=i4, ResetPeriod=I4, RebootMessage=L255, Command=L255, Actions=S0, DelayActions=S0, Component_=s72
 MsiShortcutProperty: *MsiShortcutProperty=s72, Shortcut_=s72, PropertyKey=s0, PropVariantValue=s0
+OpenPackagerLink: *Link=s72, Component_=s72, Directory_=s72, Name=L255, Target=L0, Attributes=i4, Sequence=i2
 ProgId: *ProgId=s255, ProgId_Parent=S255, Class_=S38, Description=L255, Icon_=S72, IconIndex=I2
 Property: *Property=s72, Value=l0
 PublishComponent: *ComponentId=s38, *Qualifier=s255, *Component_=s72, AppData=L255, Feature_=s38

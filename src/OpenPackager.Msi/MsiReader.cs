@@ -132,7 +132,22 @@ public static class MsiReader
         ReadCustomActions(database, project);
         ReadWarning(database, project);
         ReadClosing(project);
+        ReadLinks();
         return project;
+
+        void ReadLinks()
+        {
+            foreach (var r in database.ReadTable(MsiGenerator.LinkTable).OrderBy(r => r.Int("Sequence")))
+            {
+                var (component, attributes) = (r.Text("Component_"), r.Int("Attributes"));
+                project.Links.Add(new()
+                {
+                    Id = r.Text("Link"), IsImported = true, ComponentId = component, FeatureId = Feature(component), DirectoryId = r.Text("Directory_"), Name = r.Text("Name"), Target = r.Text("Target"), Kind = (LinkKind)(attributes & MsiGenerator.LinkKindMask),
+                    CreateTarget = (attributes & MsiGenerator.LinkCreatesTarget) != 0, KeepExisting = (attributes & MsiGenerator.LinkKeepsExisting) != 0, RemoveOnUninstall = (attributes & MsiGenerator.LinkStays) == 0
+                });
+            }
+            if (project.Links.Count > 0) foreach (var action in project.CustomActions.Where(a => a.Name.StartsWith(MsiGenerator.LinksName, StringComparison.Ordinal)).ToList()) project.CustomActions.Remove(action);
+        }
     }
 
     public static string LongName(string name) => name[(name.IndexOf('|') + 1)..];

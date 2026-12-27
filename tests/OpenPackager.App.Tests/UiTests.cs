@@ -322,6 +322,29 @@ public sealed class UiTests : IDisposable
         Assert.True(guide.NothingFound);
     });
 
+    [Fact]
+    public Task A_link_leads_to_another_folder() => Run(async () =>
+    {
+        var (window, main) = Open();
+        main.Show(new ProjectDocument(Sample()));
+        var workspace = main.Workspace!;
+        workspace.NavigateTo("links", "n1");
+        var page = Assert.IsType<LinksPage>(workspace.CurrentPage);
+        Assert.Contains("ProgramData", page.Summary);
+        await Shoot(window, "links");
+        page.Editor.AddCommand.Execute(null);
+        var link = page.Editor.Selected!;
+        (link.Kind, link.Name, link.Target) = (LinkKind.FileLink, "current.xml", @"..\settings.xml");
+        page.FolderId = "WindowsVolume";
+        Assert.Contains(workspace.Model.Directories, d => d.Id == "WindowsVolume");
+        Assert.False(page.IsFolder);
+        await Shoot(window, "links-file");
+        link.Name = "";
+        await Task.Delay(900, TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(workspace.Problems, d => d.Section == "links");
+    });
+
     /// <summary>A font with a name and nothing else.</summary>
     private static byte[] Font(string name) =>
     [
@@ -566,6 +589,7 @@ public sealed class UiTests : IDisposable
         File.Copy(Path.Combine(Environment.SystemDirectory, "scrrun.dll"), Path.Combine(folder, "scrrun.dll"), true);
         p.Files.Add(new() { Id = "comdll", Name = "scrrun.dll", DirectoryId = "INSTALLDIR", SourcePath = Path.Combine(folder, "scrrun.dll") });
         p.ComLibraries.Add(new() { Id = "m1", FileId = "comdll" });
+        p.Links.Add(new() { Id = "n1", DirectoryId = "INSTALLDIR", Name = "Data", Target = @"[CommonAppDataFolder]Contoso\Desk" });
         p.Closing.Add(new() { Id = "k1", Name = "winword.exe" });
         p.Closing.Add(new() { Id = "k2", Kind = ClosingKind.Service, Name = "Spooler" });
         p.Prerequisites.Add(PrerequisitePresets.For(PackageArchitecture.X64)[1]);
@@ -1005,7 +1029,7 @@ public sealed class UiTests : IDisposable
         {
             workspace.CurrentPage = page;
             if (page is TablesPage) await Task.Delay(300);
-            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "fonts" => "font", "extensions" => "x1", "closing" => "k1", "com" => "m1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
+            var id = page.Key switch { "features" => "Main", "files" => "readme.txt", "registry" => "r2", "shortcuts" => "s1", "associations" => "a1", "services" => "ContosoSync", "environment" => "e1", "tasks" => "t1", "firewall" => "f1", "prerequisites" => p10, "certificates" => "c1", "fonts" => "font", "extensions" => "x1", "closing" => "k1", "com" => "m1", "links" => "n1", "users" => "u1", "requirements" => "l1", "properties" => "REBOOT", "actions" => "Warmup", "applications" => "App", _ => null };
             if (id is not null) page.Reveal(id);
             await Shoot(window, $"{i + 10}-{page.Key}");
             Assert.Equal(before, ProjectSerializer.Serialize(workspace.Model));

@@ -95,6 +95,7 @@ public static class CaptureProject
 
         progress?.Report(new("Adding settings", 0.95));
         AddRegistry();
+        AddLinks();
         AddServices();
         AddVariables();
         AddShortcuts();
@@ -123,6 +124,16 @@ public static class CaptureProject
                 at = whole && end < text.Length && text[end] == '\\' ? end + 1 : end;
             }
         }
+
+        void AddLinks()
+        {
+            foreach (var (path, kind, target) in changes.IncludedLinks())
+                project.Links.Add(new() { Id = $"Link{project.Links.Count + 1}", Kind = kind, DirectoryId = Directory(Path.GetDirectoryName(path)!), Name = Path.GetFileName(path), Target = PortablePath(target) });
+        }
+
+        // A link can lead into any of the folders that have another path on another computer.
+        string PortablePath(string path) => Portable(path) is var text && text.StartsWith("[INSTALLDIR]", StringComparison.Ordinal) ? text
+            : FindRoot(path) is { } root ? $"[{root.Id}]" + MsiText.Escape(path[root.Path.Length..].TrimStart('\\')) : text;
 
         void AddRegistry()
         {

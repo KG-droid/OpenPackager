@@ -428,7 +428,7 @@ public sealed class MsiDocument : PackageDocument
         NoteOmissions(notes);
 
         // Packages may use folders every computer has without listing them.
-        foreach (var id in project.Shortcuts.Select(s => s.DirectoryId).Concat(project.Files.Select(f => f.DirectoryId)).Distinct().ToList())
+        foreach (var id in project.Shortcuts.Select(s => s.DirectoryId).Concat(project.Files.Select(f => f.DirectoryId)).Concat(project.Links.Select(l => l.DirectoryId)).Distinct().ToList())
             if (WellKnownFolders.Find(id) is not null && project.Directories.All(d => d.Id != id)) project.Directories.Add(new() { Id = id, ParentId = DirectoryExtensions.Root });
 
         // Find the main application folder and give it the standard key.
@@ -577,6 +577,7 @@ public sealed class MsiDocument : PackageDocument
         foreach (var d in project.Directories) { if (d.Id == from) d.Id = to; if (d.ParentId == from) d.ParentId = to; }
         foreach (var f in project.Files.Where(f => f.DirectoryId == from)) f.DirectoryId = to;
         foreach (var s in project.Shortcuts) { if (s.DirectoryId == from) s.DirectoryId = to; if (s.WorkingDirectoryId == from) s.WorkingDirectoryId = to; }
+        foreach (var l in project.Links) { if (l.DirectoryId == from) l.DirectoryId = to; l.Target = l.Target.Replace($"[{from}]", $"[{to}]"); }
         foreach (var p in project.Permissions.Where(p => p.TargetId == from)) p.TargetId = to;
         foreach (var r in project.Registry) r.Value = r.Value.Replace($"[{from}]", $"[{to}]");
         foreach (var e in project.Environment) e.Value = e.Value.Replace($"[{from}]", $"[{to}]");

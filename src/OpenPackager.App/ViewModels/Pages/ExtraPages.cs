@@ -157,6 +157,90 @@ public sealed partial class BrowserExtensionsPage : PageViewModel
     }
 }
 
+public sealed partial class LinksPage : PageViewModel
+{
+    public LinksPage(WorkspaceViewModel workspace) : base(workspace)
+    {
+        Editor = new(Model.Links, () => new() { DirectoryId = Model.Directories.Any(d => d.Id == PackageProject.InstallDirId) ? PackageProject.InstallDirId : Folders[0].Id }, l => $"{l.Name} {l.Target}")
+        {
+            AddLabel = "Add link", EmptyTitle = "No junctions or links",
+            EmptyText = "A junction is a folder that leads to another one. Use it when a program expects its data in one place and you want to keep it in another."
+        };
+        Editor.SelectionChanged += Watch;
+    }
+
+    public override string Key => "links";
+    public override string Title => "Junctions and links";
+    public override string Description => "Folders and files that lead to another place. Windows makes no copy.";
+    public override string Icon => "Links";
+    public override string Group => "Contents";
+    public override PackageFormats Formats => PackageFormats.Msi;
+    public override int Count => Model.Links.Count;
+    public ListEditor<LinkItem> Editor { get; }
+    public override void Reveal(string itemId) => Editor.SelectById(itemId);
+    public override void Activated() => Notify();
+    public override void ProjectChanged() { base.ProjectChanged(); Notify(); }
+
+    /// <summary>The package's own folders first, then the usual places for data.</summary>
+    public IReadOnlyList<Choice> Folders
+    {
+        get
+        {
+            var own = Workspace.FolderChoices.Where(c => c.Id.Length > 0).ToList();
+            string[] usual = ["CommonAppDataFolder", "ProgramFiles64Folder", "WindowsVolume"];
+            return [.. own, .. usual.Where(id => own.All(c => c.Id != id)).Select(id => new Choice(id, WellKnownFolders.Find(id)!.DisplayName))];
+        }
+    }
+
+    public string? FolderId
+    {
+        get => Editor.Selected?.DirectoryId;
+        set
+        {
+            if (Editor.Selected is not { } item || string.IsNullOrEmpty(value) || value == item.DirectoryId) return;
+            item.DirectoryId = WellKnownFolders.Find(value) is null ? value : Model.GetOrAddDirectory(value).Id;
+            Notify();
+        }
+    }
+
+    [RelayCommand]
+    private async Task NewSubfolder()
+    {
+        if (Editor.Selected is not { } item) return;
+        if (await Shell.PromptAsync("New folder", $"Folder inside {Model.GetDisplayPath(item.DirectoryId)}", Model.Product.Name, "Create") is not { Length: > 0 } name) return;
+        item.DirectoryId = Model.GetOrAddChild(item.DirectoryId, Names.FileSystemSafe(name)).Id;
+        Workspace.RefreshChoices();
+        Notify();
+    }
+
+    private LinkItem? watched;
+    private void Watch()
+    {
+        if (watched is not null) watched.PropertyChanged -= OnItem;
+        watched = Editor.Selected;
+        if (watched is not null) watched.PropertyChanged += OnItem;
+        Notify();
+        void OnItem(object? sender, PropertyChangedEventArgs e) => Notify();
+    }
+    private void Notify() { foreach (var n in (string[])[nameof(Folders), nameof(FolderId), nameof(IsFolder), nameof(Summary), nameof(KindHint), nameof(TargetHint)]) OnPropertyChanged(n); }
+
+    public bool IsFolder => Editor.Selected?.Kind != LinkKind.FileLink;
+    public string KindHint => Editor.Selected?.Kind switch
+    {
+        LinkKind.FolderLink => "Can also lead to a network share. Some programs and older tools do not follow it, so take a junction when both would do.",
+        LinkKind.FileLink => "One file that shows up in a second place.",
+        _ => "Works with almost every program, for folders on the same computer."
+    };
+    public string TargetHint => Editor.Selected?.Kind switch
+    {
+        LinkKind.FolderLink => @"A folder such as D:\Data or \\server\share\Data. A path without a drive, such as ..\Data, starts at the folder that the link is in.",
+        LinkKind.FileLink => @"A file such as [INSTALLDIR]settings.xml. A path without a drive starts at the folder that the link is in.",
+        _ => @"A folder with its full path, such as D:\Data or [CommonAppDataFolder]Contoso."
+    };
+    /// <summary>What people get, in one sentence.</summary>
+    public string Summary => Editor.Selected is { Name.Length: > 0, Target.Length: > 0 } link ? $"Whoever opens {Links.Place(Model, link)} is in {Links.Resolve(Model, link.Target)}.".Replace(" is in ", link.Kind == LinkKind.FileLink ? " gets " : " sees what is in ") : "";
+}
+
 public sealed partial class ComLibrariesPage : PageViewModel
 {
     public ComLibrariesPage(WorkspaceViewModel workspace) : base(workspace)

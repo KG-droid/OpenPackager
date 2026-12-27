@@ -200,7 +200,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         RefreshChoices();
         pages =
         [
-            new GeneralPage(this), new LogoPage(this), new FeaturesPage(this), new FilesPage(this), new FontsPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
+            new GeneralPage(this), new LogoPage(this), new FeaturesPage(this), new FilesPage(this), new LinksPage(this), new FontsPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
             new ServicesPage(this), new EnvironmentPage(this), new TasksPage(this), new CertificatesPage(this), new DriversPage(this), new FirewallPage(this), new BrowserExtensionsPage(this), new ComLibrariesPage(this), new AccountsPage(this), new PermissionsPage(this),
             new RequirementsPage(this), new ClosingPage(this), new UserWarningPage(this), new PropertiesPage(this), new ActionsPage(this), .. IsProject ? [new PrerequisitesPage(this), new SetupUiPage(this), new LanguagesPage(this)] : Array.Empty<PageViewModel>(), new TablesPage(this), new ApplicationsPage(this), new FixupsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
             new SigningPage(this), new BuildPage(this), new DistributePage(this)

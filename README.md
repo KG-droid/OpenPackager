@@ -7,7 +7,7 @@ A free, open-source Windows app for creating and editing MSI and MSIX packages, 
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.
 - **Import MSIs made with other tools.** Unpack an MSI from WiX, Advanced Installer, InstallShield or anything else into a new project. The app lists what could not be carried over.
 - **One picture for every logo.** Choose a logo and the app makes the MSI icon and all MSIX sizes, with a preview of each. Replace any of them with your own.
-- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, certificates, drivers, firewall rules, fonts, browser extensions, COM libraries, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
+- **Everything in one place.** Files, registry, shortcuts, file types, services, environment variables, scheduled tasks, folder junctions and symbolic links, certificates, drivers, firewall rules, fonts, browser extensions, COM libraries, users and groups, permissions, requirements, properties, custom actions, a table editor and the MSIX manifest.
 - **Design the setup wizard.** Reword, hide and reorder its pages, add questions whose answers become MSI properties, and see the result as you type.
 - **See what a package contains.** The navigation bar shows how much an opened package has of everything, dims what it has none of, and marks what it does through custom actions or another tool's tables.
 - **Record a transform.** Go through a setup's own windows, and what you choose becomes an MSI transform. Nothing is installed.

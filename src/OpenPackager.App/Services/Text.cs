@@ -18,6 +18,7 @@ public static class Text
         [UpgradeBehavior.MajorUpgrade] = "Replace older versions automatically", [UpgradeBehavior.None] = "Do not detect other versions",
         [FileReplacement.Default] = "Only replace older versions", [FileReplacement.Always] = "Always replace",
         [RestartBehavior.Default] = "Ask, or restart without asking when silent", [RestartBehavior.Never] = "Never restart", [RestartBehavior.NotAtTheEnd] = "No restart at the end", [RestartBehavior.Always] = "Always restart at the end",
+        [LinkKind.Junction] = "Folder junction", [LinkKind.FolderLink] = "Symbolic link to a folder", [LinkKind.FileLink] = "Symbolic link to a file",
         [ComRegistration.Package] = "By the package (recommended)", [ComRegistration.SelfRegister] = "By the file itself, like regsvr32",
         [RegistryRoot.LocalMachine] = "HKEY_LOCAL_MACHINE", [RegistryRoot.CurrentUser] = "HKEY_CURRENT_USER", [RegistryRoot.ClassesRoot] = "HKEY_CLASSES_ROOT", [RegistryRoot.Users] = "HKEY_USERS", [RegistryRoot.MachineOrUser] = "Machine or user, by install scope",
         [RegistryValueType.String] = "Text", [RegistryValueType.ExpandString] = "Expandable text", [RegistryValueType.MultiString] = "Multiple lines", [RegistryValueType.DWord] = "Number (DWORD)", [RegistryValueType.Binary] = "Binary (hex)",
@@ -53,6 +54,7 @@ public static class Text
     public static UpgradeBehavior[] Upgrades { get; } = System.Enum.GetValues<UpgradeBehavior>();
     public static FileReplacement[] Replacements { get; } = [FileReplacement.Default, FileReplacement.Always];
     public static RestartBehavior[] Restarts { get; } = [RestartBehavior.Default, RestartBehavior.Never, RestartBehavior.NotAtTheEnd, RestartBehavior.Always];
+    public static LinkKind[] LinkKinds { get; } = System.Enum.GetValues<LinkKind>();
     public static ComRegistration[] ComRegistrations { get; } = [ComRegistration.Package, ComRegistration.SelfRegister];
     public static RegistryRoot[] Roots { get; } = [RegistryRoot.LocalMachine, RegistryRoot.CurrentUser, RegistryRoot.ClassesRoot, RegistryRoot.Users, RegistryRoot.MachineOrUser];
     public static RegistryValueType[] ValueTypes { get; } = System.Enum.GetValues<RegistryValueType>();

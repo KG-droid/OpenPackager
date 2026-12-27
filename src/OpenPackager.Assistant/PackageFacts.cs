@@ -63,6 +63,7 @@ public sealed partial class PackageFacts
             Of("firewall", "Firewall rules", "firewall port network connection", project.FirewallRules, f => $"{f.Name}: {f.Action} {f.Direction} {f.Protocol} {(f.Ports.Length > 0 ? "port " + f.Ports : "all ports")} for {File(f.FileId)}"),
             Of("fonts", "Fonts", "font typeface ttf otf", Fonts.Of(project), f => f.Name),
             Of("extensions", "Browser extensions", "browser extension chrome edge addon plugin", project.BrowserExtensions, e => $"{e.Name} {e.ExtensionId}".Trim() + $" from {e.Source}{(e.InChrome ? ", in Chrome" : "")}{(e.InEdge ? ", in Edge" : "")}"),
+            Of("links", "Junctions and links", "junction symbolic link symlink mklink folder redirect", project.Links, l => $"{Links.Place(project, l)} leads to {l.Target}"),
             Of("com", "COM libraries", "com ocx activex register regsvr32 regasm dll class", project.ComLibraries, c => $"{File(c.FileId)}, registered {(c.Method == ComRegistration.Package ? "by the package" : "by the file itself")}"),
             Of("closing", "Closed while installing", "close stop block program service running kill", project.Closing, c => $"{c.Kind.ToString().ToLowerInvariant()} {c.Name}{(c.KeepClosed ? ", kept closed until the installation has finished" : "")}"),
             Of("users", "Users and groups", "user group account", project.Users.Select(u => "user " + u.Name).Concat(project.Groups.Select(g => "group " + g.Name)), t => t),

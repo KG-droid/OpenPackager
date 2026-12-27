@@ -115,6 +115,35 @@ public sealed partial class MsiGenerator
         }
     }
 
+    // ---- Folder junctions and symbolic links. See Native/Links.c. ------------------------------------------------------------------
+
+    internal const string LinksName = "OpenPackagerLinks", LinkTable = "OpenPackagerLink";
+    private static readonly Lazy<string> linksLibrary = new(() => WarningFiles.Extract("Links.dll"));
+    internal const int LinkKindMask = 3, LinkCreatesTarget = 0x10, LinkKeepsExisting = 0x20, LinkStays = 0x40;
+
+    private void WriteLinks()
+    {
+        if (project.Links.Count == 0) return;
+        // A link can be inside a folder that another link leads to, so the ones near the top come first.
+        foreach (var (number, l) in project.Links.OrderBy(l => Links.Place(project, l).Count(c => c == '\\')).ThenBy(l => l.Id, StringComparer.Ordinal).Index())
+        {
+            if (!l.IsImported && Links.FindProblem(project, l) is { } problem) throw new BuildException(problem.Text);
+            // The component stands for the folder. Windows Installer then remembers where that was when the link has to go.
+            var component = Component(l, "c_link_", l.DirectoryId, null, 0, "link:" + Links.Place(project, l));
+            if (WellKnownFolders.Find(l.DirectoryId) is null) Rows.Set("CreateFolder", l.DirectoryId, component);
+            var attributes = (int)l.Kind | (l.CreateTarget && l.Kind != LinkKind.FileLink ? LinkCreatesTarget : 0) | (l.KeepExisting ? LinkKeepsExisting : 0) | (l.RemoveOnUninstall ? 0 : LinkStays);
+            Rows.Set(LinkTable, l.Id, component, l.DirectoryId, l.Name.Trim(), l.Target.Trim(), attributes, number + 1);
+        }
+        foreach (var action in (string[])["RemoveFiles", "RemoveFolders", "CreateFolders", "InstallFiles"]) EnsureStandardAction(action);
+        Rows.Set("Binary", LinksName, new StreamFile(linksLibrary.Value));
+        // Files of the package can go through a link, so it is there before them, and goes after them.
+        Rows.Set("CustomAction", LinksName + "Create", 1, LinksName, "CreateLinks");
+        Rows.Set("CustomAction", LinksName + "Remove", 1, LinksName, "RemoveLinks");
+        Rows.Set("CustomAction", LinksName + "Undo", 1 | 0x40 | 0x100 | 0x400 | 0x800, LinksName, "Run");
+        Rows.Set("CustomAction", LinksName + "Run", 1 | 0x400 | 0x800, LinksName, "Run");
+        if (!execute.Add(LinksName + "Create", null, "InstallFiles", before: true) || !execute.Add(LinksName + "Remove", null, "RemoveFiles")) throw new BuildException("This package has no place for links, because it lacks the actions that install and remove files.");
+    }
+
     // ---- Programs and services that are out of the way during the installation. See Native/Closing.c. ----------------------------
 
     internal const string ClosingName = "OpenPackagerClosing";

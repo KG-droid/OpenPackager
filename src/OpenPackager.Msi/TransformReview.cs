@@ -312,7 +312,7 @@ public sealed partial class TransformReview : IDisposable
 
     private static readonly Dictionary<string, string> Sections = new(StringComparer.Ordinal)
     {
-        ["Property"] = "Properties", ["Registry"] = "Registry", ["RemoveRegistry"] = "Registry", ["Shortcut"] = "Shortcuts", ["File"] = "Files", ["MsiFileHash"] = "Files", ["Directory"] = "Folders", ["CreateFolder"] = "Folders", ["Feature"] = "Features", ["ServiceInstall"] = "Services", ["ServiceControl"] = "Services", ["Environment"] = "Environment variables",
+        ["Property"] = "Properties", ["Registry"] = "Registry", ["RemoveRegistry"] = "Registry", ["Shortcut"] = "Shortcuts", ["OpenPackagerLink"] = "Junctions and links", ["File"] = "Files", ["MsiFileHash"] = "Files", ["Directory"] = "Folders", ["CreateFolder"] = "Folders", ["Feature"] = "Features", ["ServiceInstall"] = "Services", ["ServiceControl"] = "Services", ["Environment"] = "Environment variables",
         ["CustomAction"] = "Custom actions", ["LaunchCondition"] = "Requirements", ["AppSearch"] = "Requirements", ["RegLocator"] = "Requirements", ["MsiLockPermissionsEx"] = "Permissions", ["LockPermissions"] = "Permissions", ["Upgrade"] = "Upgrades",
         ["InstallExecuteSequence"] = "Order of actions", ["InstallUISequence"] = "Order of actions", ["AdminExecuteSequence"] = "Order of actions", ["AdminUISequence"] = "Order of actions", ["AdvtExecuteSequence"] = "Order of actions"
     };

@@ -23,6 +23,16 @@ public enum RestartBehavior
     Always
 }
 
+/// <summary>The kinds of links that Windows keeps in a folder.</summary>
+public enum LinkKind
+{
+    /// <summary>A folder that leads to another folder on the same computer.</summary>
+    Junction,
+    /// <summary>Like a junction, but it can also lead to a network share, or to a place relative to its own.</summary>
+    FolderLink,
+    FileLink
+}
+
 /// <summary>Who writes the registration of a COM library.</summary>
 public enum ComRegistration
 {

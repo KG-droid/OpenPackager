@@ -1,7 +1,9 @@
 using System.IO.Enumeration;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Win32;
+using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
 
 namespace OpenPackager.Core.Capture;
@@ -75,6 +77,8 @@ public sealed class ComputerSnapshot
 
     public DateTime Taken { get; private init; } = DateTime.Now;
     internal Dictionary<string, (long Size, long Time)> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Junctions and symbolic links. What they lead to is only looked at in its own place.</summary>
+    internal Dictionary<string, (LinkKind Kind, string Target)> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal Dictionary<string, Value[]> Keys { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Where the app and the command line keep the snapshot between the two halves of a capture.</summary>
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenPackager", "Capture", "before.bin");
@@ -109,21 +113,51 @@ public sealed class ComputerSnapshot
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(work, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), new() { CancellationToken = cancel, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount * 2, 4, 16) }, unit =>
         {
             var batch = new List<(string, long, long)>();
+            var links = new List<string>();
             try
             {
-                var files = new FileSystemEnumerable<(string Path, long Size, long Time)>(unit.Folder, (ref e) => (e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks),
-                    new() { IgnoreInaccessible = true, RecurseSubdirectories = unit.Deep, AttributesToSkip = FileAttributes.ReparsePoint, BufferSize = 1 << 16 })
+                var files = new FileSystemEnumerable<(string Path, long Size, long Time, bool IsLink)>(unit.Folder, (ref e) => (e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks, (e.Attributes & FileAttributes.ReparsePoint) != 0),
+                    new() { IgnoreInaccessible = true, RecurseSubdirectories = unit.Deep, AttributesToSkip = 0, BufferSize = 1 << 16 })
                 {
-                    ShouldIncludePredicate = (ref e) => !e.IsDirectory,
+                    ShouldIncludePredicate = (ref e) => !e.IsDirectory || (e.Attributes & FileAttributes.ReparsePoint) != 0,
                     // The other folders of the scope are read on their own.
-                    ShouldRecursePredicate = (ref e) => !skipped.Contains(e.ToFullPath())
+                    ShouldRecursePredicate = (ref e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 && !skipped.Contains(e.ToFullPath())
                 };
-                foreach (var file in files) { batch.Add(file); if (batch.Count % 2048 == 0) cancel.ThrowIfCancellationRequested(); }
+                foreach (var file in files) { if (file.IsLink) links.Add(file.Path); else batch.Add((file.Path, file.Size, file.Time)); if (batch.Count % 2048 == 0) cancel.ThrowIfCancellationRequested(); }
             }
             catch (DirectoryNotFoundException) { } // Deleted meanwhile.
+            foreach (var link in links.Where(l => !skipped.Contains(l))) if (ReadLink(link) is { } found) lock (Links) Links[link] = found;
             lock (Files) { foreach (var (path, size, time) in batch) Files[path] = (size, time); if (batch.Count > 500) progress?.Report(new($"{Files.Count:N0} files", expected > 0 ? Math.Min(1, (double)Files.Count / expected) : null)); }
         });
     }
+
+    /// <summary>Null for what Windows only marks in the same way, such as files that are kept in the cloud and drives in a folder.</summary>
+    internal static (LinkKind, string)? ReadLink(string path)
+    {
+        const uint junction = 0xA0000003, symbolic = 0xA000000C;
+        try
+        {
+            var handle = FindFirstFile(path, out var data);
+            if (handle == -1) return null;
+            FindClose(handle);
+            if (data.Tag is not (junction or symbolic)) return null;
+            var isFolder = (data.Attributes & (uint)FileAttributes.Directory) != 0;
+            var target = (isFolder ? new DirectoryInfo(path) : (FileSystemInfo)new FileInfo(path)).LinkTarget;
+            if (string.IsNullOrEmpty(target) || target.StartsWith(@"\\?\Volume", StringComparison.OrdinalIgnoreCase)) return null;
+            return (data.Tag == junction ? LinkKind.Junction : isFolder ? LinkKind.FolderLink : LinkKind.FileLink, target.Length > 3 ? target.TrimEnd('\\') : target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+    private struct FindData
+    {
+        public uint Attributes; public long Created, Accessed, Written; public uint SizeHigh, SizeLow, Tag, Reserved;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string ShortName;
+    }
+    [DllImport("kernel32", EntryPoint = "FindFirstFileW", CharSet = CharSet.Unicode)] private static extern nint FindFirstFile(string path, out FindData data);
+    [DllImport("kernel32")] private static extern bool FindClose(nint handle);
 
     private void ReadRegistry(CaptureScope scope, CancellationToken cancel)
     {
@@ -171,7 +205,7 @@ public sealed class ComputerSnapshot
 
     // ---- Kept on disk, so a setup that restarts Windows can be captured too ----
 
-    private const int Format = 1;
+    private const int Format = 2;
 
     public void Save(string path)
     {
@@ -181,6 +215,8 @@ public sealed class ComputerSnapshot
             writer.Write(Format); writer.Write(Taken.ToBinary());
             writer.Write(Files.Count);
             foreach (var (name, (size, time)) in Files) { writer.Write(name); writer.Write(size); writer.Write(time); }
+            writer.Write(Links.Count);
+            foreach (var (name, (kind, target)) in Links) { writer.Write(name); writer.Write((int)kind); writer.Write(target); }
             writer.Write(Keys.Count);
             foreach (var (name, values) in Keys) { writer.Write(name); writer.Write(values.Length); foreach (var v in values) { writer.Write(v.Name); writer.Write(v.Hash); } }
         }
@@ -193,6 +229,7 @@ public sealed class ComputerSnapshot
         if (reader.ReadInt32() != Format) throw new InvalidDataException("The snapshot was made by another version of OpenPackager.");
         var snapshot = new ComputerSnapshot { Taken = DateTime.FromBinary(reader.ReadInt64()) };
         for (var n = reader.ReadInt32(); n > 0; n--) snapshot.Files[reader.ReadString()] = (reader.ReadInt64(), reader.ReadInt64());
+        for (var n = reader.ReadInt32(); n > 0; n--) snapshot.Links[reader.ReadString()] = ((LinkKind)reader.ReadInt32(), reader.ReadString());
         for (var n = reader.ReadInt32(); n > 0; n--)
         {
             var name = reader.ReadString();

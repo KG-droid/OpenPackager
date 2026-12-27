@@ -173,6 +173,21 @@ The folders on the left are places on the computer you install on. The one with 
 
 In a package you opened, you can take out just the files you need. Select them, with Ctrl or Shift for several, then right-click and choose **Extract**. The search box finds a file in any folder.
 
+## Junctions and links <!-- links -->
+
+A link shows a folder or file in a second place, without a copy. A common use: a program insists on keeping its data in Program Files, and you want it in ProgramData or on another drive. MSI only.
+
+1. Press **Add link** and choose the kind. A **folder junction** works with almost every program, for folders on the same computer. A **symbolic link** to a folder can also lead to a network share. The third kind is for one file.
+2. Under **In the folder** and **Name**, say where the link goes, such as `Data` in the install folder.
+3. Under **Leads to**, enter the real place, such as `[CommonAppDataFolder]Contoso\Data` or `D:\Data`. Type `[` to choose a variable. A symbolic link can also be relative, such as `..\Data`.
+
+- Setup makes the folder that a link leads to if it is missing. It never makes a file.
+- An older link and an empty folder are replaced. A folder with files in the link's place stops the installation with a message, and nothing is deleted. Choose **Install without the link if its place is taken** to go on instead.
+- An uninstall removes the link and leaves everything it leads to. Only files that belong to the package itself are removed.
+- If the installation fails, the links from before are put back.
+- To install files through a link, put them in a folder with the name of the link on the Files page.
+- Windows only lets administrators make symbolic links, so a package for one user is better off with a junction.
+
 ## Fonts <!-- fonts -->
 
 Adds fonts for every program on the computer. Choose .ttf, .otf, .ttc or .fon files. They go into the Fonts folder of Windows and are registered, so they work without a restart. An uninstall removes them again, unless you choose **Keep it when uninstalling**.

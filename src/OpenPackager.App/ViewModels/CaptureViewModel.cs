@@ -13,7 +13,7 @@ namespace OpenPackager.App.ViewModels;
 public sealed partial class CaptureRow(CapturedGroup group) : ObservableObject
 {
     public string Name => group.Name;
-    public string Detail => $"{group.Items.Count:N0} {(group.Kind, group.Items.Count) switch { (CapturedKind.Files, 1) => "file", (CapturedKind.Files, _) => "files", (CapturedKind.Registry, 1) => "registry value", (CapturedKind.Registry, _) => "registry values", (_, 1) => "item", _ => "items" }}";
+    public string Detail => $"{group.Items.Count:N0} {(group.Kind, group.Items.Count) switch { (CapturedKind.Files, 1) => "file", (CapturedKind.Files, _) => "files", (CapturedKind.Registry, 1) => "registry value", (CapturedKind.Registry, _) => "registry values", (CapturedKind.Links, 1) => "link", (CapturedKind.Links, _) => "links", (_, 1) => "item", _ => "items" }}";
     /// <summary>The first few, to see what they are.</summary>
     public string Sample => string.Join("\n", group.Items.Take(200).Select(i => i.StartsWith(group.Name + "\\", StringComparison.OrdinalIgnoreCase) ? i[(group.Name.Length + 1)..] : i)) + (group.Items.Count > 200 ? $"\nand {group.Items.Count - 200:N0} more" : "");
     public bool Include { get => group.Include; set { group.Include = value; OnPropertyChanged(); } }

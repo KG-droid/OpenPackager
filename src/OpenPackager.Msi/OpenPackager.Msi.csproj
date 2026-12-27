@@ -11,6 +11,7 @@
     <EmbeddedResource Include="Native\ScriptHost.dll" LogicalName="ScriptHost.dll" />
     <EmbeddedResource Include="Native\Warning.dll" LogicalName="Warning.dll" />
     <EmbeddedResource Include="Native\Recorder.dll" LogicalName="Recorder.dll" />
+    <EmbeddedResource Include="Native\Links.dll" LogicalName="Links.dll" />
     <EmbeddedResource Include="Native\Closing.exe" LogicalName="Closing.exe" />
     <EmbeddedResource Include="Native\ComReader-x86.exe" LogicalName="ComReader-x86.exe" />
     <EmbeddedResource Include="Native\ComReader-x64.exe" LogicalName="ComReader-x64.exe" />

@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="OpenPackager.App.Views.Pages.LinksView"
+             xmlns:vm="using:OpenPackager.App.ViewModels.Pages" xmlns:m="using:OpenPackager.Core.Models" xmlns:s="using:OpenPackager.App.Services" xmlns:c="using:OpenPackager.App.Controls"
+             x:DataType="vm:LinksPage">
+  <c:ListDetail Editor="{Binding Editor}" Icon="{StaticResource Icon.Links}">
+    <c:ListDetail.List>
+      <ListBox Classes="items" ItemsSource="{Binding Editor.Visible}" SelectedItem="{Binding Editor.Selected}">
+        <ListBox.ItemTemplate><DataTemplate DataType="m:LinkItem"><StackPanel Spacing="2">
+          <TextBlock Classes="item" Text="{Binding Name}" />
+          <TextBlock Classes="detail" Text="{Binding Target}" TextTrimming="CharacterEllipsis" />
+        </StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </c:ListDetail.List>
+    <c:ListDetail.Detail>
+      <StackPanel Spacing="16">
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <c:Field Label="Kind" Hint="{Binding KindHint}"><ComboBox ItemsSource="{x:Static s:Text.LinkKinds}" SelectedItem="{Binding Editor.Selected.Kind}" /></c:Field>
+        <c:Field Label="In the folder"><DockPanel><Button DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" ToolTip.Tip="New folder here" AutomationProperties.Name="New folder here" Command="{Binding NewSubfolderCommand}"><PathIcon Data="{StaticResource Icon.FolderAdd}" /></Button><c:ChoiceBox ItemsSource="{Binding Folders}" Value="{Binding FolderId}" PlaceholderText="Choose a folder" /></DockPanel></c:Field>
+        <c:Field Label="Name"><TextBox Text="{Binding Editor.Selected.Name}" PlaceholderText="Data" /></c:Field>
+        <c:Field Label="Leads to" Hint="{Binding TargetHint}"><c:VariableTextBox Use="Installed" Text="{Binding Editor.Selected.Target}" /></c:Field>
+        <c:Field Label="Feature" IsVisible="{Binding Workspace.HasFeatures}"><c:ChoiceBox ItemsSource="{Binding Workspace.FeatureChoices}" Value="{Binding Editor.Selected.FeatureId}" PlaceholderText="" /></c:Field>
+        <StackPanel>
+          <CheckBox Content="Create the folder it leads to if missing" IsChecked="{Binding Editor.Selected.CreateTarget}" IsVisible="{Binding IsFolder}" />
+          <CheckBox Content="Remove when uninstalling" IsChecked="{Binding Editor.Selected.RemoveOnUninstall}" ToolTip.Tip="Only the link goes. What it leads to stays." />
+          <CheckBox Content="Install without the link if its place is taken" IsChecked="{Binding Editor.Selected.KeepExisting}" />
+        </StackPanel>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Setup never deletes files to make room. A folder with files in the link's place stops the installation, unless you choose to go on without the link." />
+      </StackPanel>
+    </c:ListDetail.Detail>
+  </c:ListDetail>
+</UserControl>

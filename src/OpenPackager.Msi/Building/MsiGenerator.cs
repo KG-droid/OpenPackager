@@ -59,6 +59,7 @@ public sealed partial class MsiGenerator
         WriteDirectories();
         WriteFeatures();
         WriteFiles();
+        WriteLinks();
         WriteComLibraries();
         WriteRegistry();
         WriteShortcuts();

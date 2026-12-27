@@ -236,6 +236,22 @@ public sealed partial class BrowserExtensionItem : PackageItem
     [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
 }
 
+/// <summary>A folder junction or a symbolic link.</summary>
+public sealed partial class LinkItem : PackageItem
+{
+    [ObservableProperty] public partial LinkKind Kind { get; set; }
+    /// <summary>The folder that the link is in.</summary>
+    [ObservableProperty] public partial string DirectoryId { get; set; } = "";
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    /// <summary>The path that it leads to, which can have properties such as [INSTALLDIR].</summary>
+    [ObservableProperty] public partial string Target { get; set; } = "";
+    /// <summary>Makes the folder that it leads to when it is missing. Files are never made.</summary>
+    [ObservableProperty] public partial bool CreateTarget { get; set; } = true;
+    /// <summary>Goes ahead without the link when a file or a folder with files has its place, rather than stopping the installation.</summary>
+    [ObservableProperty] public partial bool KeepExisting { get; set; }
+    [ObservableProperty] public partial bool RemoveOnUninstall { get; set; } = true;
+}
+
 /// <summary>A file of the package that other programs find through the registry: an ActiveX control, an automation library, an add-in.</summary>
 public sealed partial class ComLibraryItem : PackageItem
 {
