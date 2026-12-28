@@ -1,0 +1,42 @@
+# Makes a draft release from the setup that the Build workflow made and tested for the same commit.
+#
+# Run it by hand when Build has succeeded: Actions, Release, Run workflow. Then look at the draft under Releases and publish it.
+# The version is the one in Directory.Build.props, and what is new comes from .github/releases/<version>.md.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Make the draft
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          tag="v$version"
+          notes=".github/releases/$version.md"
+          test -f "$notes" || { echo "::error::Write $notes first."; exit 1; }
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" = false ]; then
+            echo "::error::$tag is published already. Raise the version in Directory.Build.props."; exit 1
+          fi
+          run=$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run" || { echo "::error::Build has not succeeded for this commit."; exit 1; }
+          gh run download "$run" --name OpenPackager-setup --dir setup
+          cd setup
+          ls -l
+          test -f "OpenPackager-$version-x64.exe" && test -f "OpenPackager-$version-x64.msi"
+          sha256sum OpenPackager-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          # An earlier draft of this version is replaced.
+          gh release delete "$tag" --yes 2>/dev/null || true
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "OpenPackager $version" --notes-file "../$notes" OpenPackager-* SHA256SUMS.txt

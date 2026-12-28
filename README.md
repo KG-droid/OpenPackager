@@ -2,6 +2,8 @@
 
 A free, open-source Windows app for creating and editing MSI and MSIX packages, and for making MSI transforms.
 
+**[Download it](https://github.com/KG-droid/OpenPackager/releases/latest)** for 64-bit Windows 10 (version 2004) and later, or see the [web page](https://kg-droid.github.io/OpenPackager/) first.
+
 - **One project, two formats.** Build an MSI, an MSIX or both. The filter at the top of the navigation bar shows the pages for one format or for both.
 - **Mirror a directory.** Point the Files page at a folder, and the package has all its files and subfolders. The app says what is new, changed or gone when you open the project, and every build takes the folder as it is then.
 - **Edit existing packages.** Open an `.msi`, `.msix` or `.mst`, change it and save. Only the rows you change are touched.

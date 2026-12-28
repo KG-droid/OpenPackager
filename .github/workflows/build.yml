@@ -46,7 +46,12 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: OpenPackager-setup
-          path: artifacts/setup/OpenPackager-*.exe
+          # Without the language model, which is large.
+          path: |
+            artifacts/setup/OpenPackager-*-x64.exe
+            artifacts/setup/OpenPackager-*-x64.msi
+            !artifacts/setup/OpenPackager-Assistant-*
+          if-no-files-found: error
   # Beside the rest, so that it takes no extra time.
   use:
     runs-on: windows-latest
