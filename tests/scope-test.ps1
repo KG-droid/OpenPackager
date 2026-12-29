@@ -117,7 +117,7 @@ $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 function Window { foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)) { if ($w.Current.Name -like 'Op Both*' -and $w.Current.ClassName -like 'Msi*') { return $w } } }
 function Find([string]$name) {
     for ($i = 0; $i -lt 60; $i++) {
-        if ($w = Window) { foreach ($e in $w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.Name.Replace('&', '') -like $name -and $e.Current.IsEnabled -and -not $e.Current.IsOffscreen) { return $e } } }
+        if ($w = Window) { foreach ($e in $w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ("$($e.Current.Name)".Replace('&', '') -like $name -and $e.Current.IsEnabled -and -not $e.Current.IsOffscreen) { return $e } } }
         Start-Sleep -Milliseconds 500
     }
     if ($w = Window) { $w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)'" } | Out-Host }
