@@ -207,7 +207,7 @@ public class UserWarningTests
         Assert.Equal("SERVER=\"proxy \"\"one\"\"\"", Installation.Argument("SERVER", Assert.Single(line).Value));
     }
 
-    private static async Task<string> Build(Sample sample) =>
+    internal static async Task<string> Build(Sample sample) =>
         (await new MsiBuilder().BuildAsync(sample.Project, sample.Paths, new BuildOptions { OutputPath = Path.Combine(sample.Folder, "out.msi") }, cancellationToken: TestContext.Current.CancellationToken)).Path;
 
     [Fact]
@@ -317,39 +317,6 @@ public class UserWarningTests
         Assert.Equal(14, Popup(same));
         using (var document = MsiDocument.Open(path)) { document.Model.Warning.DaysToDelay = 3; document.Save(renewed, null, token); }
         Assert.InRange(Popup(renewed), 1_000_000, 40_000_000);
-    }
-
-    [Fact]
-    public async Task The_administrator_decides_the_look()
-    {
-        using var sample = new Sample();
-        var (folder, shared) = (CompanySettings.Folder, CompanySettings.SharedPath);
-        (CompanySettings.Folder, CompanySettings.SharedPath) = (Path.Combine(sample.Folder, "me"), Path.Combine(sample.Folder, "app", "company.json"));
-        try
-        {
-            new CompanySettings { Accent = "#007A5A" }.WithLogo(sample.Write("company.PNG", "company picture")).Save(CompanySettings.SharedPath);
-            sample.Project.Warning = new() { Enabled = true, Accent = "wrong", LogoPath = "gone.png" };
-            Assert.DoesNotContain(ProjectValidator.Validate(sample.Project, sample.Paths), d => d.Section == "warning");
-            using (var document = MsiDocument.Open(await Build(sample)))
-            {
-                Assert.Equal(("#007A5A", true), (document.Model.Warning.Accent, document.Model.Warning.LogoInPackage));
-                var logo = Path.Combine(sample.Folder, "out.png");
-                document.Database.ExtractStream("SELECT `Data` FROM `Binary` WHERE `Name` = ?", logo, "OpenPackagerWarningLogo");
-                Assert.Equal("company picture", File.ReadAllText(logo));
-            }
-            Assert.Equal(("wrong", "gone.png"), (sample.Project.Warning.Accent, sample.Project.Warning.LogoPath));
-
-            // Only what the file has is fixed.
-            File.WriteAllText(CompanySettings.SharedPath, """{ "accent": "#112233", "Logo": null }""");
-            Assert.True(CompanySettings.Shared is { HasAccent: true, HasLogo: false });
-            // A damaged file must not quietly give everyone their own way.
-            foreach (var damaged in (string[])["{", """{ "Accent": "greenish" }""", """{ "Logo": "AAAA", "LogoType": "..\\x.exe" }"""])
-            {
-                File.WriteAllText(CompanySettings.SharedPath, damaged);
-                Assert.Contains(ProjectValidator.Validate(sample.Project, sample.Paths), d => d is { Section: "warning", Severity: Severity.Error } && d.Message.Contains("company.json"));
-            }
-        }
-        finally { (CompanySettings.Folder, CompanySettings.SharedPath) = (folder, shared); }
     }
 
     [Fact]
