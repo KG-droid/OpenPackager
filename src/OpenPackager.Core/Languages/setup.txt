@@ -95,6 +95,8 @@ Everyone who uses this computer (needs administrator rights)
 Only me
 It is already installed for everyone. Keep this choice to update it.
 It is already installed for you. Keep this choice to update it.
+{0} is already installed. Setup will update it to version [ProductVersion].
+{0} is already installed. Setup will replace it with version [ProductVersion].
 [1031]
 [ProductName] Setup
 Weiter
@@ -191,6 +193,8 @@ Alle Benutzer dieses Computers (erfordert Administratorrechte)
 Nur für mich
 Es ist bereits für alle installiert. Behalten Sie diese Auswahl bei, um es zu aktualisieren.
 Es ist bereits für Sie installiert. Behalten Sie diese Auswahl bei, um es zu aktualisieren.
+{0} ist bereits installiert und wird auf Version [ProductVersion] aktualisiert.
+{0} ist bereits installiert und wird durch Version [ProductVersion] ersetzt.
 [1036]
 Installation de [ProductName]
 Suivant
@@ -287,6 +291,8 @@ Tous les utilisateurs de cet ordinateur (droits d'administrateur requis)
 Moi uniquement
 Déjà installé pour tous les utilisateurs. Conservez ce choix pour le mettre à jour.
 Déjà installé pour vous. Conservez ce choix pour le mettre à jour.
+{0} est déjà installé. Le programme d’installation va le mettre à jour vers la version [ProductVersion].
+{0} est déjà installé. Le programme d’installation va le remplacer par la version [ProductVersion].
 [3082]
 Instalación de [ProductName]
 Siguiente
@@ -383,6 +389,8 @@ Todos los usuarios de este equipo (requiere permisos de administrador)
 Solo para mí
 Ya está instalado para todos. Mantenga esta opción para actualizarlo.
 Ya está instalado para usted. Mantenga esta opción para actualizarlo.
+{0} ya está instalado. El programa de instalación lo actualizará a la versión [ProductVersion].
+{0} ya está instalado. El programa de instalación lo reemplazará por la versión [ProductVersion].
 [1040]
 Installazione di [ProductName]
 Avanti
@@ -479,6 +487,8 @@ Tutti gli utenti di questo computer (richiede diritti di amministratore)
 Solo per me
 È già installato per tutti. Mantenere questa scelta per aggiornarlo.
 È già installato per l'utente corrente. Mantenere questa scelta per aggiornarlo.
+{0} è già installato. Verrà aggiornato alla versione [ProductVersion].
+{0} è già installato. Verrà sostituito con la versione [ProductVersion].
 [1043]
 [ProductName] installeren
 Volgende
@@ -575,6 +585,8 @@ Iedereen die deze computer gebruikt (vereist beheerdersrechten)
 Alleen voor mij
 Het is al geïnstalleerd voor iedereen. Behoud deze keuze om het bij te werken.
 Het is al geïnstalleerd voor u. Behoud deze keuze om het bij te werken.
+{0} is al geïnstalleerd en wordt bijgewerkt naar versie [ProductVersion].
+{0} is al geïnstalleerd en wordt vervangen door versie [ProductVersion].
 [1046]
 Instalação do [ProductName]
 Avançar
@@ -671,6 +683,8 @@ Todos os usuários deste computador (requer direitos de administrador)
 Somente para mim
 Já está instalado para todos. Mantenha esta opção para atualizá-lo.
 Já está instalado para você. Mantenha esta opção para atualizá-lo.
+O {0} já está instalado e será atualizado para a versão [ProductVersion].
+O {0} já está instalado e será substituído pela versão [ProductVersion].
 [1045]
 Instalator [ProductName]
 Dalej
@@ -767,6 +781,8 @@ Wszyscy użytkownicy tego komputera (wymaga uprawnień administratora)
 Tylko dla mnie
 Program jest już zainstalowany dla wszystkich. Pozostaw ten wybór, aby go zaktualizować.
 Program jest już zainstalowany dla Ciebie. Pozostaw ten wybór, aby go zaktualizować.
+{0} jest już zainstalowany. Instalator zaktualizuje go do wersji [ProductVersion].
+{0} jest już zainstalowany. Instalator zastąpi go wersją [ProductVersion].
 [1053]
 Installation av [ProductName]
 Nästa
@@ -863,6 +879,8 @@ Alla som använder den här datorn (kräver administratörsbehörighet)
 Bara för mig
 Det är redan installerat för alla. Behåll det här valet för att uppdatera.
 Det är redan installerat för dig. Behåll det här valet för att uppdatera.
+{0} är redan installerat och uppdateras till version [ProductVersion].
+{0} är redan installerat och ersätts med version [ProductVersion].
 [1041]
 [ProductName] セットアップ
 次へ
@@ -959,6 +977,8 @@ OK
 自分のみ
 既にすべてのユーザー用にインストールされています。更新するには、この選択のままにしてください。
 既に自分用にインストールされています。更新するには、この選択のままにしてください。
+{0} は既にインストールされています。バージョン [ProductVersion] に更新します。
+{0} は既にインストールされています。バージョン [ProductVersion] に置き換えます。
 [2052]
 [ProductName] 安装程序
 下一步
@@ -1055,3 +1075,5 @@ OK
 仅限我自己
 已为所有用户安装。保留此选择即可更新。
 已为您安装。保留此选择即可更新。
+{0} 已安装。安装程序会将其更新到版本 [ProductVersion]。
+{0} 已安装。安装程序会将其替换为版本 [ProductVersion]。

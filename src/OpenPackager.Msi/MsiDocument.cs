@@ -460,7 +460,10 @@ public sealed partial class MsiDocument : PackageDocument
 
         string[] generated = ["ALLUSERS", "ProductLanguage", "ARPPRODUCTICON", "DefaultUIFont", "ErrorDialog", "WIXUI_INSTALLDIR"];
         foreach (var property in project.Properties.Where(p => generated.Contains(p.Name) || p.Name.StartsWith("WixUI", StringComparison.OrdinalIgnoreCase)).ToList()) project.Properties.Remove(property);
-        // Our own page for this comes with everything it needs.
+        // The wizard says by itself which version is installed.
+        foreach (var search in project.Searches.Where(s => s.Property == NoticeNames.Version).ToList()) project.Searches.Remove(search);
+        foreach (var action in project.CustomActions.Where(a => a.Name.StartsWith(NoticeNames.Prefix, StringComparison.Ordinal)).ToList()) project.CustomActions.Remove(action);
+        // Our own page for everyone or one person comes with everything it needs.
         foreach (var property in project.Properties.Where(p => ScopeNames.Properties.Contains(p.Name)).ToList()) project.Properties.Remove(property);
         foreach (var search in project.Searches.Where(s => ScopeNames.Properties.Contains(s.Property)).ToList()) project.Searches.Remove(search);
         foreach (var value in project.Registry.Where(r => r.Id == ScopeNames.Memory).ToList()) project.Registry.Remove(value);

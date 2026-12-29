@@ -107,6 +107,8 @@ When everything is decided, press **Save transform**. You get a new .mst for the
 3. Choose the MSI you released before under **Previous version**. Every build then warns about files that an upgrade would not replace.
 4. Press **Build**.
 
+When an older version is installed, the setup wizard says so on its first page and again before it installs, for example "Contoso Notes 1.4.2 is already installed. Setup will update it to version 2.0.0."
+
 If your files are in a mirrored directory, the build takes the folder as it is now and says what is new, changed or gone. To see what else changed, press **Compare** on the Build page.
 
 ## Installing without questions <!-- silent -->

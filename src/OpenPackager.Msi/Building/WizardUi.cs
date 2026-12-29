@@ -4,6 +4,12 @@ using OpenPackager.Core.Services;
 
 namespace OpenPackager.Msi.Building;
 
+/// <summary>What the wizard uses to say that an installed version is about to be replaced.</summary>
+internal static class NoticeNames
+{
+    public const string Prefix = "SetupNotice", Text = Prefix, Update = Prefix + "Update", Replace = Prefix + "Replace", Version = "SETUPFOUNDVERSION";
+}
+
 /// <summary>Writes the setup wizard as designed in the project, plus the maintenance, cancel and error windows it needs.</summary>
 internal static class WizardUi
 {
@@ -110,6 +116,28 @@ internal static class WizardUi
             return d;
         }
 
+        // ---- An installed version that this one replaces ----
+
+        var upgrades = project.Msi.Upgrade != UpgradeBehavior.None;
+        const string isOther = $"OLDPRODUCTFOUND AND {NoticeNames.Version}<>ProductVersion", isSame = $"OLDPRODUCTFOUND AND {NoticeNames.Version}=ProductVersion";
+        if (upgrades)
+        {
+            // Windows keeps the version with the product code, for everyone (as a 64 or 32-bit program) or for one person.
+            rows.Need("Signature");
+            foreach (var (i, (root, type)) in new[] { (2, 0x12), (2, 2), (1, 2) }.Index())
+            {
+                rows.Set("AppSearch", NoticeNames.Version, $"{NoticeNames.Prefix}{i + 1}");
+                rows.Set("RegLocator", $"{NoticeNames.Prefix}{i + 1}", root, @"Software\Microsoft\Windows\CurrentVersion\Uninstall\[OLDPRODUCTFOUND]", "DisplayVersion", type);
+            }
+            // The part in braces disappears when the version is not known.
+            string Notice(string text) => T(text).Replace("{0}", $"[ProductName]{{ [{NoticeNames.Version}]}}") + "\r\n\r\n";
+            var replaces = Notice("{0} is already installed. Setup will replace it with version [ProductVersion].");
+            rows.Set("CustomAction", NoticeNames.Update, 51, NoticeNames.Text, project.Msi.AllowDowngrade ? replaces : Notice("{0} is already installed. Setup will update it to version [ProductVersion]."));
+            rows.Set("CustomAction", NoticeNames.Replace, 51, NoticeNames.Text, replaces);
+            ui.Add(NoticeNames.Update, isOther, "AppSearch");
+            ui.Add(NoticeNames.Replace, isSame, NoticeNames.Update);
+        }
+
         // ---- The pages before the installation ----
 
         var steps = SetupLayout.Steps(project);
@@ -143,7 +171,8 @@ internal static class WizardUi
                 d.On("Next", "DoAction", ScopeNames.FolderForEveryone, $"{everyone} AND {changed}").On("Next", "DoAction", ScopeNames.FolderForMe, $"{me} AND {changed}").On("Next", "SetTargetPath", PackageProject.InstallDirId, changed);
             // Windows looks for older versions only where this one goes.
             if (project.Msi.Upgrade != UpgradeBehavior.None)
-                d.On("Next", "[OLDPRODUCTFOUND]", "{}", changed).On("Next", "[NEWERPRODUCTFOUND]", "{}", changed).On("Next", "DoAction", "FindRelatedProducts", changed);
+                d.On("Next", "[OLDPRODUCTFOUND]", "{}", changed).On("Next", "[NEWERPRODUCTFOUND]", "{}", changed).On("Next", "DoAction", "FindRelatedProducts", changed)
+                    .On("Next", $"[{NoticeNames.Text}]", "{}", changed).On("Next", $"[{NoticeNames.Version}]", "{}", changed).On("Next", "DoAction", NoticeNames.Update, $"{changed} AND OLDPRODUCTFOUND");
             d.On("Next", $"[{ScopeNames.Current}]", $"[{answer}]", changed);
         }
 
@@ -151,7 +180,9 @@ internal static class WizardUi
         foreach (var (index, page) in steps.Index())
         {
             var d = new Dialog(rows, NameOf(page));
-            Place(d, SetupLayout.Build(project, page).Elements);
+            // The first page tells it before its own text. The last one has room for it.
+            Place(d, SetupLayout.Build(project, page).Elements.Select(e => upgrades && page.Kind == SetupPageKind.Welcome && e.Name == "Intro" ? e with { Text = $"[{NoticeNames.Text}]{e.Text}" } : e));
+            if (upgrades && page.Kind == SetupPageKind.Ready) d.Add("Text", "Notice", 20, 72, 330, 36, $"[{NoticeNames.Text}]", Visible | Enabled | Transparent | NoPrefix);
             string? required = SetupLayout.RequiredCondition(project, page);
             var first = "Next";
             switch (page.Kind)

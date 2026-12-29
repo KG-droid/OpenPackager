@@ -131,18 +131,21 @@ function Press([string]$name) {
     Start-Sleep -Milliseconds 700
 }
 function Chosen([string]$name) { (Find $name).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected }
-function Wizard([string]$msi, [string]$picture, [scriptblock]$choose, [string]$folder) {
+function Wizard([string]$msi, [string]$picture, [scriptblock]$choose, [string]$folder, [string]$first, [string]$last) {
     $log = "$work\$picture.log"
     $ui = Start-Process msiexec "/i `"$msi`" /l*v `"$log`"" -PassThru
     $ui.Handle | Out-Null
     try {
+        if ($first) { Check "the first page says: $first" { Find "$first*wizard installs*" }; Picture "$picture-welcome" }
         Press 'Next'; Find 'Only me' | Out-Null; Picture "$picture-who"
         & $choose
         Press 'Next'; Find 'Change*' | Out-Null; Picture "$picture-folder"
         $shown = (Window).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $v = $null; if ($_.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $v.Current.Value } }
         Check "the folder page shows $folder" { $shown -contains "$folder\" }
         if ($shown -notcontains "$folder\") { Write-Host "    it shows: $shown" }
-        Press 'Next'; Press 'Install'; Press 'Finish'
+        Press 'Next'; Find 'Install' | Out-Null; Picture "$picture-ready"
+        if ($last) { Check "the last page says: $last" { Find "$last*" } } else { Check 'the last page mentions no other version' { -not ((Window).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*already installed*' -and -not $_.Current.IsOffscreen }) } }
+        Press 'Install'; Press 'Finish'
         Check 'the wizard ends well' { $ui.WaitForExit(120000) -and $ui.ExitCode -eq 0 }
         Get-Content $log | Select-String 'FindRelated', 'OLDPRODUCT', 'ALLUSERS', 'MSIINSTALLPERUSER', 'RemoveExisting' | ForEach-Object { "    LOG $_" } | Out-Host
     }
@@ -152,11 +155,17 @@ $inPrograms = Split-Path $everyone; $inProfile = Split-Path $me
 Write-Host 'The wizard, only for me'
 Wizard $one 'me' { Check 'everyone is suggested' { Chosen 'Everyone*' }; Press 'Only me' } $inProfile; ForMe '1.0.0'
 Write-Host 'The wizard, updating it'
-Wizard $two 'me-again' { Check 'what is installed is suggested' { Chosen 'Only me' }; Check 'and it says why' { Find 'It is already installed for you*' } } $inProfile; ForMe '2.0.0'
+Wizard $two 'me-again' { Check 'what is installed is suggested' { Chosen 'Only me' }; Check 'and it says why' { Find 'It is already installed for you*' } } $inProfile '' 'Op Both is already installed. Setup will update it to version 2.0.0.'; ForMe '2.0.0'
 Msi "/x `"$two`""; Gone
 Write-Host 'The wizard, for everyone, where one person is suggested'
 Wizard $three 'everyone' { Check 'one person is suggested' { Chosen 'Only me' }; Press 'Everyone*' } $inPrograms; ForEveryone '3.0.0'
 Msi "/x `"$three`""; Gone
+
+Write-Host 'The wizard, updating what everyone has'
+Msi "/i `"$one`""
+$says = 'Op Both 1.0.0 is already installed. Setup will update it to version 2.0.0.'
+Wizard $two 'everyone-again' { Check 'what is installed is suggested' { Chosen 'Everyone*' } } $inPrograms $says $says; ForEveryone '2.0.0'
+Msi "/x `"$two`""; Gone
 
 Write-Host 'Somebody without administrator rights'
 $secret = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid()) -AsPlainText -Force

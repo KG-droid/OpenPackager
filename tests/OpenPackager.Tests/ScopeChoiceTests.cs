@@ -109,4 +109,30 @@ public class ScopeChoiceTests
         Assert.Contains("  Scope: machine\n  InstallerSwitches:\n    Custom: ALLUSERS=1", text.ReplaceLineEndings("\n"));
         Assert.Contains("  Scope: user\n  InstallerSwitches:\n    Custom: ALLUSERS=2 MSIINSTALLPERUSER=1", text.ReplaceLineEndings("\n"));
     }
+
+    [Theory]
+    [InlineData(false, "Setup will update it to version")]
+    [InlineData(true, "Setup will replace it with version")]
+    public async Task The_wizard_says_what_it_updates(bool allowDowngrade, string says)
+    {
+        using var sample = new Sample();
+        sample.Project.Msi.Ui = InstallerUi.Wizard;
+        sample.Project.Msi.AllowDowngrade = allowDowngrade;
+        var path = Path.Combine(sample.Folder, "notice.msi");
+        await new MsiBuilder().BuildAsync(sample.Project, sample.Paths, new BuildOptions { OutputPath = path }, cancellationToken: TestContext.Current.CancellationToken);
+        using (var db = MsiDatabase.Open(path))
+        {
+            var order = db.ReadTable("InstallUISequence").Where(r => r.Int("Sequence") > 0).OrderBy(r => r.Int("Sequence")).Select(r => r.Text("Action")).ToList();
+            string[] wanted = ["FindRelatedProducts", "AppSearch", "SetupNoticeUpdate", "SetupNoticeReplace", "WelcomeDlg"];
+            Assert.Equal(wanted, order.Where(wanted.Contains));
+            Assert.Contains(says, db.ReadTable("CustomAction").First(r => r.Text("Action") == "SetupNoticeUpdate").Text("Target"));
+            Assert.StartsWith("[SetupNotice]", db.ReadTable("Control").First(r => r.Text("Dialog_") == "WelcomeDlg" && r.Text("Control") == "Intro").Text("Text"));
+            Assert.Contains(db.ReadTable("Control"), r => r.Text("Dialog_") == "ReadyDlg" && r.Text("Text") == "[SetupNotice]");
+        }
+        // Making a project of it leaves none of this behind.
+        using var document = MsiDocument.Open(path);
+        var project = document.ConvertToProject(Path.Combine(sample.Folder, "again"), TestContext.Current.CancellationToken, []);
+        Assert.DoesNotContain(project.CustomActions, a => a.Name.StartsWith("SetupNotice"));
+        Assert.DoesNotContain(project.Searches, s => s.Property == "SETUPFOUNDVERSION");
+    }
 }

@@ -136,7 +136,7 @@ public sealed partial class TransformRecorder : IDisposable
     /// <summary>Always different, or only about the windows and this computer.</summary>
     private static readonly HashSet<string> Ignored = new(StringComparer.Ordinal)
     {
-        SetupLayout.ScopeProperty, ScopeNames.Current, ScopeNames.FoundForEveryone, ScopeNames.FoundForMe,
+        SetupLayout.ScopeProperty, ScopeNames.Current, ScopeNames.FoundForEveryone, ScopeNames.FoundForMe, NoticeNames.Text, NoticeNames.Version,
         "ACTION", "EXECUTEACTION", "SOURCEDIR", "SourceDir", "OUTOFDISKSPACE", "OUTOFNORBDISKSPACE", "OutOfDiskSpace", "OutOfNoRbDiskSpace", "COSTINGCOMPLETE", "CostingComplete", "PRIMARYFOLDER", "PRIMARYVOLUMEPATH", "PRIMARYVOLUMESPACEAVAILABLE",
         "PRIMARYVOLUMESPACEREMAINING", "PRIMARYVOLUMESPACEREQUIRED", "PrimaryFolder", "PrimaryVolumePath", "PrimaryVolumeSpaceAvailable", "PrimaryVolumeSpaceRemaining", "PrimaryVolumeSpaceRequired", "ROOTDRIVE", "CLIENTPROCESSID", "CLIENTUILEVEL",
         "ADDLOCAL", "ADDSOURCE", "ADDDEFAULT", "ADVERTISE", "REMOVE", "REINSTALL", "INSTALLLEVEL", "Preselected", "ProgressTime", "Time", "Date", "UILevel", "ReplacedInUseFiles", "AFTERREBOOT", "WIXUI_INSTALLDIR_VALID", "ErrorDialog", "Installed", File_
