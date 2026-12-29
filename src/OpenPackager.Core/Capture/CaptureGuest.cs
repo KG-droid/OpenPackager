@@ -22,6 +22,11 @@ public sealed record CaptureState(CaptureStep Step, string Message = "")
     /// <summary>The name of the project file in the archive.</summary>
     public string Project { get; init; } = "";
 
+    /// <summary>What stands in the way of getting into the virtual machine. Answered with a <see cref="MachineAnswer"/>.</summary>
+    public string Question { get; init; } = "";
+    /// <summary>Counts the questions, because the same one can come again.</summary>
+    public int Asked { get; init; }
+
     internal static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
 
     internal static void Write<T>(string path, T value)

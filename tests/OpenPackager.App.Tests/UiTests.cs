@@ -886,6 +886,13 @@ public sealed partial class UiTests : IDisposable
         window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Test" && b.IsDefault).Command!.Execute(null);
         Assert.True(await answer);
 
+        // A machine that does not accept the password.
+        var signIn = setup.Picker.AskToSignIn("The virtual machine did not accept the user name or password.");
+        await Shoot(window, "78b-sign-in");
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Sign in myself" && b.IsEffectivelyVisible).Command!.Execute(null);
+        Assert.Equal(OpenPackager.Core.Capture.MachineAnswer.SignInMyself, await signIn);
+        Assert.Equal(new OpenPackager.Core.Capture.MachineUse("Windows 11 test", "Clean", true, true), setup.Picker.Use);
+
         // The next test starts with the same choice.
         setup.Picker.Remember();
         var next = new MachinePicker(main.Shell, main.Settings) { Machines = setup.Picker.Machines };
@@ -898,7 +905,7 @@ public sealed partial class UiTests : IDisposable
         main.Show(new ProjectDocument(Sample()));
         main.Workspace!.NavigateTo("build");
         var kept = new List<bool>();
-        OpenMachineTest Finished(bool failed) => new(main, "Contoso Notes-1.0.0-x64.msi", "Windows 11 test", "Clean", failed, (keep, _) => { kept.Add(keep); return Task.CompletedTask; });
+        OpenMachineTest Finished(bool failed) => new(main, "Contoso Notes-1.0.0-x64.msi", "Windows 11 test", "Clean", failed, (keep, _) => { kept.Add(keep); return Task.FromResult("Windows 11 test is back to how it was, and it is not running."); });
         main.MachineTest = Finished(false);
         await Shoot(window, "79-test-open");
         Button Find(string text) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text && b.IsEffectivelyVisible);

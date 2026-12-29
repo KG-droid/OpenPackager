@@ -8,6 +8,8 @@
         <c:Field Grid.Column="2" Label="Start from checkpoint"><ComboBox ItemsSource="{Binding Checkpoints}" SelectedItem="{Binding Checkpoint}" /></c:Field>
       </Grid>
       <Button Classes="quiet" Margin="-10,-6,0,-4" HorizontalAlignment="Left" Content="Look again" ToolTip.Tip="Finds new machines and checkpoints" Command="{Binding FindCommand}" IsVisible="{Binding !NeedsRights}" />
+      <CheckBox IsChecked="{Binding SignInMyself}"><StackPanel><TextBlock Text="I sign in to the machine myself" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="For an account without a password. Otherwise Windows asks for the user name and password of an administrator in the machine." /></StackPanel></CheckBox>
+      <CheckBox IsChecked="{Binding TurnOff}"><StackPanel><TextBlock Text="Stop the machine afterwards" /><TextBlock Classes="muted" TextWrapping="Wrap" Text="Otherwise it keeps running if it was running before." /></StackPanel></CheckBox>
     </StackPanel>
   </StackPanel>
 </UserControl>

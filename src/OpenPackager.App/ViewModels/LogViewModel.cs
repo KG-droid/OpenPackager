@@ -80,8 +80,18 @@ public sealed partial class SandboxViewModel(MainWindowViewModel main, SandboxTe
     public override void Closed()
     {
         // Once it is installed, the user decides when the machine goes back.
-        if (IsWaiting) machine?.Stop();
         stop.Cancel();
+        if (IsWaiting && machine is not null) { Shell.Notify($"Putting {machine.MachineName} back"); _ = End(true); }
+    }
+
+    /// <summary>Waits until the machine is back, and says how it was left.</summary>
+    private async Task<string> End(bool tell)
+    {
+        var left = "";
+        try { left = await machine!.EndAsync(false, default); }
+        catch (Exception ex) when (ex is Core.Services.BuildException or IOException or UnauthorizedAccessException) { if (!tell) return ex.Message; await Shell.AskAsync("The virtual machine", ex.Message, "OK"); }
+        if (tell && left.Length > 0) Shell.Notify(left);
+        return left;
     }
 
     public async Task WaitAsync()
@@ -96,8 +106,14 @@ public sealed partial class SandboxViewModel(MainWindowViewModel main, SandboxTe
             var text = InstallLog.Parse("", result.ExitCode);
             Status = $"{text.Summary} Exit code {result.ExitCode}. {string.Join(" ", text.Explanations.Select(e => e.Meaning + " " + e.Advice))}";
         }
-        catch (OperationCanceledException) { }
-        catch (Core.Services.BuildException ex) { (IsWaiting, Status) = (false, ex.Message); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        // The user did not want to sign in.
+        catch (OperationCanceledException) { IsWaiting = false; Status = $"The test was stopped. Putting {machine!.MachineName} back"; Status = $"The test was stopped. {await End(false)}"; }
+        catch (Core.Services.BuildException ex)
+        {
+            (IsWaiting, Status) = (false, ex.Message);
+            if (machine is not null) Status = $"{ex.Message}\n\n{await End(false)}";
+        }
     }
 
     /// <summary>Asks how to test and starts it.</summary>
@@ -116,8 +132,9 @@ public sealed partial class SandboxViewModel(MainWindowViewModel main, SandboxTe
         {
             SandboxTest.CleanUp();
             test = SandboxTest.Prepare(package, options);
-            if (setup.IsHyperV) machine = MachineTest.Start(test, setup.Picker.Machine!.Name, setup.Picker.CheckpointName, options, true); else test.Start();
+            if (setup.IsHyperV) machine = MachineTest.Start(test, setup.Picker.Use, options, true); else test.Start();
         }))) return;
+        machine?.AskToSignIn = setup.Picker.AskToSignIn;
         await main.ShowTool(new SandboxViewModel(main, test!, machine)).WaitAsync();
     }
 }

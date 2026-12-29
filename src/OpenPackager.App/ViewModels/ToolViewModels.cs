@@ -17,6 +17,8 @@ public abstract partial class ToolViewModel(MainWindowViewModel main) : Observab
     public virtual string GuideKey => "";
     /// <summary>Called when the tool goes away.</summary>
     public virtual void Closed() { }
+    /// <summary>Asks before something is lost.</summary>
+    public virtual Task<bool> CanCloseAsync() => Task.FromResult(true);
 }
 
 /// <summary>Shows a tool and remembers what was open before it.</summary>
@@ -27,7 +29,7 @@ public sealed partial class ToolHost(MainWindowViewModel main, ToolViewModel too
     public string BackText => Behind is WorkspaceViewModel w ? $"Back to {w.DisplayName}" : "Back";
     public GuideTopic? GuideTopic => Guide.Find(Tool.GuideKey);
     public bool HasGuide => GuideTopic is not null;
-    [RelayCommand] private void Back() => main.CloseTool();
+    [RelayCommand] private async Task Back() { if (await Tool.CanCloseAsync()) main.CloseTool(); }
 }
 
 /// <summary>A heading or a change in the list of differences.</summary>

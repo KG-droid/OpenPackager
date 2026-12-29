@@ -24,10 +24,14 @@ public sealed partial class MachinePicker(IShell shell, AppSettings settings) : 
     [NotifyPropertyChangedFor(nameof(Warning))]
     public partial string? Checkpoint { get; set; }
     [ObservableProperty] public partial bool NeedsRights { get; set; }
+    /// <summary>For an account without a password.</summary>
+    [ObservableProperty] public partial bool SignInMyself { get; set; } = settings.SignInMyself;
+    [ObservableProperty] public partial bool TurnOff { get; set; } = settings.StopMachine;
 
     public bool IsChosen => Machine is not null && Checkpoint is not null;
     /// <summary>The checkpoint as the engine wants it.</summary>
     public string CheckpointName => Checkpoint is null or AsItIs ? "" : Checkpoint;
+    public MachineUse Use => new(Machine?.Name ?? "", CheckpointName, SignInMyself, TurnOff);
     public string Warning => Machine is null || CheckpointName.Length == 0 ? "" : $"Everything done in {Machine.Name} since the checkpoint {Checkpoint} is lost.";
 
     partial void OnMachineChanged(VirtualMachine? value)
@@ -70,6 +74,15 @@ public sealed partial class MachinePicker(IShell shell, AppSettings settings) : 
     public void Remember()
     {
         (settings.LastMachine, settings.LastCheckpoint) = (Machine?.Name ?? "", Checkpoint ?? "");
+        (settings.SignInMyself, settings.StopMachine) = (SignInMyself, TurnOff);
         settings.Save();
+    }
+
+    /// <summary>Asks how to go on when the machine did not accept the password.</summary>
+    public async Task<MachineAnswer> AskToSignIn(string problem)
+    {
+        var answer = await shell.AskAsync($"{Machine?.Name} did not let OpenPackager in", $"{problem}\n\nWindows normally refuses an account without a password here. If yours has none, sign in to the machine yourself. You then open one file on its desktop, and the capture or test goes on.", "Try again", "Sign in myself", "Cancel");
+        if (answer == 1) { SignInMyself = true; Remember(); }
+        return answer switch { 0 => MachineAnswer.TryAgain, 1 => MachineAnswer.SignInMyself, _ => MachineAnswer.Cancel };
     }
 }

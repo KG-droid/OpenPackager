@@ -66,6 +66,44 @@ public sealed class CaptureTests
     }
 
     [Fact]
+    public async Task A_wrong_password_can_be_put_right()
+    {
+        using var sample = new Sample();
+        var cancel = TestContext.Current.CancellationToken;
+        var machine = CaptureMachine.Prepare("", "", false, "capture guest", Path.Combine(sample.Folder, "machine"));
+        var job = Path.Combine(machine.Folder, "Job");
+        var questions = new List<string>();
+        var answers = new Queue<MachineAnswer>([MachineAnswer.TryAgain, MachineAnswer.SignInMyself, MachineAnswer.Cancel]);
+        machine.AskToSignIn = q => { questions.Add(q); return Task.FromResult(answers.Dequeue()); };
+        async Task<string> Ask(int number)
+        {
+            File.WriteAllText(Path.Combine(job, "state.json"), $$"""{ "Step": "Starting", "Message": "Waiting", "Question": "Refused.", "Asked": {{number}} }""");
+            var answer = Path.Combine(job, "answer");
+            while (!File.Exists(answer)) await Task.Delay(50, cancel);
+            var said = File.ReadAllText(answer);
+            File.Delete(answer);
+            return said;
+        }
+        var waiting = machine.WaitAsync(s => s.Step == CaptureStep.Installing, null, cancel);
+        Assert.Equal("again", await Ask(1));
+        // The same question again, and only once each time.
+        await Task.Delay(1000, cancel);
+        Assert.Equal("myself", await Ask(2));
+        Assert.Equal(["Refused.", "Refused."], questions);
+        File.WriteAllText(Path.Combine(job, "state.json"), """{ "Step": "Starting", "Message": "", "Question": "Refused.", "Asked": 3 }""");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+
+        // How the machine was left.
+        void Left(string state) => File.WriteAllText(Path.Combine(machine.Folder, "machine-state.txt"), state);
+        Left("Saved");
+        Assert.Contains("not running", MachineControl.Describe(machine.Folder, "Windows 11", false));
+        Left("Running");
+        Assert.Contains("It is running", MachineControl.Describe(machine.Folder, "Windows 11", false));
+        File.WriteAllText(Path.Combine(machine.Folder, "restore-error.txt"), "No space.");
+        Assert.Equal("Windows 11 could not be put back, and it is still running. No space.", Assert.Throws<BuildException>(() => MachineControl.Describe(machine.Folder, "Windows 11", false)).Message);
+    }
+
+    [Fact]
     public async Task A_machine_captures_through_a_shared_folder()
     {
         using var sample = new Sample();

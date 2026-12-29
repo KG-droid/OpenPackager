@@ -49,7 +49,7 @@ public sealed partial class TestSetup : ObservableObject, IDialogContent
 
 /// <summary>A package that is installed in a virtual machine, until the user is done with it.</summary>
 /// <param name="end">Ends the test. The first argument says whether the program stays installed.</param>
-public sealed partial class OpenMachineTest(MainWindowViewModel main, string package, string machine, string checkpoint, bool failed, Func<bool, CancellationToken, Task> end) : ObservableObject
+public sealed partial class OpenMachineTest(MainWindowViewModel main, string package, string machine, string checkpoint, bool failed, Func<bool, CancellationToken, Task<string>> end) : ObservableObject
 {
     public string Text => failed ? $"{package} could not be installed in {machine}. You can look for the reason there." : $"{package} is installed in {machine}. You can try it there.";
     public string PutBackTip => checkpoint.Length > 0 ? $"Goes back to the checkpoint {checkpoint}. This also happens when you close OpenPackager." : "Goes back to how it was before the test. This also happens when you close OpenPackager.";
@@ -60,6 +60,9 @@ public sealed partial class OpenMachineTest(MainWindowViewModel main, string pac
     private async Task<bool> End(bool keep)
     {
         main.MachineTest = null;
-        return await main.Shell.RunAsync(keep ? "Ending the test" : $"Putting {machine} back", (_, cancel) => end(keep, cancel));
+        var left = "";
+        if (!await main.Shell.RunAsync(keep ? "Ending the test" : $"Putting {machine} back", async (_, cancel) => left = await end(keep, cancel))) return false;
+        if (left.Length > 0) main.Shell.Notify(left);
+        return true;
     }
 }

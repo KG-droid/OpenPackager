@@ -310,23 +310,25 @@ $machine = "$work\machine"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in.ps1" $Opkg $setup $machine (($skip | ForEach-Object { "--skip '$_'" -replace "'", '"""' }) -join ' ') | Out-Host
 $state = Get-Content "$machine\Job\state.json" -Raw | ConvertFrom-Json
 Check 'the machine hands over the project' { $state.Step -eq 'Done' -and (Test-Path "$machine\Job\project.zip") }
-Check 'the machine goes back to its checkpoint' { (Get-Content "$machine\calls.txt") -join ',' -eq 'Restore Clean,Start,Restore Clean' }
+Check 'the machine goes back to its checkpoint' { (Get-Content "$machine\calls.txt") -join ',' -eq 'Restore Clean,Start,Restore Clean,Save' -and (Get-Content "$machine\machine-state.txt") -eq 'Saved' }
 if ($state.Step -ne 'Done') { $state | ConvertTo-Json -Depth 3 | Out-Host }
 if (Test-Path "$machine\Job\project.zip") { Expand-Archive "$machine\Job\project.zip" "$machine\result" }
 Check 'the project has the program' { Test-Path "$machine\result\App\contoso.exe" }
 Start-Setup $setup '/uninstall /quiet' | Out-Null
 
 Write-Host 'Testing packages in a virtual machine (this computer stands in for it)'
-foreach ($try in @{ File = $msi; Name = 'msi'; Quiet = $true; Checkpoint = 'Clean'; End = 'stop'; Calls = 'Restore Clean,Start,Restore Clean' },
-        @{ File = "$work\self\test.msix"; Name = 'msix'; Quiet = $false; Checkpoint = ''; End = 'stop'; Calls = 'Checkpoint,Start,Restore Before,Remove Before' },
-        @{ File = $msi; Name = 'keep'; Quiet = $true; Checkpoint = 'Clean'; End = 'keep'; Calls = 'Restore Clean,Start' }) {
+foreach ($try in @{ File = $msi; Name = 'msi'; Quiet = $true; Checkpoint = 'Clean'; End = 'stop'; Calls = 'Restore Clean,Start,Restore Clean,Save' },
+        @{ File = "$work\self\test.msix"; Name = 'msix'; Quiet = $false; Checkpoint = ''; End = 'stop'; Calls = 'Checkpoint,Start,Restore Before,Remove Before,Save' },
+        @{ File = $msi; Name = 'keep'; Quiet = $true; Checkpoint = 'Clean'; End = 'keep'; Calls = 'Restore Clean,Start' },
+        @{ File = $msi; Name = 'no password'; Quiet = $true; NoPassword = $true; Checkpoint = 'Clean'; End = 'keep'; Calls = 'Restore Clean,Start,Window vmconnect.exe,Enable,Disable' }) {
     $root = "$work\machine-$($try.Name)"
     Opkg test $try.File --prepare $root --args "USERPASSWORD=$secret"
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in-test.ps1" -Folder $root -Checkpoint "$($try.Checkpoint)" -End $try.End $(if ($try.Quiet) { '-Quiet' }) | Out-Host
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in-test.ps1" -Folder $root -Checkpoint "$($try.Checkpoint)" -End $try.End $(if ($try.Quiet) { '-Quiet' }) $(if ($try.NoPassword) { '-NoPassword' }) | Out-Host
     $state = Get-Content "$root\Job\state.json" -Raw | ConvertFrom-Json
     Check "test in a machine hands over the result ($($try.Name))" { $state.Step -eq 'Done' -and (Get-Content "$root\Results\result.json" -Raw | ConvertFrom-Json).ExitCode -eq 0 -and (Test-Path "$root\Results\install.log") }
     if ($state.Step -ne 'Done') { $state | ConvertTo-Json | Out-Host }
     Check "the machine is left as asked ($($try.Name))" { ((Get-Content "$root\calls.txt") -replace 'Before OpenPackager.*', 'Before') -join ',' -eq $try.Calls }
+    if ($try.NoPassword) { Check 'nothing is left of the sign-in without a password' { -not (Get-LocalUser OpenPackager* ) -and -not (Test-Path 'C:\Users\Public\OpenPackager') -and -not (Test-Path 'C:\Users\Public\Desktop\Connect OpenPackager.cmd') -and -not (Get-ChildItem $root -Filter 'Connect*') } }
     Check "nothing runs at the next sign-in ($($try.Name))" { -not (Get-ScheduledTask OpenPackagerTest -ErrorAction Ignore) }
     if ($try.Name -eq 'msix') { Get-AppxPackage | Where-Object Publisher -eq 'CN=Contoso' | Remove-AppxPackage } else { Msi "/x `"$msi`"" }
     Remove-Item "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd" -ErrorAction Ignore

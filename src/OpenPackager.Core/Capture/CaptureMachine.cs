@@ -22,6 +22,11 @@ public sealed class CaptureMachine
     private readonly string command;
     private Func<bool> isAlive = () => true;
     private DateTime started;
+    private MachineControl? control;
+    private int answered;
+
+    /// <summary>Asked when the virtual machine did not accept the password. Without it, the capture fails then.</summary>
+    public Func<string, Task<MachineAnswer>>? AskToSignIn { get; set; }
 
     /// <summary>Holds what the other Windows gets to see.</summary>
     public string Folder { get; }
@@ -129,23 +134,23 @@ public sealed class CaptureMachine
     }
     public static IReadOnlyList<VirtualMachine> ParseList(string json) => [.. JsonSerializer.Deserialize<VirtualMachine[]>(json)!.OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)];
 
-    /// <param name="checkpoint">The clean state to go back to, before the capture and after it. Empty to use the machine as it is now.</param>
     /// <param name="quiet">The setup needs nobody at the machine's screen.</param>
-    public void StartHyperV(string name, string checkpoint, bool quiet)
+    public void StartHyperV(MachineUse use, bool quiet)
     {
-        var script = WriteHyperVFiles(name, checkpoint, quiet);
+        var script = WriteHyperVFiles(use, quiet);
         try
         {
             var process = StartPowerShell(script, !Environment.IsPrivilegedProcess);
-            isAlive = () => !process.HasExited;
+            control = new(Folder, use.Name, process);
+            isAlive = () => !control.HasEnded;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new BuildException("Hyper-V needs administrator rights."); }
     }
 
-    internal string WriteHyperVFiles(string name, string checkpoint, bool quiet)
+    internal string WriteHyperVFiles(MachineUse use, bool quiet)
     {
         var parts = command.Split(' ', 2);
-        return WriteScript(Folder, new { Kind = "Capture", Name = name, Checkpoint = checkpoint, Quiet = quiet, Window = !quiet, App = Environment.ProcessId, Program = parts[0], Arguments = parts[1] });
+        return WriteScript(Folder, new { Kind = "Capture", use.Name, use.Checkpoint, use.SignInMyself, use.TurnOff, Quiet = quiet, Window = !quiet, App = Environment.ProcessId, Program = parts[0], Arguments = parts[1] });
     }
 
     /// <summary>Writes the script that controls a virtual machine, and what it has to do.</summary>
@@ -177,6 +182,7 @@ public sealed class CaptureMachine
             if (state.Step == CaptureStep.Failed) throw new BuildException(state.Message);
             if (until(state)) return state;
             if (!alive) throw new BuildException("The machine was closed before the capture was finished.");
+            answered = await MachineControl.AnswerAsync(Job, state, answered, AskToSignIn);
             if (state.Message.Length > 0 && state != told) progress?.Report(new((told = state).Message, state.Fraction));
             await Task.Delay(400, cancellationToken);
         }
@@ -195,6 +201,14 @@ public sealed class CaptureMachine
 
     /// <summary>Ends the capture. A Hyper-V machine goes back to its checkpoint. The sandbox stays open until the user closes it.</summary>
     public void Stop() { if (Directory.Exists(Job)) File.WriteAllText(Path.Combine(Job, CaptureGuest.StopFile), ""); }
+
+    /// <summary>Ends the capture and waits until a Hyper-V machine is ready again. Returns how it was left, to tell the user.</summary>
+    public async Task<string> EndAsync(CancellationToken cancellationToken)
+    {
+        if (control is not null) return await control.EndAsync(false, cancellationToken);
+        Stop();
+        return SandboxTest.IsRunning ? "You can close Windows Sandbox now." : "";
+    }
 
     /// <summary>Deletes what earlier captures left behind.</summary>
     public static void CleanUp()

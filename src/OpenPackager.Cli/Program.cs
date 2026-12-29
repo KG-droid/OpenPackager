@@ -23,7 +23,7 @@ const string help = """
     Capture an installer
       opkg assist <folder> <file.opkg> [--say "text"] [--model <name or .gguf>] [--download]
                                                   Describe the program in your own words
-      opkg capture run <setup.exe> <folder> [--args "/quiet"] [--sandbox | --vm <name> [--checkpoint <name>]]
+      opkg capture run <setup.exe> <folder> [--args "/quiet"] [--sandbox | --vm <name> [--checkpoint <name>] [--sign-in-myself] [--turn-off]]
                        [--whole-folder] [--skip <folder>]...
                                                   Compare before and after, and create a project from that.
                                                   Installs on this computer without --sandbox or --vm.
@@ -41,7 +41,7 @@ const string help = """
 
     Testing
       opkg test <package> [--show] [--args "NAME=VALUE"] [--no-network] [--transform <file.mst>] [--prepare <folder>]
-                          [--vm <name> [--checkpoint <name>] [--keep]]
+                          [--vm <name> [--checkpoint <name>] [--sign-in-myself] [--turn-off] [--keep]]
                                                   Install it in Windows Sandbox, or in a Hyper-V machine, and explain the result
       opkg log <install.log>                      Explain why an installation failed
 
@@ -215,13 +215,14 @@ async Task<int> Run(string[] args)
             if (line.Option("prepare") is not null) { Console.WriteLine($"Open {test.ConfigPath} to run the test."); return 0; }
             if (vm is not null)
             {
-                var machine = MachineTest.Start(test, vm, line.Option("checkpoint") ?? "", options, options.ShowSetup);
+                var machine = MachineTest.Start(test, new MachineUse(vm, line.Option("checkpoint") ?? "", line.Flag("sign-in-myself"), line.Flag("turn-off")), options, options.ShowSetup);
+                machine.AskToSignIn = AskToSignIn;
                 try
                 {
                     var found = await machine.WaitAsync(new Progress<BuildProgress>(p => Console.WriteLine(p.Message)), cancel.Token);
                     var code = PrintLog(File.Exists(found.LogPath) ? InstallLog.Load(found.LogPath, found.ExitCode) : InstallLog.Parse("", found.ExitCode), found.LogPath);
                     Console.WriteLine(keep ? $"The package stays installed in {vm}." : $"Putting {vm} back");
-                    await machine.EndAsync(keep, cancel.Token);
+                    Console.WriteLine(await machine.EndAsync(keep, cancel.Token));
                     return code;
                 }
                 catch (OperationCanceledException) { machine.Stop(); throw; }
@@ -318,9 +319,10 @@ async Task<int> Run(string[] args)
             {
                 var arguments = line.Option("args") ?? "";
                 var machine = CaptureMachine.Prepare(setup, arguments, line.Flag("whole-folder"), "capture guest");
+                machine.AskToSignIn = AskToSignIn;
                 try
                 {
-                    if (line.Option("vm") is { } vm) machine.StartHyperV(vm, line.Option("checkpoint") ?? "", arguments.Length > 0); else machine.StartSandbox();
+                    if (line.Option("vm") is { } vm) machine.StartHyperV(new MachineUse(vm, line.Option("checkpoint") ?? "", line.Flag("sign-in-myself"), line.Flag("turn-off")), arguments.Length > 0); else machine.StartSandbox();
                     var says = new Progress<BuildProgress>(p => Console.WriteLine(p.Message));
                     await machine.WaitAsync(s => s.Step >= CaptureStep.Installing, says, cancel.Token);
                     if (arguments.Length == 0) { Console.WriteLine("Finish the installation, then press Enter here."); Console.ReadLine(); }
@@ -335,7 +337,11 @@ async Task<int> Run(string[] args)
                     Console.WriteLine($"Created {machine.Extract(done, folder)}");
                     return 0;
                 }
-                finally { machine.Stop(); }
+                finally
+                {
+                    if (line.Option("vm") is { } used) Console.WriteLine($"Putting {used} back");
+                    try { if (await machine.EndAsync(default) is { Length: > 0 } left) Console.WriteLine(left); } catch (BuildException ex) { Console.Error.WriteLine(ex.Message); }
+                }
             }
             var before = step == "finish" ? ComputerSnapshot.Load(ComputerSnapshot.DefaultPath) : ComputerSnapshot.Take(scope, null, cancel.Token);
             Console.WriteLine($"Looked at {before.FileCount:N0} files ({before.FilesTook.TotalSeconds:0} s) and {before.KeyCount:N0} registry keys ({before.KeysTook.TotalSeconds:0} s).");
@@ -555,6 +561,23 @@ static OpenPackager.Core.PackageDocument OpenPackage(string path) => path.EndsWi
 
 static OpenPackager.Core.PackageDocument OpenDocument(string path) => path.EndsWith(ProjectSerializer.Extension, StringComparison.OrdinalIgnoreCase) ? OpenPackager.Core.ProjectDocument.Open(path) : OpenPackage(path);
 
+// The machine did not accept the password.
+static Task<MachineAnswer> AskToSignIn(string problem)
+{
+    if (Console.IsInputRedirected) throw new BuildException(problem);
+    Console.WriteLine($"{problem} Windows normally refuses an account without a password here.");
+    while (true)
+    {
+        Console.Write("[T]ry again, sign in at the machine's screen [m]yself, or [c]ancel? ");
+        switch (Console.ReadLine()?.Trim().ToLowerInvariant())
+        {
+            case "t": return Task.FromResult(MachineAnswer.TryAgain);
+            case "m": return Task.FromResult(MachineAnswer.SignInMyself);
+            case "c" or null: return Task.FromResult(MachineAnswer.Cancel);
+        }
+    }
+}
+
 static int PrintLog(InstallLog log, string path)
 {
     Console.WriteLine(log.Summary);
@@ -589,7 +612,7 @@ sealed class UsageException(string message) : Exception(message);
 
 sealed class Arguments
 {
-    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep", "apply", "keep-mine", "use-new", "passwords"];
+    private static readonly HashSet<string> Flags = ["msi", "msix", "no-sign", "self-signed", "remove", "show", "no-network", "sandbox", "whole-folder", "download", "keep", "sign-in-myself", "turn-off", "apply", "keep-mine", "use-new", "passwords"];
     private static readonly HashSet<string> Known = [.. Flags, "name", "manufacturer", "from", "exe", "template", "inf", "out", "version", "var", "args", "vm", "checkpoint", "say", "skip", "model", "transform", "prepare", "url", "license", "id", "description", "location", "timestamp", "pfx", "thumbprint", "password", "with"];
     private readonly Queue<string> positional = new();
     private readonly List<(string Name, string Value)> options = [];

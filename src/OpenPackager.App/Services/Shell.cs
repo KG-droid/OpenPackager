@@ -53,6 +53,10 @@ public sealed class AppSettings
     public List<RecentFile> Recent { get; set; } = [];
     public string Theme { get; set; } = "System";
     public string Manufacturer { get; set; } = "";
+    /// <summary>For virtual machines whose account has no password.</summary>
+    public bool SignInMyself { get; set; }
+    /// <summary>Whether a virtual machine is stopped after a capture or test.</summary>
+    public bool StopMachine { get; set; } = true;
     /// <summary>The user's own model for the assistant. Empty for one of the known ones.</summary>
     public string AssistantModel { get; set; } = "";
 

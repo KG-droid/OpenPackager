@@ -527,7 +527,7 @@ Turns any setup program into a project. The app looks at the computer before and
 1. Choose where to run it. **Windows Sandbox** is best for most. Use **My Hyper-V virtual machine** for a setup that restarts Windows. **This computer** really installs it here.
 2. Choose the setup program and press **Start capturing**.
 3. Install the program, and start it once if it sets things up then. Press **The installation is finished**.
-4. Clear what does not belong to it, and press **Create project**.
+4. Clear what does not belong to it, and press **Create project**. A virtual machine stays on until then, because it has the files. Afterwards it goes back to how it was, and the app tells you.
 
 If the program already comes as an MSI, do not capture it. Import it or make a transform. Drivers and licences tied to one computer do not capture well.
 
@@ -570,8 +570,17 @@ Press **Test** on the Build page and choose where to install the package. Afterw
 **My Hyper-V virtual machine** is for another version of Windows, or for one that is set up like your users' computers.
 
 1. Choose the machine and the checkpoint to start from. Everything done in the machine since that checkpoint is lost. **As it is now** makes a checkpoint first.
-2. Windows asks for administrator rights, and then for the user name and password of an administrator in the machine. OpenPackager does not keep the password.
+2. Windows asks for administrator rights, and then for the user name and password of an administrator in the machine. OpenPackager does not keep the password. If it is not accepted, you can try again.
 3. For an MSIX, or when you show the setup windows, sign in to the machine as that user.
 4. Try the program. Then press **Put the machine back** at the bottom of the window. **Keep it** leaves the program installed.
+
+**When the account has no password**, Windows normally refuses it from outside the machine. Turn on **I sign in to the machine myself**:
+
+1. Sign in to Windows in the machine's window. If that is refused, turn off **View > Enhanced session** there.
+2. Open **Connect OpenPackager** on the desktop there, and allow it.
+
+This makes an administrator in the machine for this one time. It goes away when the machine is put back, or when you press **Keep it**.
+
+**Stop the machine afterwards** saves the machine and stops it. Without it, a machine that was running before keeps running.
 
 If you close OpenPackager, the machine goes back by itself.

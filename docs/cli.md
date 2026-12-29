@@ -141,8 +141,10 @@ opkg capture run setup.exe captured --vm "Clean Windows 11" --checkpoint Fresh
 | Option | Meaning |
 | --- | --- |
 | `--sandbox` | Use Windows Sandbox. It has to be turned on in Windows |
-| `--vm` | Use this Hyper-V machine. Windows asks for administrator rights, and for a user of the machine |
+| `--vm` | Use this Hyper-V machine. Windows asks for administrator rights, and for an administrator of the machine |
 | `--checkpoint` | Start the machine from this checkpoint |
+| `--sign-in-myself` | Sign in at the machine's screen instead, for an account without a password |
+| `--turn-off` | Stop the machine afterwards, also when it was running before |
 | `--args` | Arguments that make the setup install without questions |
 | `--whole-folder` | Give the setup the other files in its folder too |
 | `--skip` | On this computer: do not look into this folder. Can be given several times. Saves time when you have a folder with very many files |
@@ -240,6 +242,8 @@ opkg test Contoso.msi --vm "Clean Windows 11" --checkpoint Fresh
 | `--no-network` | Give the sandbox no network |
 | `--vm` | Use this Hyper-V machine. Windows asks for administrator rights, and for an administrator of the machine |
 | `--checkpoint` | Start the machine from this checkpoint. Without it, the machine is used as it is |
+| `--sign-in-myself` | Sign in at the machine's screen instead, for an account without a password |
+| `--turn-off` | Stop the machine afterwards, also when it was running before |
 | `--keep` | Leave the package installed in the machine. Otherwise the machine goes back to how it was |
 | `--transform` | Install with this `.mst` |
 | `--prepare` | Only write the files for the test into this folder, with a `.wsb` file to open later |

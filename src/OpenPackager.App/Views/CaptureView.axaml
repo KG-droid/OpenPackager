@@ -12,7 +12,7 @@
         </StackPanel>
         <StackPanel Spacing="16" IsVisible="{Binding IsHyperV}">
           <v:MachinePickerView DataContext="{Binding Picker}" />
-          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Windows asks for the user name and password of an administrator in the machine. Afterwards the machine goes back to how it was. It needs no network, but it needs Windows 10 or later." />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Afterwards the machine goes back to how it was. It needs no network, but it needs Windows 10 or later." />
         </StackPanel>
         <c:Field Label="Setup program" Hint="Leave it empty to start it yourself."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseSetupCommand}" /><TextBox Text="{Binding SetupPath}" PlaceholderText="Not chosen" /></DockPanel></c:Field>
         <c:Field Label="Arguments"><TextBox Text="{Binding Arguments}" PlaceholderText="None" /></c:Field>
@@ -33,7 +33,7 @@
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
         <Button DockPanel.Dock="Right" Classes="accent" Content="Create project" Command="{Binding CreateProjectCommand}" />
         <Button DockPanel.Dock="Right" Classes="quiet" Margin="0,0,8,0" Content="Start over" Command="{Binding RestartCommand}" />
-        <StackPanel Spacing="2"><TextBlock Classes="section" Text="{Binding Summary}" /><TextBlock Classes="muted" Text="Clear what does not belong to the program." /></StackPanel>
+        <StackPanel Spacing="2"><TextBlock Classes="section" Text="{Binding Summary}" /><TextBlock Classes="muted" Text="Clear what does not belong to the program." /><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MachineNote}" IsVisible="{Binding MachineNote.Length}" /></StackPanel>
       </DockPanel>
       <Border Classes="card flush"><ScrollViewer><StackPanel>
         <ItemsControl Margin="16,12,16,0" ItemsSource="{Binding Notes}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Border Classes="note" Margin="0,0,0,8"><SelectableTextBlock TextWrapping="Wrap" Text="{Binding}" /></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>

@@ -17,16 +17,102 @@ function Test-Stop { (Test-Path "$job\stop") -or ($machine.App -and -not (Get-Pr
 $task = 'OpenPackager' + $machine.Kind
 
 # The machine may be starting, or restarting because the setup asked for it.
-function Connect {
+$refused = 'The virtual machine did not accept the user name or password.'
+$accepted = $false
+function Connect([switch]$patient) {
     $until = (Get-Date).AddMinutes(10)
     while ($true) {
-        try { return New-PSSession -VMName $name -Credential $credential }
+        try { $new = New-PSSession -VMName $name -Credential $credential; $script:accepted = $true; return $new }
         catch {
-            if ("$_" -match 'credential') { throw "The virtual machine did not accept the user name or password." }
-            if ((Get-Date) -gt $until) { throw "The virtual machine did not answer. Is Windows running in it? $_" }
+            # What was accepted before is right. Windows can refuse it for a moment while it starts.
+            if (-not $patient -and -not $accepted -and "$_ $($_.FullyQualifiedErrorId)" -match 'credential') { throw $refused }
+            if (-not $patient -and (Get-Date) -gt $until) { throw "The virtual machine did not answer. Is Windows running in it? $_" }
             if (Test-Stop) { throw 'It was stopped.' }
             Start-Sleep -Seconds 2
         }
+    }
+}
+
+# Asks the app what to do, which shows the question to the user.
+$asked = 0
+function Ask-User([string]$question) {
+    Remove-Item "$job\answer" -ErrorAction Ignore
+    $script:asked++
+    Write-State (@{ Step = 'Starting'; Message = 'Waiting for your answer'; Question = $question; Asked = $asked } | ConvertTo-Json)
+    while (-not (Test-Path "$job\answer")) { if (Test-Stop) { throw 'It was stopped.' }; Start-Sleep -Milliseconds 300 }
+    for ($i = 0; ; $i++) { try { $answer = [IO.File]::ReadAllText("$job\answer").Trim(); break } catch { if ($i -gt 50) { throw }; Start-Sleep -Milliseconds 100 } }
+    Say 'Waiting for the virtual machine'
+    $answer
+}
+
+# Windows lets nobody in from outside with an account that has no password. So the user signs in at the machine's screen and opens a file there.
+# It makes an administrator for this one time, with a password that only this script knows. It goes away when the machine is put back.
+$guests = 'C:\Users\Public'
+$helper = ''
+$person = ''
+$service = $null
+function Enter-WithUser {
+    $script:helper = "OpenPackager$(Get-Random -Minimum 1000 -Maximum 9999)"
+    $password = [guid]::NewGuid().ToString('N').Substring(0, 24) + 'aA1!'
+    [IO.File]::WriteAllText("$PSScriptRoot\Connect.ps1", @"
+param([switch]`$Elevated)
+`$ErrorActionPreference = 'Stop'
+if (-not `$Elevated) {
+    [IO.File]::WriteAllText("`$PSScriptRoot\user.txt", [Security.Principal.WindowsIdentity]::GetCurrent().Name)
+    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ``"`$PSCommandPath``" -Elevated"
+    return
+}
+if (Get-LocalUser '$helper' -ErrorAction Ignore) { return }
+New-LocalUser '$helper' -Password (ConvertTo-SecureString '$password' -AsPlainText -Force) -AccountExpires (Get-Date).AddDays(2) -Description 'Made by OpenPackager for one capture or test' | Out-Null
+Add-LocalGroupMember -SID S-1-5-32-544 -Member '$helper'
+Remove-Item '$guests\Desktop\Connect OpenPackager.cmd', `$PSCommandPath -Force -ErrorAction Ignore
+"@)
+    [IO.File]::WriteAllText("$PSScriptRoot\Connect OpenPackager.cmd", "@powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%PUBLIC%\OpenPackager\Connect.ps1`"`r`n")
+    try {
+        # Its name depends on the language of Windows.
+        $guest = Get-VMIntegrationService -VMName $name | Where-Object Id -Match '6C09BB55-D683-4DA0-8931-C9BF705F6480'
+        if ($guest -and -not $guest.Enabled) { Enable-VMIntegrationService $guest; $script:service = $guest }
+        Say 'Waiting for Windows in the virtual machine'
+        $until = (Get-Date).AddMinutes(10)
+        while ($true) {
+            try {
+                Copy-VMFile -Name $name -SourcePath "$PSScriptRoot\Connect.ps1" -DestinationPath "$guests\OpenPackager\Connect.ps1" -FileSource Host -CreateFullPath -Force
+                Copy-VMFile -Name $name -SourcePath "$PSScriptRoot\Connect OpenPackager.cmd" -DestinationPath "$guests\Desktop\Connect OpenPackager.cmd" -FileSource Host -CreateFullPath -Force
+                break
+            }
+            catch {
+                if (Test-Stop) { throw 'It was stopped.' }
+                if ((Get-Date) -gt $until) { throw "No file could be put into the virtual machine. Is Windows running in it? $_" }
+                Start-Sleep -Seconds 2
+            }
+        }
+    }
+    finally { Remove-Item "$PSScriptRoot\Connect.ps1", "$PSScriptRoot\Connect OpenPackager.cmd" -ErrorAction Ignore }
+    $script:credential = New-Object pscredential $helper, (ConvertTo-SecureString $password -AsPlainText -Force)
+    Say "Sign in to the virtual machine in its window. Then open 'Connect OpenPackager' on the desktop there. If it does not let you sign in without a password, turn off View > Enhanced session in that window"
+    $session = Connect -patient
+    $script:person = Invoke-Command -Session $session -ArgumentList $guests { param($guests) [IO.File]::ReadAllText("$guests\OpenPackager\user.txt"); Remove-Item "$guests\OpenPackager" -Recurse -Force -ErrorAction Ignore }
+    $session
+}
+
+# Shows the machine's screen.
+$window = $null
+function Show-Machine { if (-not $window) { $script:window = Start-Process vmconnect.exe "localhost `"$name`"" -PassThru } }
+
+# Gets into the machine. A wrong password can be put right.
+function Enter-Machine {
+    $myself = [bool]$machine.SignInMyself
+    while ($true) {
+        if ($myself) { Show-Machine; return Enter-WithUser }
+        Say 'Waiting for the user name and password of the virtual machine'
+        $script:credential = Get-Credential -Message "An administrator of the virtual machine $name"
+        $problem = 'No user name and password were given.'
+        if ($credential) {
+            if ($machine.Window) { Show-Machine }
+            Say 'Waiting for the virtual machine'
+            try { return Connect } catch { if ("$_" -ne $refused) { throw }; $problem = $refused }
+        }
+        $myself = (Ask-User $problem) -eq 'myself'
     }
 }
 
@@ -38,9 +124,9 @@ function Start-Inside($session) {
         return Invoke-Command -Session $script:runner -AsJob -ArgumentList $machine.Program, $machine.Arguments { param($program, $arguments) Start-Process $program $arguments -Wait -WindowStyle Hidden }
     }
     # On the desktop of the user, where the setup's windows can be seen. It starts when that user signs in, or now.
-    Invoke-Command -Session $session -ArgumentList $machine.Program, $machine.Arguments, $task {
-        param($program, $arguments, $task)
-        $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    Invoke-Command -Session $session -ArgumentList $machine.Program, $machine.Arguments, $task, $person {
+        param($program, $arguments, $task, $user)
+        if (-not $user) { $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name }
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
         Register-ScheduledTask $task -Force -Action (New-ScheduledTaskAction $program $arguments) -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $settings -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest) | Out-Null
         Start-ScheduledTask $task
@@ -52,7 +138,7 @@ function Test-Package($session) {
     Say 'Copying the package into the virtual machine'
     Invoke-Command -Session $session -ArgumentList $inside { param($inside) if (Test-Path $inside) { Remove-Item $inside -Recurse -Force }; New-Item -ItemType Directory "$inside\Results" | Out-Null }
     Copy-Item "$PSScriptRoot\Package" $inside -ToSession $session -Recurse -Force
-    if ($machine.Quiet) { Say 'Installing the package in the virtual machine' } else { Say "Installing the package in the virtual machine. Sign in to it as $($credential.UserName) if nobody is signed in" }
+    if ($machine.Quiet -or $person) { Say 'Installing the package in the virtual machine' } else { Say "Installing the package in the virtual machine. Sign in to it as $($credential.UserName) if nobody is signed in" }
     $running = Start-Inside $session
     $ended = $false
     while ($true) {
@@ -82,7 +168,12 @@ function Test-Package($session) {
     foreach ($file in @($files | Where-Object { $_ -ne 'result.json' }) + 'result.json') { Copy-Item "$inside\Results\$file" "$PSScriptRoot\Results\$file" -FromSession $session -Force }
     Say '' 'Done'
     while (-not (Test-Stop)) {
-        if (Test-Path "$job\keep") { $script:restore = $false; return }
+        if (Test-Path "$job\keep") {
+            $script:restore = $false
+            if ($helper) { Invoke-Command -Session $session -ArgumentList $helper { param($helper) Remove-LocalUser $helper } }
+            if ($service) { Disable-VMIntegrationService $service }
+            return
+        }
         Start-Sleep -Milliseconds 500
     }
 }
@@ -107,18 +198,12 @@ try {
     $restore = $true
     if ((Get-VM -Name $name).State -ne 'Running') { Start-VM -Name $name }
 
-    Say 'Waiting for the user name and password of the virtual machine'
-    $credential = Get-Credential -Message "An administrator of the virtual machine $name"
-    if (-not $credential) { throw 'A user name and password of the virtual machine are needed.' }
-    if ($machine.Window) { Start-Process vmconnect.exe "localhost `"$name`"" }
-
-    Say 'Waiting for the virtual machine'
-    $session = Connect
+    $session = Enter-Machine
     if ($machine.Kind -eq 'Test') { Test-Package $session; return }
     Say 'Copying the setup into the virtual machine. This can take a few minutes'
     Invoke-Command -Session $session -ArgumentList $inside { param($inside) if (Test-Path $inside) { Remove-Item $inside -Recurse -Force }; New-Item -ItemType Directory $inside | Out-Null }
     foreach ($part in 'Program', 'Job') { Copy-Item "$PSScriptRoot\$part" $inside -ToSession $session -Recurse -Force }
-    if (-not $machine.Quiet) { Say "Sign in to the virtual machine as $($credential.UserName) if nobody is signed in" }
+    if (-not $machine.Quiet -and -not $person) { Say "Sign in to the virtual machine as $($credential.UserName) if nobody is signed in" }
     Say 'Starting the capture in the virtual machine'
     $running = Start-Inside $session
 
@@ -161,7 +246,18 @@ catch { Say "$_" 'Failed' }
 finally {
     foreach ($open in $session, $runner) { if ($open) { Remove-PSSession $open -ErrorAction Ignore } }
     if ($restore) {
-        try { Restore-VMSnapshot -VMName $name -Name $checkpoint -Confirm:$false; if ($made) { Remove-VMSnapshot -VMName $name -Name $checkpoint; if ($wasRunning -and (Get-VM -Name $name).State -ne 'Running') { Start-VM -Name $name } } }
-        catch { "$_" | Set-Content "$PSScriptRoot\restore-error.txt" }
+        try {
+            if ($window) { Stop-Process -Id $window.Id -ErrorAction Ignore }
+            Restore-VMSnapshot -VMName $name -Name $checkpoint -Confirm:$false
+            if ($made) { Remove-VMSnapshot -VMName $name -Name $checkpoint }
+            # A checkpoint of a running machine can bring it back running.
+            $running = (Get-VM -Name $name).State -eq 'Running'
+            $wanted = $wasRunning -and -not $machine.TurnOff
+            if ($wanted -and -not $running) { Start-VM -Name $name }
+            # Saved rather than switched off, so that nothing open in it is lost.
+            if ($running -and -not $wanted) { Stop-VM -Name $name -Save }
+        }
+        catch { "$_" | Set-Content "$PSScriptRoot\restore-error.txt" -Encoding UTF8 }
     }
+    try { "$((Get-VM -Name $name).State)" | Set-Content "$PSScriptRoot\machine-state.txt" } catch { }
 }

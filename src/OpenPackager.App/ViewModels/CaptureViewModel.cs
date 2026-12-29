@@ -98,11 +98,13 @@ public sealed partial class CaptureViewModel : ToolViewModel
             {
                 CaptureMachine.CleanUp();
                 machine = CaptureMachine.Prepare(SetupPath, Arguments, WholeFolder && SetupPath.Length > 0, GuestArgument);
-                if (IsSandbox) machine.StartSandbox(); else machine.StartHyperV(Picker.Machine!.Name, Picker.CheckpointName, IsQuiet);
+                machine.AskToSignIn = Picker.AskToSignIn;
+                if (IsSandbox) machine.StartSandbox(); else machine.StartHyperV(Picker.Use, IsQuiet);
             }, cancel);
             state = await machine!.WaitAsync(s => s.Step >= CaptureStep.Installing, progress, cancel);
         });
-        if (!ok) { machine?.Stop(); machine = null; return; }
+        machineName = IsHyperV ? Picker.Machine!.Name : "";
+        if (!ok) { await EndMachine(); return; }
         (IsInstalling, Status) = (true, SetupPath.Length > 0 ? $"{Path.GetFileName(SetupPath)} was started." : "Ready. Now install the program.");
         _ = Watch(machine!);
     }
@@ -115,7 +117,7 @@ public sealed partial class CaptureViewModel : ToolViewModel
             var state = await watched.WaitAsync(s => s.SetupCode is not null || s.Step > CaptureStep.Installing || machine != watched, null, default);
             if (machine == watched && state.Step == CaptureStep.Installing) Status = state.SetupCode is 0 or 3010 or 1641 ? "The setup has ended." : $"The setup ended with code {state.SetupCode}.";
         }
-        catch (Core.Services.BuildException ex) { if (machine == watched && IsInstalling) { Restart(); await Shell.AskAsync("The capture ended", ex.Message, "OK"); } }
+        catch (Core.Services.BuildException ex) { if (machine == watched && IsInstalling) { await Restart(); await Shell.AskAsync("The capture ended", ex.Message, "OK"); } }
     }
 
     [ObservableProperty] public partial string SetupPath { get; set; } = "";
@@ -166,18 +168,49 @@ public sealed partial class CaptureViewModel : ToolViewModel
         Rows = [.. found.Select(g => new CaptureRow(g))];
         Notes = notes;
         Summary = program.Length > 0 ? program : found.Count > 0 ? "What the setup added" : "Nothing changed. Did the setup finish?";
+        OnPropertyChanged(nameof(MachineNote));
         // On this computer the comparison can be repeated. A machine compares once.
         (IsInstalling, IsReviewing) = (found.Count == 0 && machine is null, found.Count > 0 || machine is not null);
         if (found.Count == 0) Status = Summary;
     }
 
     [RelayCommand]
-    private void Restart()
+    private async Task Restart()
     {
-        machine?.Stop();
-        machine = null;
+        Reset();
+        if (await EndMachine() is { Length: > 0 } left) Shell.Notify(left);
+    }
+
+    private void Reset()
+    {
         File.Delete(snapshotPath);
         (before, changes, IsInstalling, IsReviewing) = (null, null, false, false);
+    }
+
+    private string machineName = "";
+
+    /// <summary>Puts the virtual machine back and waits for it. Returns how it was left.</summary>
+    private async Task<string> EndMachine()
+    {
+        if (machine is not { } ending) return "";
+        machine = null;
+        var left = "";
+        if (machineName.Length == 0) return await ending.EndAsync(default);
+        return await Shell.RunAsync($"Putting {machineName} back", async (_, cancel) => left = await ending.EndAsync(cancel)) ? left : "";
+    }
+
+    /// <summary>The machine has to stay on while the user chooses, which nobody would guess.</summary>
+    public string MachineNote => machine is null ? "" : machineName.Length > 0 ? $"{machineName} is still running, because it has the files. It goes back to how it was when you create the project or start over." : "Leave Windows Sandbox open until the project is created. It has the files.";
+
+    public override async Task<bool> CanCloseAsync() => machine is null || await Shell.AskAsync("Stop capturing?", $"What was captured so far is lost.{(machineName.Length > 0 ? $" {machineName} goes back to how it was." : "")}", "Stop capturing", "Go on") == 0;
+
+    public override async void Closed()
+    {
+        if (machine is not { } ending) return;
+        machine = null;
+        if (machineName.Length > 0) Shell.Notify($"Putting {machineName} back");
+        try { if (await ending.EndAsync(default) is { Length: > 0 } left) Shell.Notify(left); }
+        catch (Exception ex) when (ex is BuildException or IOException or UnauthorizedAccessException) { await Shell.AskAsync("The virtual machine", ex.Message, "OK"); }
     }
 
     [RelayCommand]
@@ -194,8 +227,10 @@ public sealed partial class CaptureViewModel : ToolViewModel
             path = await Task.Run(() => machine.Extract(done, folder), cancel);
             notes.AddRange(done.Notes);
         })) return;
-        Restart();
-        if (notes.Count > 0) await Shell.AskAsync("Project created", $"Please check:\n\n{string.Join("\n\n", notes)}\n\nThis list is also in \"Capture notes.txt\" in the project's folder.", "OK");
+        Reset();
+        var left = await EndMachine();
+        if (notes.Count > 0) await Shell.AskAsync("Project created", $"{(left.Length > 0 ? left + "\n\n" : "")}Please check:\n\n{string.Join("\n\n", notes)}\n\nThis list is also in \"Capture notes.txt\" in the project's folder.", "OK");
         await Main.OpenAsync(path);
+        if (notes.Count == 0 && left.Length > 0) Shell.Notify(left);
     }
 }

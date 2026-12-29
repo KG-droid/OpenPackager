@@ -12,8 +12,11 @@ Write-Json "$Folder\Job\state.json" @{ Step = 'Starting'; Message = '' }
 Write-Json "$Folder\machine.json" @{ Name = 'Test'; Checkpoint = 'Clean'; Quiet = $true; Program = 'C:\OpenPackager\Program\opkg.exe'; Arguments = "capture guest C:\OpenPackager\Job $Skip" }
 
 function Called($what) { Add-Content "$Folder\calls.txt" $what }
-function Get-VM { param($Name) [pscustomobject]@{ Name = $Name; State = 'Off' } }
-function Start-VM { param($Name) Called 'Start' }
+$global:state = 'Off'
+function Get-VM { param($Name) [pscustomobject]@{ Name = $Name; State = $global:state } }
+function Start-VM { param($Name) $global:state = 'Running'; Called 'Start' }
+# Going back to a checkpoint of a running machine leaves it running.
+function Stop-VM { param($Name, [switch]$Save) $global:state = 'Saved'; Called 'Save' }
 function Restore-VMSnapshot { param($VMName, $Name, [switch]$Confirm) Called "Restore $Name" }
 function Get-Credential { param($Message) New-Object pscredential 'user', (ConvertTo-SecureString 'x' -AsPlainText -Force) }
 function New-PSSession { param($VMName, $Credential) Microsoft.PowerShell.Core\New-PSSession -ComputerName localhost }
