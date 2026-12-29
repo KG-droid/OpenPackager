@@ -1,4 +1,4 @@
-# Makes a draft release from the setup that the Build workflow made and tested for the same commit.
+# Makes a draft release from the setup that the Build workflow made and tested for the same version of the app.
 #
 # Run it by hand when Build has succeeded: Actions, Release, Run workflow. Then look at the draft under Releases and publish it.
 # The version is the one in Directory.Build.props, and what is new comes from .github/release-notes/<version>.md.
@@ -19,6 +19,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Make the draft
         run: |
           set -euo pipefail
@@ -29,8 +31,15 @@ jobs:
           if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" = false ]; then
             echo "::error::$tag is published already. Raise the version in Directory.Build.props."; exit 1
           fi
-          run=$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run" || { echo "::error::Build has not succeeded for this commit."; exit 1; }
+          # Build does not run for changes outside the app, so then the setup of an earlier commit is the right one. build.yml has the same list.
+          outside=(':!site' ':!README.md' ':!.github/release-notes' ':!.github/workflows/pages.yml' ':!.github/workflows/release.yml')
+          run=
+          for commit in $(git rev-list --first-parent --max-count=50 HEAD); do
+            git diff --quiet "$commit" HEAD -- . "${outside[@]}" || break
+            run=$(gh run list --workflow build.yml --commit "$commit" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            test -z "$run" || { echo "The setup is from $commit."; break; }
+          done
+          test -n "$run" || { echo "::error::Build has not succeeded for this version of the app."; exit 1; }
           gh run download "$run" --name OpenPackager-setup --dir setup
           cd setup
           ls -l
