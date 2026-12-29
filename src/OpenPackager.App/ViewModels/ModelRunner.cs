@@ -34,6 +34,28 @@ public sealed partial class ModelRunner : ObservableObject
         // The first version only kept the user's own model. When its file is gone, one of the known ones is suggested.
         UseOwnModel = settings.AssistantChoice is "" or AppSettings.OwnAssistantModel && File.Exists(OwnModel);
         remembers = !isGiven;
+        // The only model on this computer needs no question either.
+        ShowsModels = !UseOwnModel && !(Choice is { } known && ModelStore.Has(known) && (known.Id == settings.AssistantChoice || Models.Count(ModelStore.Has) == 1));
+    }
+
+    /// <summary>Whether the user still has to choose. Afterwards only the name of the model is shown.</summary>
+    [ObservableProperty] public partial bool ShowsModels { get; set; }
+    public string ModelName => UseOwnModel ? Path.GetFileNameWithoutExtension(OwnModel) : Choice?.Name ?? "";
+
+    /// <summary>Lets the user choose again. The model that is loaded makes room for that.</summary>
+    [RelayCommand]
+    private async Task ChangeModel()
+    {
+        if (IsThinking) return;
+        if (!isGiven)
+        {
+            stopPreparing.Cancel();
+            await preparing;
+            if (closed) return;
+            Release();
+            (stopPreparing, preparing) = (new(), Task.CompletedTask);
+        }
+        ShowsModels = true;
     }
 
     partial void OnChoiceChanged(LanguageModel? value) => Remember();
@@ -50,9 +72,9 @@ public sealed partial class ModelRunner : ObservableObject
     }
 
     public IReadOnlyList<LanguageModel> Models { get; init; } = LanguageModels.All;
-    [ObservableProperty][NotifyPropertyChangedFor(nameof(StartText), nameof(Hint), nameof(CanLoad))] public partial LanguageModel? Choice { get; set; }
-    [ObservableProperty][NotifyPropertyChangedFor(nameof(StartText), nameof(Hint), nameof(CanLoad))] public partial bool UseOwnModel { get; set; }
-    [ObservableProperty][NotifyPropertyChangedFor(nameof(CanLoad))] public partial string OwnModel { get; set; }
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(StartText), nameof(Hint), nameof(CanLoad), nameof(ModelName))] public partial LanguageModel? Choice { get; set; }
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(StartText), nameof(Hint), nameof(CanLoad), nameof(ModelName))] public partial bool UseOwnModel { get; set; }
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(CanLoad), nameof(ModelName))] public partial string OwnModel { get; set; }
 
     private bool NeedsDownload => !isGiven && !UseOwnModel && Choice is { } m && !ModelStore.Has(m);
     public string StartText => NeedsDownload ? $"Download {Choice!.Size / 1e9:0.0} GB and start" : "Start";
@@ -76,7 +98,7 @@ public sealed partial class ModelRunner : ObservableObject
         });
         model ??= loaded;
         // Starting with what was suggested is a choice too.
-        if (ready) Remember();
+        if (ready) { Remember(); ShowsModels = false; }
         OnPropertyChanged(nameof(StartText));
         OnPropertyChanged(nameof(Hint));
         if (closed) { Release(); return false; }
@@ -90,8 +112,8 @@ public sealed partial class ModelRunner : ObservableObject
     /// <summary>Lets the model read ahead. The user reads and types for a while, and the model can use that time.</summary>
     public void Prepare(Func<CancellationToken, Task> prepare) 
     {
-        var earlier = preparing;
-        preparing = Task.Run(async () => { await earlier; try { await prepare(stopPreparing.Token); } catch (Exception ex) when (IsExpected(ex)) { } });
+        var (earlier, stop) = (preparing, stopPreparing.Token);
+        preparing = Task.Run(async () => { await earlier; try { await prepare(stop); } catch (Exception ex) when (IsExpected(ex)) { } });
     }
 
     /// <summary>Lets the model work.</summary>
@@ -110,7 +132,7 @@ public sealed partial class ModelRunner : ObservableObject
 
     // The model takes gigabytes, so it must not stay in memory. While it works it cannot be freed.
     private bool closed;
-    private readonly CancellationTokenSource stopPreparing = new();
+    private CancellationTokenSource stopPreparing = new();
     private Task preparing = Task.CompletedTask;
     public bool IsClosed => closed;
     private void Release() { if (!isGiven) (model as IDisposable)?.Dispose(); model = null; }

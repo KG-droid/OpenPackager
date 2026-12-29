@@ -507,7 +507,7 @@ What you need to get the finished package to people. Build it first.
 
 ## Packaging assistant <!-- assistant -->
 
-Tell it in your own words what your program needs. It looks at the files, asks what it needs to know, and fills in a project. It is a language model that runs on your computer, so nothing you type leaves it. It only helps with packages. The app remembers the model you choose, also when it is a file of your own.
+Tell it in your own words what your program needs. It looks at the files, asks what it needs to know, and fills in a project. It is a language model that runs on your computer, so nothing you type leaves it. It only helps with packages. You choose the model once, also when it is a file of your own. From then on the assistant starts without asking. **Change model** lets you choose another.
 
 - It is an extra of the setup of this app. If you left it out, the page offers to download it.
 - A short sentence works best, one or two wishes at a time. It says so when it skipped something.

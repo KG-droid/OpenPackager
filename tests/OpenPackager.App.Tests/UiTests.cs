@@ -983,6 +983,10 @@ public sealed partial class UiTests : IDisposable
         main.Workspace.ToggleAssistantCommand.Execute(null);
         Assert.Equal((runner.Models[^1].Id, false, own), (beside.Choice!.Id, beside.UseOwnModel, beside.OwnModel));
 
+        // That one is not on this computer, so there is still something to decide.
+        Assert.True(beside.ShowsModels);
+        Assert.False(main.Workspace.Assistant.IsTalking);
+
         runner.UseOwnModel = true;
         File.Delete(own);
         Assert.False(Another().UseOwnModel);
@@ -992,6 +996,34 @@ public sealed partial class UiTests : IDisposable
         main.Settings.Save();
         Assert.True(Another().UseOwnModel);
         await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_known_model_starts_without_a_question() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var own = Path.Combine(folder, "My model.gguf");
+        File.WriteAllText(own, "x");
+        (main.Settings.AssistantChoice, main.Settings.AssistantModel) = (AppSettings.OwnAssistantModel, own);
+        // Every new project goes straight to the conversation.
+        for (var project = 0; project < 2; project++)
+        {
+            main.Show(new ProjectDocument(Sample()));
+            var workspace = main.Workspace!;
+            workspace.Assistant = new(workspace, new(main.Settings, main.Shell, new StandInModel("{}")));
+            workspace.ToggleAssistantCommand.Execute(null);
+            for (var i = 0; i < 50 && !workspace.Assistant.IsTalking; i++) await Task.Delay(20);
+            Assert.True(workspace.Assistant.IsTalking);
+        }
+        await Shoot(window, "100-assistant-known-model");
+        var assistant = main.Workspace!.Assistant!;
+        await assistant.ChangeModelCommand.ExecuteAsync(null);
+        Assert.True(assistant.IsStarting && assistant.Runner.ShowsModels);
+        await Shoot(window, "101-assistant-change-model");
+        // The one that makes new projects only names the model.
+        var tool = main.ShowTool(new AssistantViewModel(main));
+        Assert.Equal(("My model", false), (tool.Runner.ModelName, tool.Runner.ShowsModels));
+        await Shoot(window, "102-assistant-model-name");
     });
 
     [Fact]

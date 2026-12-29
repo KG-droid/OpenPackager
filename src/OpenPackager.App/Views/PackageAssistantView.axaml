@@ -3,6 +3,7 @@
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="18,10,8,4">
       <Button DockPanel.Dock="Right" Classes="quiet icon" Command="{Binding CloseCommand}" ToolTip.Tip="Close the assistant" AutomationProperties.Name="Close the assistant"><PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" /></Button>
+      <Button DockPanel.Dock="Right" Classes="link" Margin="0,0,8,0" VerticalAlignment="Center" Content="Change model" ToolTip.Tip="{Binding Runner.ModelName}" IsVisible="{Binding IsTalking}" Command="{Binding ChangeModelCommand}" />
       <TextBlock Classes="section" Text="Assistant" VerticalAlignment="Center" />
     </DockPanel>
     <Panel>

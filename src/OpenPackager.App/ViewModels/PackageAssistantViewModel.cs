@@ -36,7 +36,7 @@ public sealed partial class PackageAssistantViewModel : ObservableObject
         runner.PropertyChanged += (_, _) =>
         {
             StartCommand.NotifyCanExecuteChanged(); SendCommand.NotifyCanExecuteChanged(); AskCommand.NotifyCanExecuteChanged();
-            ApplyCommand.NotifyCanExecuteChanged(); TakeBackCommand.NotifyCanExecuteChanged();
+            ApplyCommand.NotifyCanExecuteChanged(); TakeBackCommand.NotifyCanExecuteChanged(); ChangeModelCommand.NotifyCanExecuteChanged();
         };
     }
 
@@ -50,6 +50,17 @@ public sealed partial class PackageAssistantViewModel : ObservableObject
     public IReadOnlyList<string> Examples => workspace.Document.Kind == Core.DocumentKind.Msix
         ? ["What does this package install?", "Does it have a service?", "Which files are the largest?"]
         : ["What does this package install?", "How do I install it silently?", "Add a desktop shortcut", "Disable Uninstall in Installed apps"];
+
+    /// <summary>Goes straight to the conversation when the model is known from before.</summary>
+    public void Open()
+    {
+        if (IsTalking) return;
+        Runner.TakeLastChoice();
+        if (!Runner.ShowsModels && StartCommand.CanExecute(null)) StartCommand.Execute(null);
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private async Task ChangeModel() { await Runner.ChangeModelCommand.ExecuteAsync(null); IsTalking = false; }
 
     private bool CanStart => Runner.CanLoad && !Runner.IsThinking;
     [RelayCommand(CanExecute = nameof(CanStart))]

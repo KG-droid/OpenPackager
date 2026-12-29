@@ -2,7 +2,7 @@
              xmlns:vm="using:OpenPackager.App.ViewModels" xmlns:c="using:OpenPackager.App.Controls" xmlns:v="using:OpenPackager.App.Views" x:DataType="vm:AssistantViewModel">
   <Panel>
     <ScrollViewer IsVisible="{Binding IsStarting}">
-      <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="680"><StackPanel Spacing="16">
+      <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MinWidth="480" MaxWidth="680"><StackPanel Spacing="16">
         <c:Field Label="Folder with the program's files" Hint="Everything in it is packaged."><DockPanel><Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse" Command="{Binding ChooseFolderCommand}" /><TextBox Text="{Binding Folder}" PlaceholderText="Not chosen" /></DockPanel></c:Field>
         <v:ModelRunnerView DataContext="{Binding Runner}" />
         <Button Classes="accent" HorizontalAlignment="Left" Content="{Binding Runner.StartText}" Command="{Binding StartCommand}" />
