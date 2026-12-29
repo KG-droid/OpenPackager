@@ -3,95 +3,8 @@ Installs and removes real packages. It creates accounts, services, tasks and tru
 build server unless -Force is given. Use a virtual machine.
 #>
 param([string]$Opkg, [string]$App, [string]$Pictures, [string]$Model, [switch]$Force)
-$ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\finish.ps1"
-if (-not $env:CI -and -not $Force) { throw 'This changes the computer. Run it in a virtual machine with -Force.' }
+. "$PSScriptRoot\install-common.ps1"
 
-$failures = 0
-function Check([string]$what, [scriptblock]$test) {
-    $ok = $false
-    try { $ok = [bool](& $test) } catch { $what += " ($($_.Exception.Message))" }
-    if ($ok) { Write-Host "  ok    $what" } else { Write-Host "  FAIL  $what"; $script:failures++ }
-}
-function Opkg { & $Opkg @args | Out-Host; if ($LASTEXITCODE) { throw "opkg $($args[0]) returned $LASTEXITCODE" } }
-function Msi([string]$arguments) {
-    $log = Join-Path $work 'msi.log'
-    $code = Finish msiexec "$arguments /qn /l*v `"$log`"" $log
-    if ($code -notin 0, 3010) {
-        # Run the script that failed once more, against a key of its own, to see what it says.
-        New-Item HKLM:\SOFTWARE\ContosoTest -Force | Out-Null
-        $text = Get-Content $log -Raw
-        if ($text -match '(?s)Note: 1: 1722 2: (\w+) 3:.*? 4: ("[^"]+powershell\.exe".*?)\s*\r?\nMSI') { Write-Host "Running $($Matches[1]) again"; Set-Content "$work\again.cmd" $Matches[2].Replace('%', '%%'); cmd /c "$work\again.cmd" 2>&1 | Out-Host }
-        Remove-Item HKLM:\SOFTWARE\ContosoTest -Recurse
- Write-Host "  FAIL  msiexec $arguments returned $code"; $script:failures++; Get-Content $log | Select-String 'return value 3', 'error', 'CAQuiet' | Select-Object -First 25 | Out-Host }
-}
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-function Picture([string]$name) {
-    if (-not $Pictures) { return }
-    New-Item -ItemType Directory -Force $Pictures | Out-Null
-    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $image = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
-    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-    $image.Save((Join-Path $Pictures "$name.png"))
-}
-
-$work = Join-Path ([System.IO.Path]::GetTempPath()) "openpackager-install-test"
-Remove-Item $work -Recurse -Force -ErrorAction Ignore
-New-Item -ItemType Directory "$work\app" | Out-Null
-Set-Location $work
-Copy-Item $Opkg app\contoso.exe
-'hello' | Set-Content app\readme.txt
-
-Write-Host 'Building'
-$env:OPENPACKAGER_PFX_PASSWORD = 'Test-' + [guid]::NewGuid()
-Opkg new test.opkg --name 'Contoso Test' --manufacturer Contoso --from app --exe contoso.exe
-Opkg cert 'CN=Contoso' "$work\test.pfx" --password $env:OPENPACKAGER_PFX_PASSWORD
-Opkg tools install
-Opkg cert 'CN=Contoso Payload' "$work\payload.pfx" --password $env:OPENPACKAGER_PFX_PASSWORD
-$cer = "$work\test.cer"
-$thumbprint = (Get-PfxCertificate -FilePath $cer).Thumbprint
-$payload = (Get-PfxCertificate -FilePath "$work\payload.cer").Thumbprint
-
-$p = Get-Content test.opkg -Raw | ConvertFrom-Json -AsHashtable
-$exe = $p.Shortcuts[0].TargetFileId
-$p.Signing = @{ Source = 'PfxFile'; PfxPath = 'test.pfx'; TimestampUrl = '' }
-$p.Msi.Ui = 'Wizard'
-$p.Registry = @(@{ Id = 'r1'; Key = 'SOFTWARE\ContosoTest'; Name = 'Path'; Value = '[INSTALLDIR]' }, @{ Id = 'r2'; Key = 'SOFTWARE\ContosoTest'; Name = 'Mode'; Value = '[MODE]' })
-$p.Properties = @(@{ Id = 'MODE'; Name = 'MODE'; Value = 'standard'; Secure = $true }, @{ Id = 'USERPASSWORD'; Name = 'USERPASSWORD'; Value = ''; Secure = $true; Hidden = $true })
-$p.Environment = @(@{ Id = 'e1'; Name = 'CONTOSO_TEST'; Value = '[INSTALLDIR]' })
-$p.Services = @(@{ Id = 'svc'; Name = 'ContosoTestSvc'; DisplayName = 'Contoso Test Service'; FileId = $exe; StartOnInstall = $false; Start = 'Manual' })
-$p.ScheduledTasks = @(@{ Id = 't1'; Name = 'Contoso Test Task'; FileId = $exe; Arguments = 'help "a b"' })
-$p.FirewallRules = @(@{ Id = 'f1'; Name = 'Contoso Test Rule'; FileId = $exe; Ports = '8443, 9000-9010'; RemoteAddresses = 'LocalSubnet' }, @{ Id = 'f2'; Name = 'Contoso Test Out'; FileId = $exe; Direction = 'Outbound'; Protocol = 'Udp'; OnPublic = $true })
-$p.Certificates = @(@{ Id = 'c1'; SourcePath = 'payload.cer'; Store = 'TrustedPeople' })
-$p.Groups = @(@{ Id = 'g1'; Name = 'Contoso Testers'; RemoveOnUninstall = $true })
-$p.Users = @(@{ Id = 'u1'; Name = 'contosotest'; Password = '[USERPASSWORD]'; Groups = 'Contoso Testers'; RemoveOnUninstall = $true })
-$p.CustomActions = @(@{ Id = 'a0'; Name = 'ChooseText'; Kind = 'PowerShell'; Timing = 'Immediate'; Anchor = 'CostFinalize'; Target = "Write-Output 'said by the script'`nSet-MsiProperty CHOSENTEXT (`"from {0}`" -f (Get-MsiProperty ProductName))" }, @{ Id = 'a2'; Name = 'WriteChosen'; Kind = 'PowerShell'; Target = 'Set-Content -LiteralPath "[INSTALLDIR]chosen.txt" -Value "[CHOSENTEXT]"'; Anchor = 'InstallFiles' }, @{ Id = 'a1'; Name = 'WriteMarker'; Kind = 'PowerShell'; Target = "[string]`$text = @('from script')[0]`nSet-Content -LiteralPath `"[INSTALLDIR]marker.txt`" -Value `$text"; Anchor = 'InstallFiles' })
-$readme = 'Readme'
-$p.Files = @(@{ Id = $readme; SourcePath = 'app\readme.txt'; DirectoryId = 'INSTALLDIR'; Name = 'readme.txt' })
-$p.Permissions = @(
-    @{ Id = 'p1'; Target = 'Folder'; TargetId = 'INSTALLDIR' }, @{ Id = 'p2'; Target = 'File'; TargetId = $readme; KeepInherited = $false }
-    @{ Id = 'p3'; Target = 'RegistryKey'; TargetId = 'r1' }, @{ Id = 'p4'; Target = 'Service'; TargetId = 'svc' })
-$p.PermissionEntries = @(
-    @{ Id = 'e1'; PermissionId = 'p1'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e2'; PermissionId = 'p2'; Account = '[ComputerName]\Contoso Testers'; Level = 'Read' }
-    @{ Id = 'e3'; PermissionId = 'p3'; Account = 'BU'; Level = 'Modify' }, @{ Id = 'e4'; PermissionId = 'p4'; Account = 'IU'; Level = 'ReadAndRun' }
-    @{ Id = 'e5'; PermissionId = 'p3'; Account = 'Contoso Testers'; Level = 'Read' }, @{ Id = 'e6'; PermissionId = 'p4'; Account = 'Contoso Testers'; Level = 'Read' }
-    @{ Id = 'e7'; PermissionId = 'p1'; Account = '[ComputerName]\Contoso Testers'; Level = 'Write'; Deny = $true })
-$p.SetupPages = @($p.SetupPages[0..3]) + @{ Id = 'Ask'; Kind = 'Questions'; Title = 'A few questions'; Text = 'Tell setup how to configure [ProductName].' } + @($p.SetupPages[4..6])
-$p.SetupQuestions = @(
-    @{ Id = 'q1'; PageId = 'Ask'; Kind = 'TextBox'; Label = 'Server name (R&D)'; Property = 'SERVER'; DefaultValue = 'localhost'; IsRequired = $true }
-    @{ Id = 'q2'; PageId = 'Ask'; Kind = 'CheckBox'; Label = 'Check for updates automatically'; Property = 'UPDATES'; IsChecked = $true }
-    @{ Id = 'q3'; PageId = 'Ask'; Kind = 'RadioButtons'; Label = 'Edition'; Property = 'EDITION'; Choices = "Standard | std`nProfessional | pro" }
-    @{ Id = 'q4'; PageId = 'Ask'; Kind = 'DropDown'; Label = 'Region'; Property = 'REGION'; Choices = "Europe`nAsia"; DefaultValue = 'Asia' })
-$p.SetupDesign.RunFileId = $exe
-$p.Directories += @{ Id = 'StartupFolder'; ParentId = 'TARGETDIR'; Name = '.' }
-$p.Shortcuts += @{ Id = 'startup'; Name = 'Contoso Test at sign-in'; DirectoryId = 'StartupFolder'; TargetFileId = $exe }
-$p.Shortcuts += @{ Id = 'web'; Name = 'Contoso Web'; DirectoryId = $p.Shortcuts[0].DirectoryId; CustomTarget = 'https://example.com/help' }
-$logo = [System.Drawing.Bitmap]::new(512, 512)
-[System.Drawing.Graphics]::FromImage($logo).Clear([System.Drawing.Color]::OrangeRed)
-$logo.Save("$work\logo.png")
-$p.Msix.LogoPath = 'logo.png'
-$p.Registry += @{ Id = 'r3'; Key = 'SOFTWARE\ContosoTest'; Name = 'Answers'; Value = '[SERVER]|[UPDATES]|[EDITION]|[REGION]' }
-$p | ConvertTo-Json -Depth 20 | Set-Content test.opkg
 Opkg build test.opkg --out "$work\out"
 $msi = (Get-ChildItem out\*.msi).FullName; $msix = (Get-ChildItem out\*.msix).FullName
 Check 'MSI is signed' { (Get-AuthenticodeSignature $msi).SignerCertificate.Thumbprint -eq $thumbprint }
@@ -239,84 +152,8 @@ Broken 'action' '(?s)StopHere ended with code 7.*1722: A program' { $b.CustomAct
 Broken 'requirement' '(?s)This needs the moon\..*LaunchConditions: ' { $b.LaunchConditions = @(@{ Id = 'l'; Condition = 'MOON'; Message = 'This needs the moon.' }) }
 Broken 'service' '1920: A service could not be started' { $b.Services = @(@{ Id = 's'; Name = 'ContosoBroken'; DisplayName = 'Contoso Broken'; FileId = $b.Shortcuts[0].TargetFileId; StartOnInstall = $true }) }
 
-Write-Host 'Installing with a setup program'
-$s = Get-Content test.opkg -Raw | ConvertFrom-Json -AsHashtable
-$s.Product.Name = 'Contoso Setup'; $s.Product.Id = "$([guid]::NewGuid())".ToUpper(); $s.Msi.UpgradeCode = [guid]::NewGuid().ToString('B').ToUpper(); $s.Msi.Ui = 'None'
-$s.Msix.IdentityName = 'Contoso.Setup'; $s.CustomActions = @(); $s.LaunchConditions = @()
-$s.Registry = @(@{ Id = 'r1'; Key = 'SOFTWARE\ContosoSetup'; Name = 'Name'; Value = '[NAME]' }); $s.Properties = @(@{ Id = 'NAME'; Name = 'NAME'; Value = ''; Secure = $true })
-foreach ($list in 'Services', 'Users', 'ScheduledTasks', 'Certificates', 'FirewallRules', 'Permissions', 'Environment', 'IniFiles', 'FileEdits') { if ($s.ContainsKey($list)) { $s[$list] = @() } }
-Copy-Item "$env:SystemRoot\System32\cmd.exe" need.exe
-$there = @{ Id = 'there'; Name = 'Windows'; Check = 'File'; Location = '%SystemRoot%\System32\kernel32.dll'; MinVersion = '10.0'; Source = 'Include'; SourcePath = 'need.exe'; Arguments = '/c exit 9'; SuccessCodes = '0' }
-$need = @{ Id = 'need'; Name = 'Contoso Need'; Check = 'Registry'; Location = 'SOFTWARE\ContosoNeed'; ValueName = 'Version'; MinVersion = '2.10'; Source = 'Include'; SourcePath = 'need.exe'; Arguments = '/c reg add HKLM\SOFTWARE\ContosoNeed /v Version /d 2.9.%RANDOM% /f'; SuccessCodes = '0' }
-# Not looked for where it is, so that it is always downloaded and its signature checked.
-$download = @{ Id = 'download'; Name = 'Visual C++'; Check = 'Registry'; Location = 'SOFTWARE\ContosoMissing'; Source = 'Download'; Url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'; Signer = 'Microsoft Corporation'; Arguments = '/install /quiet /norestart'; SuccessCodes = '0,1638' }
-function Setup([string]$name, $prerequisites) {
-    $s.Prerequisites = @($prerequisites); $s.Output = @{ Folder = "$work\$name" }
-    ConvertTo-Json $s -Depth 20 | Set-Content "$name.opkg"
-    Opkg build "$name.opkg" --msi
-    (Get-ChildItem "$work\$name" -Filter *.exe).FullName
-}
-function Start-Setup([string]$path, [string]$arguments) { Finish $path $arguments }
-$setup = Setup 'setup' @($there, $need, $download)
-Check 'setup program is signed' { (Get-AuthenticodeSignature $setup).SignerCertificate.Subject -eq 'CN=Contoso' }
-$code = Start-Setup $setup "/quiet /norestart /log `"$work\setup.log`" `"NAME=A b`""
-Check "setup returned 0 or 3010 ($code)" { $code -in 0, 3010 }
-Check 'prerequisite was installed' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoNeed).Version -like '2.9.*' }
-Check 'property reached the MSI' { (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'A b' }
-Check 'setup wrote a log' { (Get-Item "$work\setup.log").Length -gt 1000 }
-$code = Start-Setup $setup '/uninstall /quiet'
-Check "setup removed the program ($code)" { $code -in 0, 3010 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
-# A virus scanner can hold the unpacked MSI for a while after setup is done with it.
-$scanner = Start-Job {
-    $file = $null
-    for ($end = (Get-Date).AddMinutes(2); -not $file -and (Get-Date) -lt $end; Start-Sleep -Milliseconds 20) {
-        $msi = Get-ChildItem "$env:SystemRoot\Temp\opkg-*\*.msi" -ErrorAction Ignore | Select-Object -First 1
-        if ($msi) { try { $file = [IO.File]::Open($msi.FullName, 'Open', 'Read', 'Read') } catch { } }
-    }
-    if (-not $file) { return 'nothing to hold' }
-    while (-not (Test-Path HKLM:\SOFTWARE\ContosoSetup) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
-    Start-Sleep 5
-    $file.Dispose()
-    'held'
-}
-Start-Sleep 3
-$code = Start-Setup $setup '/quiet'
-$held = Receive-Job $scanner -Wait -AutoRemoveJob
-$rest = @(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*' | ForEach-Object { $_; Get-ChildItem $_ -Force } | ForEach-Object FullName)
-Check "setup cleans up after a scanner ($code, $held) $rest" { $code -in 0, 3010 -and $held -eq 'held' -and -not $rest }
-Start-Setup $setup '/uninstall /quiet' | Out-Null
-
-Write-Host 'Capturing a setup program'
-# The build server has hundreds of thousands of files of development tools.
-$skip = @('C:\hostedtoolcache', 'C:\Android', 'C:\Program Files (x86)\Android', 'C:\Program Files (x86)\Microsoft Visual Studio', 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Windows Kits', 'C:\Miniconda', 'C:\msys64', 'C:\vcpkg', 'C:\rtools45', 'C:\Strawberry', 'C:\SeleniumWebDrivers', 'C:\ghcup', 'C:\ProgramData\chocolatey', 'C:\Program Files\Azure Cosmos DB Emulator', 'C:\Program Files\Git', 'C:\Program Files\dotnet') | Where-Object { Test-Path $_ }
-Get-ChildItem C:\ -Directory | ForEach-Object Name | Join-String -Separator ', ' | Write-Host
-$skips = @($skip | ForEach-Object { '--skip', $_ })
-Opkg capture run $setup "$work\captured" --args '/quiet /norestart NAME=captured' @skips
-Start-Setup $setup '/uninstall /quiet' | Out-Null
-$c = Get-Content "$work\captured\Contoso Setup.opkg" -Raw | ConvertFrom-Json -AsHashtable
-Check 'capture found the program' { $c.Product.Name -eq 'Contoso Setup' -and $c.Product.Manufacturer -eq 'Contoso' -and ($c.Files | Where-Object Name -eq 'contoso.exe') }
-Check 'capture found the settings' { ($c.Registry | Where-Object { $_.Key -eq 'SOFTWARE\ContosoSetup' -and $_.Name -eq 'Name' }).Value -eq 'captured' }
-Check 'capture found the shortcut' { $c.Shortcuts | Where-Object { $_.TargetFileId -in $c.Files.Id } }
-Check 'capture found the web shortcut' { $c.Shortcuts | Where-Object CustomTarget -like 'http*' }
-Opkg build "$work\captured\Contoso Setup.opkg" --msi --out "$work\recaptured" --no-sign
-$again = (Get-ChildItem "$work\recaptured\*.msi").FullName
-Msi "/i `"$again`""
-Check 'captured package installs' { (Test-Path 'C:\Program Files\Contoso Test\contoso.exe') -and (Get-ItemProperty HKLM:\SOFTWARE\ContosoSetup).Name -eq 'captured' }
-Msi "/x `"$again`""
-
-Write-Host 'Capturing in a virtual machine (this computer stands in for it)'
-Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
-$machine = "$work\machine"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hyperv-stand-in.ps1" $Opkg $setup $machine (($skip | ForEach-Object { "--skip '$_'" -replace "'", '"""' }) -join ' ') | Out-Host
-$state = Get-Content "$machine\Job\state.json" -Raw | ConvertFrom-Json
-Check 'the machine hands over the project' { $state.Step -eq 'Done' -and (Test-Path "$machine\Job\project.zip") }
-Check 'the machine goes back to its checkpoint' { (Get-Content "$machine\calls.txt") -join ',' -eq 'Restore Clean,Start,Restore Clean,Save' -and (Get-Content "$machine\machine-state.txt") -eq 'Saved' }
-if ($state.Step -ne 'Done') { $state | ConvertTo-Json -Depth 3 | Out-Host }
-if (Test-Path "$machine\Job\project.zip") { Expand-Archive "$machine\Job\project.zip" "$machine\result" }
-Check 'the project has the program' { Test-Path "$machine\result\App\contoso.exe" }
-Start-Setup $setup '/uninstall /quiet' | Out-Null
-
 Write-Host 'Testing packages in a virtual machine (this computer stands in for it)'
+Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
 foreach ($try in @{ File = $msi; Name = 'msi'; Quiet = $true; Checkpoint = 'Clean'; End = 'stop'; Calls = 'Restore Clean,Start,Restore Clean,Save' },
         @{ File = "$work\self\test.msix"; Name = 'msix'; Quiet = $false; Checkpoint = ''; End = 'stop'; Calls = 'Checkpoint,Start,Restore Before,Remove Before,Save' },
         @{ File = $msi; Name = 'keep'; Quiet = $true; Checkpoint = 'Clean'; End = 'keep'; Calls = 'Restore Clean,Start' },
@@ -334,35 +171,10 @@ foreach ($try in @{ File = $msi; Name = 'msi'; Quiet = $true; Checkpoint = 'Clea
     Remove-Item "$([Environment]::GetFolderPath('Desktop'))\Uninstall.cmd" -ErrorAction Ignore
 }
 
-Write-Host 'Several languages in one MSI'
-$c.Msi.Language = 1031; $c.Msi.Ui = 'Wizard'; $c.SetupLanguages = @(@{ Id = 'en'; Code = 1033 }, @{ Id = 'fr'; Code = 1036 })
-$c | ConvertTo-Json -Depth 20 | Set-Content "$work\captured\languages.opkg"
-Opkg build "$work\captured\languages.opkg" --msi --out "$work\languages" --no-sign
-$many = (Get-ChildItem "$work\languages\*.msi").FullName
-function Language { (Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'Contoso Setup').Language }
-Msi "/i `"$many`""
-Check "Windows picks the user's language" { (Get-UICulture).LCID -ne 1033 -or (Language) -eq 1033 }
-Msi "/x `"$many`""
-Msi "/i `"$many`" TRANSFORMS=:1036"
-# Windows adds the language of the user first and the chosen one after it, so the log has the one that counts.
-$chosen = (Select-String "$work\msi.log" -Pattern 'Property\(S\): ProductLanguage = (\d+)' | Select-Object -Last 1).Matches.Groups[1].Value
-Check "another language can be chosen ($chosen)" { $chosen -eq '1036' }
-Msi "/x `"$many`""
-$download.Signer = 'Somebody Else'
-$setup = Setup 'untrusted' $download
-Check 'download with another signature is refused' { (Start-Setup $setup '/quiet') -eq 1603 -and -not (Test-Path HKLM:\SOFTWARE\ContosoSetup) }
-$download.Signer = ''; $download.Sha256 = '0' * 64
-$setup = Setup 'changed' $download
-Check 'download with other contents is refused' { (Start-Setup $setup '/quiet') -eq 1603 }
-$rest = @(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'opkg-*' | ForEach-Object { $_; Get-ChildItem $_ -Force } | ForEach-Object FullName)
-Check "setup cleans up $rest" { -not $rest }
-$p1 = Start-Process $setup -PassThru; Start-Sleep 3; Picture 'setup-exe'; Stop-Process $p1 -ErrorAction Ignore
-Remove-Item HKLM:\SOFTWARE\ContosoNeed -Recurse -ErrorAction Ignore
-
 Write-Host 'Packaging assistant'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 # With the model file at hand, only the program that runs it is downloaded.
-$which = if ($Model) { '--model', $Model } else { '--download' }
+$which = if ($Model -and (Test-Path $Model)) { '--model', $Model } else { '--download' }
 Opkg assist app assist.opkg @which --say 'It is called Contoso Words, made by Contoso. MSI only. contoso.exe is the main program, with an icon on the desktop. It opens .words files.'
 Write-Host "It took $([int]$clock.Elapsed.TotalSeconds) s with the download"
 $a = Get-Content assist.opkg -Raw | ConvertFrom-Json -AsHashtable

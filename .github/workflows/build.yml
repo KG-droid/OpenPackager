@@ -1,9 +1,21 @@
 name: Build
 on:
   push:
+    # None of this gets into the app. The guide does, so docs/ is not in the list. release.yml has the same list.
+    paths-ignore: &outside
+      - site/**
+      - README.md
+      - .github/release-notes/**
+      - .github/workflows/pages.yml
+      - .github/workflows/release.yml
   pull_request:
+    paths-ignore: *outside
 permissions:
   contents: read
+# A newer push makes the run of the older one pointless.
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
@@ -33,10 +45,6 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: tests/own-setup-test.ps1 -Setup "$PWD/artifacts/setup" -Pictures "$PWD/pictures"
-      - name: Install and remove real packages
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: tests/install-test.ps1 -Opkg "$PWD/publish/opkg.exe" -App "$PWD/publish/OpenPackager.exe" -Pictures "$PWD/pictures" -Model "$PWD/artifacts/download/granite.gguf"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -52,7 +60,49 @@ jobs:
             artifacts/setup/OpenPackager-*-x64.msi
             !artifacts/setup/OpenPackager-Assistant-*
           if-no-files-found: error
-  # Beside the rest, so that it takes no extra time.
+  # The others run beside it, so that they take no extra time.
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet publish src/OpenPackager.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+      # The build job keeps it. When it is not there yet, the test downloads the model itself.
+      - uses: actions/cache/restore@v5
+        with:
+          path: artifacts/download
+          key: assistant-${{ hashFiles('src/OpenPackager.Assistant/LanguageModels.cs', 'src/OpenPackager.Assistant/ModelStore.cs') }}
+      - name: Install and remove real packages
+        shell: pwsh
+        run: tests/install-test.ps1 -Opkg "$PWD/publish/opkg.exe" -App "$PWD/publish/OpenPackager.exe" -Pictures "$PWD/pictures" -Model "$PWD/artifacts/download/granite.gguf"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: install-pictures
+          path: pictures
+          if-no-files-found: ignore
+  setups:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet publish src/OpenPackager.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+      - name: Make, install and capture setup programs
+        shell: pwsh
+        run: tests/setup-test.ps1 -Opkg "$PWD/publish/opkg.exe" -Pictures "$PWD/pictures"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: setups-pictures
+          path: pictures
+          if-no-files-found: ignore
   use:
     runs-on: windows-latest
     timeout-minutes: 75
