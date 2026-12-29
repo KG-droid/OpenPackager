@@ -57,8 +57,11 @@ public sealed class AppSettings
     public bool SignInMyself { get; set; }
     /// <summary>Whether a virtual machine is stopped after a capture or test.</summary>
     public bool StopMachine { get; set; } = true;
-    /// <summary>The user's own model for the assistant. Empty for one of the known ones.</summary>
+    /// <summary>The user's own model file for the assistant. It is kept while one of the known ones is used.</summary>
     public string AssistantModel { get; set; } = "";
+    /// <summary>The model that was chosen last: the name of a known one, or <see cref="OwnAssistantModel"/>. Empty when nothing was chosen yet.</summary>
+    public string AssistantChoice { get; set; } = "";
+    public const string OwnAssistantModel = "own";
 
     /// <summary>Whether the guide is open next to the pages.</summary>
     public bool ShowGuide { get; set; }

@@ -952,6 +952,49 @@ public sealed partial class UiTests : IDisposable
     });
 
     [Fact]
+    public Task The_assistant_remembers_the_model() => Run(async () =>
+    {
+        var (_, main) = Open();
+        main.Settings.AssistantChoice = main.Settings.AssistantModel = "";
+        ModelRunner Another() => new(AppSettings.Load(), main.Shell);
+        var runner = new ModelRunner(main.Settings, main.Shell);
+        // A suggestion is not a choice, so it can change with a new version or a download.
+        Assert.Equal("", main.Settings.AssistantChoice);
+        foreach (var model in runner.Models.Concat(runner.Models.Take(1)))
+        {
+            runner.Choice = model;
+            Assert.Equal((model.Id, false), (Another().Choice!.Id, Another().UseOwnModel));
+        }
+        // The list of a page that is closed loses its selection.
+        runner.Choice = null;
+        Assert.Equal(runner.Models[0].Id, Another().Choice!.Id);
+
+        var own = Path.Combine(folder, "own.gguf");
+        File.WriteAllText(own, "x");
+        (runner.OwnModel, runner.UseOwnModel) = (own, true);
+        Assert.Equal((own, true), (Another().OwnModel, Another().UseOwnModel));
+
+        // The assistant next to an open package goes along with what was chosen elsewhere.
+        main.Show(new ProjectDocument(Sample()));
+        var beside = main.Workspace!.Assistant!.Runner;
+        Assert.True(beside.UseOwnModel);
+        runner.Choice = runner.Models[^1];
+        runner.UseOwnModel = false;
+        main.Workspace.ToggleAssistantCommand.Execute(null);
+        Assert.Equal((runner.Models[^1].Id, false, own), (beside.Choice!.Id, beside.UseOwnModel, beside.OwnModel));
+
+        runner.UseOwnModel = true;
+        File.Delete(own);
+        Assert.False(Another().UseOwnModel);
+        // What the version before this one wrote.
+        File.WriteAllText(own, "x");
+        (main.Settings.AssistantChoice, main.Settings.AssistantModel) = ("", own);
+        main.Settings.Save();
+        Assert.True(Another().UseOwnModel);
+        await Task.CompletedTask;
+    });
+
+    [Fact]
     public Task Assistant_beside_the_pages_changes_the_package_after_a_yes() => Run(async () =>
     {
         var (window, main) = Open();

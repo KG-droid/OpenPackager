@@ -135,6 +135,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     [RelayCommand] private void ToggleGuide() { ShowsGuide = !ShowsGuide; if (ShowsGuide) ShowsAssistant = false; }
     /// <summary>Whether the assistant is open next to the page. It shares the place with the guide.</summary>
     [ObservableProperty] public partial bool ShowsAssistant { get; set; }
+    partial void OnShowsAssistantChanged(bool value) { if (value) Assistant?.Runner.TakeLastChoice(); }
     [RelayCommand] private void ToggleAssistant() { ShowsAssistant = !ShowsAssistant; if (ShowsAssistant) ShowsGuide = false; }
     [ObservableProperty] public partial PackageAssistantViewModel? Assistant { get; set; }
     public GuideTopic? GuideTopic => Guide.Find(CurrentPage?.Key);

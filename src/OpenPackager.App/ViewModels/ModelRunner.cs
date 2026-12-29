@@ -18,9 +18,35 @@ public sealed partial class ModelRunner : ObservableObject
     public ModelRunner(AppSettings settings, IShell shell, ITextModel? model = null)
     {
         (this.settings, this.shell, this.model, isGiven) = (settings, shell, model, model is not null);
+        OwnModel = "";
+        TakeLastChoice();
+    }
+
+    private bool remembers;
+
+    /// <summary>Goes to the model that was chosen last, also when that was in another place in the app.</summary>
+    public void TakeLastChoice()
+    {
+        if (model is not null && !isGiven) return;
+        remembers = false;
         OwnModel = settings.AssistantModel;
-        Choice = Models.FirstOrDefault(ModelStore.Has) ?? Models.FirstOrDefault(m => m.MemoryGigabytes <= ModelStore.Memory) ?? Models.LastOrDefault();
-        UseOwnModel = OwnModel.Length > 0;
+        Choice = Models.FirstOrDefault(m => m.Id == settings.AssistantChoice) ?? Models.FirstOrDefault(ModelStore.Has) ?? Models.FirstOrDefault(m => m.MemoryGigabytes <= ModelStore.Memory) ?? Models.LastOrDefault();
+        // The first version only kept the user's own model. When its file is gone, one of the known ones is suggested.
+        UseOwnModel = settings.AssistantChoice is "" or AppSettings.OwnAssistantModel && File.Exists(OwnModel);
+        remembers = !isGiven;
+    }
+
+    partial void OnChoiceChanged(LanguageModel? value) => Remember();
+    partial void OnUseOwnModelChanged(bool value) => Remember();
+    partial void OnOwnModelChanged(string value) => Remember();
+    private void Remember()
+    {
+        // A list that goes away takes its selection with it. That is not a choice.
+        if (!remembers || !UseOwnModel && Choice is null) return;
+        var choice = UseOwnModel ? AppSettings.OwnAssistantModel : Choice!.Id;
+        if ((settings.AssistantChoice, settings.AssistantModel) == (choice, OwnModel)) return;
+        (settings.AssistantChoice, settings.AssistantModel) = (choice, OwnModel);
+        settings.Save();
     }
 
     public IReadOnlyList<LanguageModel> Models { get; init; } = LanguageModels.All;
@@ -49,7 +75,8 @@ public sealed partial class ModelRunner : ObservableObject
             loaded = await LocalModel.LoadAsync(UseOwnModel ? OwnModel : ModelStore.PathOf(Choice!), UseOwnModel ? "" : Choice!.Prefix, progress, cancel);
         });
         model ??= loaded;
-        if (ready && !isGiven) { settings.AssistantModel = UseOwnModel ? OwnModel : ""; settings.Save(); }
+        // Starting with what was suggested is a choice too.
+        if (ready) Remember();
         OnPropertyChanged(nameof(StartText));
         OnPropertyChanged(nameof(Hint));
         if (closed) { Release(); return false; }
