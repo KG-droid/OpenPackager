@@ -170,7 +170,19 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         newValue.Activated();
     }
 
-    [RelayCommand] private void Navigate(PageViewModel page) => CurrentPage = page;
+    [RelayCommand(AllowConcurrentExecutions = true)] private Task Navigate(PageViewModel page) => page == CurrentPage ? Task.CompletedTask : WhileBusy($"Opening {page.Title}", () => CurrentPage = page);
+
+    /// <summary>What the page is busy with, or nothing.</summary>
+    [ObservableProperty] public partial string Busy { get; set; } = "";
+
+    /// <summary>In a small package everything is there at once.</summary>
+    private bool IsLarge => Model.Files.Count + Model.Registry.Count > 2000;
+    private Task WhileBusy(string text, Action work)
+    {
+        if (IsLarge) return BusyCard.RunAsync(t => Busy = t, text, work);
+        work();
+        return Task.CompletedTask;
+    }
 
     /// <summary>What a page is called.</summary>
     public string TitleOf(string key) => pages.FirstOrDefault(p => p.Key == key)?.Title ?? key;
@@ -306,8 +318,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private bool CanUndo() => undo.Count > 0 || settle.IsEnabled;
     private bool CanRedo() => redo.Count > 0;
-    [RelayCommand(CanExecute = nameof(CanUndo))] private void Undo() { if (settle.IsEnabled) Settle(); Restore(undo, redo); }
-    [RelayCommand(CanExecute = nameof(CanRedo))] private void Redo() { if (settle.IsEnabled) Settle(); Restore(redo, undo); }
+    [RelayCommand(CanExecute = nameof(CanUndo))] private Task Undo() => WhileBusy("Undoing", () => { if (settle.IsEnabled) Settle(); Restore(undo, redo); });
+    [RelayCommand(CanExecute = nameof(CanRedo))] private Task Redo() => WhileBusy("Redoing", () => { if (settle.IsEnabled) Settle(); Restore(redo, undo); });
 
     private void Restore(Stack<string> from, Stack<string> to)
     {
@@ -362,7 +374,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         bool Imported(Diagnostic d) => d.ItemId is null ? d.Section is not ("signing" or "general") : imported.Contains(d.ItemId);
     }
 
-    [RelayCommand] private void ShowProblems() => NavigateTo("build");
+    [RelayCommand] private Task ShowProblems() => WhileBusy("Opening Build", () => NavigateTo("build"));
     [RelayCommand] private void ShowBuild() => NavigateTo("build");
     /// <summary>Goes to the box that can fix the problem.</summary>
     [RelayCommand]

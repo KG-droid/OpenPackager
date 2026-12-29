@@ -67,6 +67,37 @@ public sealed partial class UiTests
     });
 
     [Fact]
+    public Task Something_large_says_that_it_is_loading() => Run(async () =>
+    {
+        var (window, main) = Open();
+        var opening = main.ShowAsync(new ProjectDocument(Large(300, 10, 10, 1)));
+        Assert.Equal("Preparing the pages", main.Busy);
+        Assert.Null(main.Workspace);
+        await opening;
+        Assert.Equal("", main.Busy);
+        var workspace = main.Workspace!;
+        async Task Says(string text, Task work, Func<bool> done)
+        {
+            Assert.Equal(text, workspace.Busy);
+            Assert.False(done());
+            Assert.Single(window.GetVisualDescendants().OfType<BusyCard>(), c => c.IsEffectivelyVisible);
+            await work;
+            Assert.True(done());
+            Assert.Equal("", workspace.Busy);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<BusyCard>(), c => c.IsVisible);
+        }
+        await Says("Opening Files", workspace.NavigateCommand.ExecuteAsync(workspace.Page<FilesPage>()), () => workspace.CurrentPage is FilesPage);
+        workspace.Model.Product.Name = "Other";
+        workspace.Settle();
+        await Says("Undoing", workspace.UndoCommand.ExecuteAsync(null), () => workspace.Model.Product.Name == "Large");
+        // A small one is there at once.
+        main.Show(new ProjectDocument(Sample()));
+        main.Workspace!.NavigateCommand.Execute(main.Workspace.Page<FilesPage>());
+        Assert.IsType<FilesPage>(main.Workspace.CurrentPage);
+        Assert.Equal("", main.Workspace.Busy);
+    });
+
+    [Fact]
     public Task The_tree_works_like_a_tree() => Run(async () =>
     {
         var (window, main) = Open();

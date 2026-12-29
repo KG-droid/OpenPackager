@@ -42,6 +42,8 @@
       <ContentControl Content="{Binding Current}" />
     </DockPanel>
 
+    <c:BusyCard Text="{Binding Busy}" Background="{DynamicResource Op.Shell}" />
+
     <Border x:Name="Toast" x:DataType="s:WindowShell" IsVisible="{Binding HasMessage}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,48" Padding="16,10" CornerRadius="8" MaxWidth="640"
             Background="{DynamicResource Op.Text}" BoxShadow="0 6 24 0 #40000000">
       <TextBlock Text="{Binding Message}" Foreground="{DynamicResource Op.Surface}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

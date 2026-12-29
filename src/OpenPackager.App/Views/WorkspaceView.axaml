@@ -44,6 +44,7 @@
     </DockPanel>
 
     <Border Grid.Column="1" Background="{DynamicResource Op.Sunken}" CornerRadius="12,0,0,0" BorderBrush="{DynamicResource Op.Line}" BorderThickness="1,1,0,0">
+      <Panel>
       <DockPanel Margin="28,22,28,20">
         <Border DockPanel.Dock="Right" Classes="card flush" Width="330" Margin="20,0,0,0" IsVisible="{Binding ShowsGuide}">
           <DockPanel>
@@ -78,6 +79,8 @@
         </Border>
         <ContentControl c:TourLayer.Id="content" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </DockPanel>
+      <c:BusyCard Text="{Binding Busy}" Background="{DynamicResource Op.Sunken}" CornerRadius="12,0,0,0" />
+      </Panel>
     </Border>
   </Grid>
 </UserControl>

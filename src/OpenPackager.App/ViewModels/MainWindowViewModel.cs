@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Controls;
 using OpenPackager.App.Services;
 using OpenPackager.App.ViewModels.Pages;
 using OpenPackager.Core;
@@ -78,6 +79,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string WindowTitle => Workspace is { } w ? $"{w.DisplayTitle} - OpenPackager" : "OpenPackager";
 
+    /// <summary>What the window is busy with, or nothing.</summary>
+    [ObservableProperty] public partial string Busy { get; set; } = "";
+
+    /// <summary>Shows a package that may be large, and says so meanwhile.</summary>
+    public Task ShowAsync(PackageDocument document) => BusyCard.RunAsync(t => Busy = t, "Preparing the pages", () => Show(document));
+
     public void Show(PackageDocument document)
     {
         CloseTool();
@@ -105,7 +112,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         PackageDocument? document = null;
         if (!await Shell.RunAsync($"Restoring {work.Name}", (_, _) => Task.Run(() => document = Recovery.Restore(work)))) return;
-        Show(document!);
+        await ShowAsync(document!);
         Workspace!.AdoptRecovered(work.State);
         // The new session has its own copy before the old one goes away.
         await Workspace.RecoveryWritten;
@@ -153,7 +160,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (!await Shell.RunAsync($"Opening {Path.GetFileName(path)}", (progress, _) => Task.Run(() => document = kind == ".mst" ? MsiDocument.OpenTransform(baseMsi!, path, progress: progress) : PackageFile.Open(path, progress)))) return;
         Settings.AddRecent(path);
         Home.Refresh();
-        Show(document!);
+        await ShowAsync(document!);
         if (document is MsixDocument { RegistryProblem: { } problem }) await Shell.AskAsync("The registry could not be read", problem, "OK");
     }
 
@@ -165,7 +172,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (!await Shell.RunAsync($"Opening {Path.GetFileName(transform)}", (progress, _) => Task.Run(() => document = MsiDocument.OpenTransform(package, transform, progress: progress)))) return;
         Settings.AddRecent(transform);
         Home.Refresh();
-        Show(document!);
+        await ShowAsync(document!);
     }
 
     [RelayCommand]

@@ -4,7 +4,7 @@
   "Product": {
     "Name": "OpenPackager",
     "Manufacturer": "OpenPackager contributors",
-    "Version": "0.1.0",
+    "Version": "0.1.1",
     "Description": "Creates and edits MSI and MSIX packages",
     "Architecture": "X64",
     "IconPath": "../src/OpenPackager.App/Assets/icon.ico",
