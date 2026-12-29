@@ -9,11 +9,11 @@ Write-Json "$Folder\Job\state.json" @{ Step = 'Starting'; Message = '' }
 Write-Json "$Folder\machine.json" @{ Kind = 'Test'; Name = 'Test'; Checkpoint = $Checkpoint; Quiet = [bool]$Quiet; Window = $false; App = $PID; Program = 'powershell.exe'; Arguments = '-NoProfile -ExecutionPolicy Bypass -File C:\OpenPackager\Package\Test.ps1' }
 
 function Called($what) { Add-Content "$Folder\calls.txt" $what }
-$global:state = 'Off'
-function Get-VM { param($Name) [pscustomobject]@{ Name = $Name; State = $global:state } }
-function Start-VM { param($Name) $global:state = 'Running'; Called 'Start' }
+$global:power = 'Off'
+function Get-VM { param($Name) [pscustomobject]@{ Name = $Name; State = $global:power } }
+function Start-VM { param($Name) $global:power = 'Running'; Called 'Start' }
 # Going back to a checkpoint of a running machine leaves it running.
-function Stop-VM { param($Name, [switch]$Save) $global:state = 'Saved'; Called 'Save' }
+function Stop-VM { param($Name, [switch]$Save) $global:power = 'Saved'; Called 'Save' }
 function Checkpoint-VM { param($Name, $SnapshotName) Called 'Checkpoint' }
 function Restore-VMSnapshot { param($VMName, $Name, [switch]$Confirm) Called "Restore $Name" }
 function Remove-VMSnapshot { param($VMName, $Name) Called "Remove $Name" }

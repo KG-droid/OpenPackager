@@ -49,8 +49,9 @@ function Look {
 # register for the user names them somewhere, or nobody. What we register has our names or our program in it.
 function IsWindows([string]$change) {
     if ($change -match '\\WindowsApps\\(Microsoft|MicrosoftWindows|Windows)\.') { return $true }
-    if ($change -notmatch '^left behind: key HKEY_CURRENT_USER\\Software\\Classes\\(.+)$') { return $false }
-    -not ("$($Matches[1]) $(reg.exe query "HKCU\Software\Classes\$($Matches[1])" /s 2>&1)" -match 'op.?all|op.?next|contoso|openpackager|opkg')
+    # Firefox comes with the build server, and sets itself up there whenever it likes.
+    if ($change -notmatch '^left behind: key HKEY_CURRENT_USER\\Software\\(Classes\\.+|Mozilla)$') { return $false }
+    -not ("$($Matches[1]) $(reg.exe query "HKCU\Software\$($Matches[1])" /s 2>&1)" -match 'op.?all|op.?next|contoso|openpackager|opkg')
 }
 function Same([string]$what, $before) {
     $now = @(Look)
