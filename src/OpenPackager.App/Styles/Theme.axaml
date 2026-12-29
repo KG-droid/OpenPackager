@@ -220,6 +220,16 @@
   <Style Selector="ListBox.items > ListBoxItem:pointerover:not(:selected) /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.Sunken}" /></Style>
   <Style Selector="ListBox.variables > ListBoxItem"><Setter Property="Focusable" Value="False" /><Setter Property="Padding" Value="9,5" /><Setter Property="Margin" Value="0" /><Setter Property="CornerRadius" Value="5" /></Style>
   <Style Selector="ListBox.compact > ListBoxItem"><Setter Property="Padding" Value="10,5" /><Setter Property="Margin" Value="4,0" /></Style>
+  <!-- Looks the same as a TreeView -->
+  <Style Selector="ListBox.longtree"><Setter Property="ItemTemplate"><DataTemplate DataType="c:TreeRow">
+    <Grid ColumnDefinitions="Auto,Auto,*">
+      <Border Width="{Binding Indent}" />
+      <Panel Grid.Column="1" Width="36"><c:TreeArrow Theme="{StaticResource FluentTreeViewExpandCollapseChevron}" Focusable="False" AutomationProperties.AccessibilityView="Raw" AutomationProperties.Name="Open or close" IsChecked="{Binding Node.IsExpanded, Mode=OneWay}" IsVisible="{Binding HasBelow}" /></Panel>
+      <ContentControl Grid.Column="2" Focusable="False" VerticalAlignment="Center" Content="{Binding Node}" ContentTemplate="{Binding $parent[c:LongTree].NodeTemplate}" />
+    </Grid>
+  </DataTemplate></Setter></Style>
+  <Style Selector="ListBox.longtree > ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="MinHeight" Value="30" /><Setter Property="CornerRadius" Value="6" /></Style>
+  <Style Selector="ListBox.longtree > ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /><Setter Property="Foreground" Value="{DynamicResource Op.Text}" /></Style>
   <Style Selector="TreeViewItem"><Setter Property="MinHeight" Value="30" /></Style>
   <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot"><Setter Property="CornerRadius" Value="6" /><Setter Property="MinHeight" Value="30" /></Style>
   <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot"><Setter Property="Background" Value="{DynamicResource Op.AccentSoft}" /></Style>

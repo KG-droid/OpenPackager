@@ -92,17 +92,26 @@ public sealed partial class ListEditor<T> : ObservableObject, IListEditor where 
         Selected = copy;
     }
 
-    private void OnItems(object? sender, NotifyCollectionChangedEventArgs e) { Refresh(); OnPropertyChanged(nameof(IsEmpty)); }
+    private void OnItems(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // Thousands of files can come and go without one of them being for this list.
+        if (Filter is { } filter && e.Action is NotifyCollectionChangedAction.Add && !e.NewItems!.OfType<T>().Any(filter)) return;
+        if (Filter is not null && e.Action is NotifyCollectionChangedAction.Remove && !e.OldItems!.OfType<T>().Any(Visible.Contains)) return;
+        Refresh();
+        OnPropertyChanged(nameof(IsEmpty));
+    }
 
     public void Refresh()
     {
         var wanted = items.Where(i => (Filter?.Invoke(i) ?? true) && (SearchText.Length == 0 || search(i).Contains(SearchText, StringComparison.OrdinalIgnoreCase))).ToList();
         var selected = Selected;
         // Touch only what differs so the list keeps its scroll position.
-        for (var i = Visible.Count - 1; i >= 0; i--) if (!wanted.Contains(Visible[i])) Visible.RemoveAt(i);
-        for (var i = 0; i < wanted.Count; i++) if (i >= Visible.Count || !ReferenceEquals(Visible[i], wanted[i])) { Visible.Remove(wanted[i]); Visible.Insert(i, wanted[i]); }
+        var stay = wanted.ToHashSet<T>(ReferenceEqualityComparer.Instance);
+        for (var i = Visible.Count - 1; i >= 0; i--) if (!stay.Contains(Visible[i])) Visible.RemoveAt(i);
+        var had = Visible.ToHashSet<T>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < wanted.Count; i++) if (i >= Visible.Count || !ReferenceEquals(Visible[i], wanted[i])) { if (had.Contains(wanted[i])) Visible.Remove(wanted[i]); Visible.Insert(i, wanted[i]); }
         if (Filter is not null) OnPropertyChanged(nameof(IsEmpty));
-        if (selected is not null) Selected = wanted.Contains(selected) ? selected : null;
+        if (selected is not null) Selected = stay.Contains(selected) ? selected : null;
     }
 
     public void SelectById(string id) { if (items.FirstOrDefault(i => i.Id == id && (Filter?.Invoke(i) ?? true)) is { } item) { SearchText = ""; Selected = item; } }

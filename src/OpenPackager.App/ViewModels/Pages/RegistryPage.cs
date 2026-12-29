@@ -1,21 +1,23 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenPackager.App.Controls;
 using OpenPackager.App.Services;
 using OpenPackager.Core.Models;
 using OpenPackager.Core.Services;
 
 namespace OpenPackager.App.ViewModels.Pages;
 
-public sealed partial class KeyNode(RegistryRoot root, string path, string name) : ObservableObject
+public sealed partial class KeyNode(RegistryRoot root, string path, string name) : ObservableObject, ITreeNode
 {
     public RegistryRoot Root { get; } = root;
     /// <summary>Path below the root, or empty for the root itself.</summary>
     public string Path { get; } = path;
     public string Name { get; } = name;
     public bool IsRoot => Path.Length == 0;
-    [ObservableProperty] public partial bool IsExpanded { get; set; } = true;
+    [ObservableProperty] public partial bool IsExpanded { get; set; }
     public ObservableCollection<KeyNode> Children { get; } = [];
+    IReadOnlyList<ITreeNode> ITreeNode.Below => Children;
 }
 
 public sealed partial class RegistryPage : PageViewModel
@@ -23,7 +25,18 @@ public sealed partial class RegistryPage : PageViewModel
     public RegistryPage(WorkspaceViewModel workspace) : base(workspace)
     {
         BuildTree();
+        foreach (var root in Roots) LongTree.OpenSingles(root);
         SelectedKey = Roots[0];
+    }
+
+    /// <summary>Opens the same keys as on the page that this one replaces.</summary>
+    public void OpenLike(RegistryPage old)
+    {
+        var open = new HashSet<(RegistryRoot, string)>();
+        foreach (var root in old.Roots) Collect(root);
+        foreach (var root in Roots) Apply(root);
+        void Collect(KeyNode node) { if (node.IsExpanded) open.Add((node.Root, node.Path)); foreach (var child in node.Children) Collect(child); }
+        void Apply(KeyNode node) { node.IsExpanded = open.Contains((node.Root, node.Path)); foreach (var child in node.Children) Apply(child); }
     }
 
     public override string Key => "registry";
@@ -107,8 +120,9 @@ public sealed partial class RegistryPage : PageViewModel
         static void Merge(KeyNode node, List<string> paths)
         {
             // paths are relative to the node.
-            var groups = paths.Where(p => p.Length > 0).GroupBy(p => p.Split('\\')[0], StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
-            for (var i = node.Children.Count - 1; i >= 0; i--) if (!groups.Any(g => g.Key.Equals(node.Children[i].Name, StringComparison.OrdinalIgnoreCase))) node.Children.RemoveAt(i);
+            var groups = paths.Where(p => p.Length > 0).GroupBy(p => p.IndexOf('\\') is >= 0 and var i ? p[..i] : p, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            var names = groups.Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            for (var i = node.Children.Count - 1; i >= 0; i--) if (!names.Contains(node.Children[i].Name)) node.Children.RemoveAt(i);
             for (var i = 0; i < groups.Count; i++)
             {
                 var name = groups[i].Key;
@@ -222,12 +236,16 @@ public sealed partial class RegistryPage : PageViewModel
         List<string> skipped;
         try { items = RegFile.Parse(await File.ReadAllTextAsync(path), out skipped); }
         catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { await Shell.AskAsync("The file could not be read", ex.Message, "OK"); return; }
+        // Looking through all values for each new one takes long when there are thousands.
+        var known = Model.Registry.Where(r => r.KeyAction is null).GroupBy(Place).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var item in items)
         {
-            foreach (var old in Model.Registry.Where(r => r.Root == item.Root && r.Key.Equals(item.Key, StringComparison.OrdinalIgnoreCase) && r.Name.Equals(item.Name, StringComparison.OrdinalIgnoreCase) && r.KeyAction is null).ToList()) Model.Registry.Remove(old);
-            item.Id = NewId();
+            if (known.Remove(Place(item), out var before)) foreach (var old in before) Model.Registry.Remove(old);
+            item.Id = "reg_" + Guid.NewGuid().ToString("N");
             Model.Registry.Add(item);
+            if (item.KeyAction is null) known[Place(item)] = [item];
         }
+        static (RegistryRoot, string, string) Place(RegistryItem r) => (r.Root, r.Key.ToUpperInvariant(), r.Name.ToUpperInvariant());
         BuildTree();
         if (items.Count > 0) SelectedKey = Find(items[0].Root, items[0].Key);
         if (skipped.Count > 0) await Shell.AskAsync($"Imported {items.Count} value{(items.Count == 1 ? "" : "s")}", "These lines were skipped:\n\n" + string.Join('\n', skipped.Take(12)) + (skipped.Count > 12 ? $"\nand {skipped.Count - 12} more" : ""), "OK");

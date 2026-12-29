@@ -18,7 +18,7 @@
       <Border Classes="card"><StackPanel Spacing="16">
         <TextBlock Classes="section" Text="Problems" />
         <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding NoProblems}"><PathIcon Data="{StaticResource Icon.Check}" Foreground="{DynamicResource Op.Success}" /><TextBlock Text="No problems found" /></StackPanel>
-        <ItemsControl ItemsSource="{Binding Workspace.Problems}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:Diagnostic">
+        <ItemsControl ItemsSource="{Binding Workspace.Problems}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate DataType="core:Diagnostic">
           <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,7" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).Workspace.OpenProblemCommand}" CommandParameter="{Binding}">
             <DockPanel><PathIcon Data="{Binding Severity, Converter={x:Static s:Text.SeverityIcon}}" Foreground="{DynamicResource Op.Warning}" Classes.error="{Binding Severity, Converter={x:Static s:Text.Is}, ConverterParameter=Error}" Margin="0,1,10,0" VerticalAlignment="Top" /><TextBlock Text="{Binding Message}" TextWrapping="Wrap" /></DockPanel>
           </Button>
@@ -28,7 +28,7 @@
         <TextBlock Classes="section" Text="Check the tables" />
         <TextBlock Classes="muted" Text="Looks for broken references, missing sequence entries and other structural mistakes in the MSI." />
         <StackPanel Orientation="Horizontal" Spacing="12"><Button Content="Check now" Command="{Binding CheckPackageCommand}" /><TextBlock Text="{Binding CheckText}" VerticalAlignment="Center" /></StackPanel>
-        <ItemsControl ItemsSource="{Binding CheckResults}"><ItemsControl.ItemTemplate><DataTemplate DataType="core:Diagnostic">
+        <ItemsControl ItemsSource="{Binding CheckResults}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate DataType="core:Diagnostic">
           <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,7" Command="{Binding $parent[UserControl].((vm:BuildPage)DataContext).Workspace.OpenProblemCommand}" CommandParameter="{Binding}">
             <DockPanel><PathIcon Data="{Binding Severity, Converter={x:Static s:Text.SeverityIcon}}" Foreground="{DynamicResource Op.Warning}" Classes.error="{Binding Severity, Converter={x:Static s:Text.Is}, ConverterParameter=Error}" Margin="0,1,10,0" VerticalAlignment="Top" /><TextBlock Text="{Binding Message}" TextWrapping="Wrap" /></DockPanel>
           </Button>

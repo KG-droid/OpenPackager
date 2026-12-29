@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -71,6 +72,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     private RecoveryState origin;
     private readonly List<DirectEdit> directEdits = [];
     private DateTime lastCopy;
+    private TimeSpan betweenCopies = TimeSpan.FromSeconds(2);
     private bool warned;
 
     /// <summary>Remembers an edit made outside the model so it can be repeated after a crash.</summary>
@@ -84,14 +86,19 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         WriteRecoveryCopy();
     }
 
-    private void WriteRecoveryCopy()
+    /// <param name="model">The package as text, when it is at hand.</param>
+    private void WriteRecoveryCopy(string? model = null)
     {
         if (!IsDirty) return;
+        var clock = Stopwatch.StartNew();
+        model ??= ProjectSerializer.Serialize(Model);
         lastCopy = DateTime.UtcNow;
+        // A very large package is copied less often, so that typing stays smooth.
+        betweenCopies = TimeSpan.FromSeconds(Math.Max(2, clock.Elapsed.TotalSeconds * 40));
         RecoveryWritten = recovery.Write(new()
         {
             Kind = origin.Kind, Name = DisplayName, FilePath = Document.FilePath, BasePath = origin.BasePath, BaseSize = origin.BaseSize, BaseModified = origin.BaseModified, InitialTransform = origin.InitialTransform,
-            Edits = [.. directEdits], Model = ProjectSerializer.Serialize(Model), SavedAt = DateTime.UtcNow
+            Edits = [.. directEdits], Model = model, SavedAt = DateTime.UtcNow
         }, error => Dispatcher.UIThread.Post(() => { if (!warned) Shell.Notify("The automatic recovery copy could not be written. " + error); warned = true; }));
     }
     public Task RecoveryWritten { get; private set; } = Task.CompletedTask;
@@ -191,13 +198,15 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public IReadOnlyList<PageViewModel> AllPages => pages;
 
     /// <summary>Builds pages for the current model. Also used after undo and reload, which replace the model.</summary>
-    private void Attach(string page)
+    /// <param name="state">The model as text, when it is at hand.</param>
+    private void Attach(string page, string? state = null)
     {
         tracker?.Dispose();
         tracker = new ChangeTracker(Model);
         tracker.Changed += OnModelChanged;
-        snapshot = ProjectSerializer.Serialize(Model);
+        snapshot = state ?? ProjectSerializer.Serialize(Model);
         RefreshChoices();
+        var (files, registry) = (Page<FilesPage>(), Page<RegistryPage>());
         pages =
         [
             new GeneralPage(this), new LogoPage(this), new FeaturesPage(this), new FilesPage(this), new LinksPage(this), new FontsPage(this), new RegistryPage(this), new ShortcutsPage(this), new AssociationsPage(this),
@@ -205,6 +214,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             new RequirementsPage(this), new ClosingPage(this), new UserWarningPage(this), new PropertiesPage(this), new ActionsPage(this), .. IsProject ? [new PrerequisitesPage(this), new SetupUiPage(this), new LanguagesPage(this)] : Array.Empty<PageViewModel>(), new TablesPage(this), new ApplicationsPage(this), new FixupsPage(this), new CapabilitiesPage(this), new ManifestPage(this),
             new SigningPage(this), new BuildPage(this), new DistributePage(this)
         ];
+        if (files is not null) Page<FilesPage>()!.OpenLike(files);
+        if (registry is not null) Page<RegistryPage>()!.OpenLike(registry);
         ShowPages(page);
         Validate();
         foreach (var name in (string[])[nameof(Model), nameof(DisplayName), nameof(DisplayTitle), nameof(KindText)]) OnPropertyChanged(name);
@@ -230,14 +241,15 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public void RefreshChoices()
     {
-        var shown = Model.Files.Select(f => f.DirectoryId).Distinct().ToDictionary(id => id, Model.GetDisplayPath);
+        var paths = new FolderPaths(Model);
+        var shown = Model.Files.Select(f => f.DirectoryId).Distinct().ToDictionary(id => id, paths.Show);
         var files = Model.Files.Select(f => new Choice(f.Id, f.Name, shown[f.DirectoryId])).ToList();
         foreach (var source in Model.FolderSources)
             files.AddRange(ProjectResolver.EnumerateFiles(source, Paths.Resolve(source.SourceFolder)).Take(5000).Select(p => new Choice(ProjectResolver.FolderFileId(source, p), p.Replace('/', '\\'), Model.GetDisplayPath(source.DirectoryId))));
         var programs = files.Where(f => f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).ToList();
         Update(files, FileChoices, v => FileChoices = v);
         Update(programs, ProgramChoices, v => ProgramChoices = v);
-        Update([new Choice("", "None"), .. Model.Directories.Where(d => d.Id != DirectoryExtensions.Root).Select(d => new Choice(d.Id, Model.GetDisplayPath(d.Id))).OrderBy(d => d.Name)], FolderChoices, v => FolderChoices = v);
+        Update([new Choice("", "None"), .. Model.Directories.Where(d => d.Id != DirectoryExtensions.Root).Select(d => new Choice(d.Id, paths.Show(d.Id))).OrderBy(d => d.Name)], FolderChoices, v => FolderChoices = v);
         Update([new Choice("", $"Default ({FeatureName(Model.Features.FirstOrDefault())})"), .. Model.Features.Select(f => new Choice(f.Id, FeatureName(f)))], FeatureChoices, v => FeatureChoices = v);
         OnPropertyChanged(nameof(HasFeatures));
         static string FeatureName(FeatureItem? f) => f is null ? "Main" : f.Title.Length > 0 ? f.Title : f.Id;
@@ -266,7 +278,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         settle.Start();
         CurrentPage?.Touched();
         // The timer restarts with every key press, so long stretches of typing are copied along the way.
-        if (DateTime.UtcNow - lastCopy > TimeSpan.FromSeconds(2)) WriteRecoveryCopy();
+        if (DateTime.UtcNow - lastCopy > betweenCopies) WriteRecoveryCopy();
     }
 
     /// <summary>Marks the document as changed by something outside the model, such as a raw table edit.</summary>
@@ -285,7 +297,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             UndoCommand.NotifyCanExecuteChanged();
             RedoCommand.NotifyCanExecuteChanged();
         }
-        WriteRecoveryCopy();
+        WriteRecoveryCopy(snapshot);
         RefreshChoices();
         foreach (var page in pages) page.ProjectChanged();
         OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(DisplayTitle));
@@ -305,8 +317,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         var state = from.Pop();
         Document.Model = ProjectSerializer.Deserialize(state);
         Model.Signing.PfxPassword = password;
-        Attach(CurrentPage?.Key ?? "general");
-        MarkDirty();
+        Attach(CurrentPage?.Key ?? "general", state);
+        IsDirty = true;
+        WriteRecoveryCopy(snapshot);
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();
     }
@@ -322,9 +335,18 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     private async void Validate()
     {
         // Work on a copy so typing is never blocked and the model is never read from two threads.
-        var (run, paths, copy, formats) = (++validation, Paths, ProjectSerializer.Clone(Model), IsProject ? Model.Formats : Document.SupportedFormats);
+        var (run, paths, state, password, formats) = (++validation, Paths, snapshot, Model.Signing.PfxPassword, IsProject ? Model.Formats : Document.SupportedFormats);
         IReadOnlyList<Diagnostic> result;
-        try { result = await Task.Run(() => ProjectValidator.Validate(copy, paths, formats)); }
+        HashSet<string> imported = [];
+        try
+        {
+            (result, imported) = await Task.Run(() =>
+            {
+                var copy = ProjectSerializer.Deserialize(state);
+                copy.Signing.PfxPassword = password;
+                return (ProjectValidator.Validate(copy, paths, formats), copy.AllCollections().SelectMany(c => c.Cast<PackageItem>()).DistinctBy(i => i.Id).Where(i => i.IsImported).Select(i => i.Id).ToHashSet());
+            });
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { result = [new(Severity.Error, ex.Message)]; }
         if (run != validation) return;
         if (!IsProject) result = [.. result.Where(d => !Imported(d))];
@@ -337,7 +359,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasErrors));
 
         // The package's own quirks were accepted by whoever made it; only point out what the user added.
-        bool Imported(Diagnostic d) => d.ItemId is null ? d.Section is not ("signing" or "general") : copy.AllCollections().SelectMany(c => c.Cast<PackageItem>()).FirstOrDefault(i => i.Id == d.ItemId) is { IsImported: true };
+        bool Imported(Diagnostic d) => d.ItemId is null ? d.Section is not ("signing" or "general") : imported.Contains(d.ItemId);
     }
 
     [RelayCommand] private void ShowProblems() => NavigateTo("build");

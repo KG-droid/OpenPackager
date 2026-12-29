@@ -19,7 +19,7 @@ public sealed record MirrorPlace(FolderSource Mirror, string Path);
 public sealed record SetPlace(DirectoryItem Item, string[] Parts, int Depth);
 
 /// <summary>A folder in the tree: one of the project, one that only exists because a directory is mirrored, or both.</summary>
-public sealed partial class FolderNode(string name) : ObservableObject
+public sealed partial class FolderNode(string name) : ObservableObject, ITreeNode
 {
     /// <summary>The folder in the project. Null when it only comes from a mirrored directory, or leads to a folder that a custom action puts there.</summary>
     public DirectoryItem? Item { get; set; }
@@ -33,7 +33,7 @@ public sealed partial class FolderNode(string name) : ObservableObject
     /// <summary>Whether a custom action of the opened package decides about its name.</summary>
     public bool IsSet { get; set; }
     [ObservableProperty] public partial string Name { get; set; } = name;
-    [ObservableProperty] public partial bool IsExpanded { get; set; } = true;
+    [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial int FileCount { get; set; }
     [ObservableProperty] public partial bool IsMirrored { get; set; }
     [ObservableProperty] public partial bool HasPermissions { get; set; }
@@ -43,6 +43,7 @@ public sealed partial class FolderNode(string name) : ObservableObject
     public bool IsPartOfMirror => Mirrors.Any(m => m.Path.Length > 0);
     internal IReadOnlyList<SetPlace> Inside { get; set; } = [];
     public ObservableCollection<FolderNode> Children { get; } = [];
+    IReadOnlyList<ITreeNode> ITreeNode.Below => Children;
 }
 
 /// <summary>A line in the file list: a single file, or one found in a mirrored directory.</summary>
@@ -56,7 +57,21 @@ public sealed partial class FilesPage : PageViewModel
     public FilesPage(WorkspaceViewModel workspace) : base(workspace)
     {
         BuildTree();
-        SelectedFolder = Find(Roots, PackageProject.InstallDirId) ?? FirstWithFiles(Roots) ?? Roots.FirstOrDefault();
+        foreach (var root in Roots) LongTree.OpenSingles(root);
+        SelectedFolder = Usual();
+    }
+
+    /// <summary>What is open at first: the install folder, or else the first one with files.</summary>
+    private FolderNode? Usual() => Find(Roots, PackageProject.InstallDirId) ?? (FirstWithFiles(Roots) is { } first ? Find(Roots, first.Id) : Roots.FirstOrDefault());
+
+    /// <summary>Opens the same folders as on the page that this one replaces.</summary>
+    public void OpenLike(FilesPage old)
+    {
+        var open = new HashSet<string>();
+        Collect(old.Roots);
+        Apply(Roots);
+        void Collect(IEnumerable<FolderNode> nodes) { foreach (var node in nodes) { if (node.IsExpanded) open.Add(node.Id); Collect(node.Children); } }
+        void Apply(IEnumerable<FolderNode> nodes) { foreach (var node in nodes) { node.IsExpanded = open.Contains(node.Id); Apply(node.Children); } }
     }
 
     public override string Key => "files";
@@ -167,7 +182,7 @@ public sealed partial class FilesPage : PageViewModel
         var ids = Model.Directories.Select(d => d.Id).ToHashSet();
         // Folders with the name "." are the same place as the one around them, so they are shown as one.
         var same = Model.Directories.Where(d => d.Name == ".").Select(d => (Item: d, Of: Model.GetSameFolder(d))).Where(p => p.Of != p.Item).ToDictionary(p => p.Item.Id, p => p.Of);
-        var members = same.ToLookup(p => p.Value.Id, p => Model.Directories.First(d => d.Id == p.Key));
+        var members = Model.Directories.Where(d => same.ContainsKey(d.Id)).ToLookup(d => same[d.Id].Id);
         var children = Model.Directories.Where(d => d.Id != DirectoryExtensions.Root && !same.ContainsKey(d.Id)).ToLookup(d => d.ParentId is { } p && p != DirectoryExtensions.Root && p != d.Id && ids.Contains(p) ? same.GetValueOrDefault(p)?.Id ?? p : "");
         var counts = Model.Files.CountBy(f => f.DirectoryId).ToDictionary();
         var secured = Model.Permissions.Where(p => p.Target == PermissionTarget.Folder).Select(p => p.TargetId).ToHashSet();
@@ -196,7 +211,10 @@ public sealed partial class FilesPage : PageViewModel
                 if (there >= 0) wanted[there] = wanted[there] with { Inside = further }; else wanted.Add((null, name, [], further, false));
             }
             wanted = [.. wanted.OrderBy(w => WellKnownFolders.Find(w.Item?.Id ?? PlaceOf(w.Inside)) is null).ThenBy(w => w.Name, StringComparer.CurrentCultureIgnoreCase)];
-            var old = nodes.ToList();
+            var old = nodes.ToHashSet();
+            var had = nodes.ToHashSet();
+            var byItem = nodes.Where(n => n.Item is not null).ToLookup(n => n.Item!);
+            var byName = nodes.ToLookup(n => n.Name, StringComparer.OrdinalIgnoreCase);
             var now = new List<FolderNode>();
             foreach (var (top, name, own, further, isSet) in wanted)
             {
@@ -204,20 +222,20 @@ public sealed partial class FilesPage : PageViewModel
                 // The innermost is the one that the package installs to.
                 var item = top is null || WellKnownFolders.Find(top.Id) is not null ? top : all.FirstOrDefault(d => d.Id == PackageProject.InstallDirId) ?? all[^1];
                 // A mirrored folder becomes one of the project when something is added to it.
-                var node = old.FirstOrDefault(n => n.Item is not null && n.Item == item) ?? old.FirstOrDefault(n => (n.Item is null || item is null) && n.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-                if (node is null) node = new(name) { IsExpanded = item is not null || further.Count > 0 }; else old.Remove(node);
+                var node = (item is null ? null : byItem[item].FirstOrDefault(old.Contains)) ?? byName[name].FirstOrDefault(n => old.Contains(n) && (n.Item is null || item is null));
+                if (node is null) node = new(name); else old.Remove(node);
                 (node.Item, node.Same, node.Name, node.Mirrors, node.IsMirrored) = (item, all, name, own, own.Any(p => p.Path.Length > 0));
                 (node.Place, node.IsSet, node.Inside) = (item is null ? PlaceOf(further) : null, isSet, further);
                 node.HasPermissions = all.Any(d => secured.Contains(d.Id));
                 node.FileCount = all.Sum(d => counts.GetValueOrDefault(d.Id)) + own.Sum(p => contents[p.Mirror.Id].Files(p.Path).Count);
                 now.Add(node);
             }
-            for (var i = nodes.Count - 1; i >= 0; i--) if (!now.Contains(nodes[i])) nodes.RemoveAt(i);
+            for (var i = nodes.Count - 1; i >= 0; i--) if (old.Contains(nodes[i])) nodes.RemoveAt(i);
             for (var i = 0; i < now.Count; i++)
-                if (i >= nodes.Count || nodes[i] != now[i]) { if (nodes.IndexOf(now[i]) is >= 0 and var at) nodes.Move(at, i); else nodes.Insert(i, now[i]); }
+                if (i >= nodes.Count || nodes[i] != now[i]) { if (had.Contains(now[i])) nodes.Move(nodes.IndexOf(now[i]), i); else nodes.Insert(i, now[i]); }
             foreach (var node in now) Merge(node.Children, node.Same.FirstOrDefault()?.Id, node.Mirrors, node.Inside);
         }
-        if (SelectedFolder is { } open && !Contains(Roots, open)) SelectedFolder = Find(Roots, open.Id) ?? Find(Roots, PackageProject.InstallDirId) ?? FirstWithFiles(Roots) ?? Roots.FirstOrDefault();
+        if (SelectedFolder is { } open && !Contains(Roots, open)) SelectedFolder = Find(Roots, open.Id) ?? Usual();
         static string? PlaceOf(IReadOnlyList<SetPlace> inside) => inside.Count == 0 ? null : string.Join('\\', inside[0].Parts.Take(inside[0].Depth));
         static bool Contains(IEnumerable<FolderNode> nodes, FolderNode node) => nodes.Any(n => n == node || Contains(n.Children, node));
     }
@@ -350,6 +368,7 @@ public sealed partial class FilesPage : PageViewModel
         var link = new FolderSource { Id = Names.UniqueId(Path.GetFileName(folder.TrimEnd('\\', '/')) + "_files", Model.FolderSources.Select(f => f.Id)), SourceFolder = Workspace.Relative(folder), DirectoryId = TargetFolder };
         Model.FolderSources.Add(link);
         Refresh();
+        SelectedFolder?.IsExpanded = true;
         _ = Workspace.CheckMirrorsAsync();
         SelectedLink = link;
     }
@@ -378,9 +397,13 @@ public sealed partial class FilesPage : PageViewModel
     {
         var target = TargetFolder;
         var ids = Model.Files.Select(f => f.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Looking through all files for each new one takes long when there are thousands.
+        var known = new Dictionary<(string, string), FileItem>();
+        foreach (var file in Model.Files) known.TryAdd((file.DirectoryId, file.Name.ToUpperInvariant()), file);
         FileItem? last = null;
         foreach (var path in paths) if (Directory.Exists(path)) AddTree(path, Model.GetOrAddChild(target, Path.GetFileName(path.TrimEnd('\\', '/'))).Id); else if (File.Exists(path)) Add(path, target);
         Refresh();
+        if (paths.Any(Directory.Exists)) SelectedFolder?.IsExpanded = true;
         if (last is not null && paths.Count == 1) SelectedRow = Rows.FirstOrDefault(r => r.Item == last);
 
         void AddTree(string folder, string directory)
@@ -391,10 +414,11 @@ public sealed partial class FilesPage : PageViewModel
         void Add(string path, string directory)
         {
             var name = Path.GetFileName(path);
-            if (Model.Files.FirstOrDefault(f => f.DirectoryId == directory && f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } existing) { last = existing; Replace(existing, path); return; }
+            if (known.TryGetValue((directory, name.ToUpperInvariant()), out var existing)) { last = existing; Replace(existing, path); return; }
             var id = Names.UniqueId(name, ids);
             ids.Add(id);
             Model.Files.Add(last = new() { Id = id, Name = name, DirectoryId = directory, SourcePath = Workspace.Relative(path), Size = new FileInfo(path).Length });
+            known[(directory, name.ToUpperInvariant())] = last;
         }
     }
 
@@ -460,7 +484,7 @@ public sealed partial class FilesPage : PageViewModel
         foreach (var link in Model.FolderSources.Where(f => all.Contains(f.DirectoryId)).ToList()) Model.FolderSources.Remove(link);
         foreach (var directory in Model.Directories.Where(d => all.Contains(d.Id)).ToList()) Model.Directories.Remove(directory);
         BuildTree();
-        SelectedFolder = Find(Roots, PackageProject.InstallDirId) ?? FirstWithFiles(Roots) ?? Roots.FirstOrDefault();
+        SelectedFolder = Usual();
         void Collect(FolderNode n) { all.Add(n.Id); all.UnionWith(n.Same.Select(d => d.Id)); foreach (var c in n.Children) Collect(c); }
     }
 

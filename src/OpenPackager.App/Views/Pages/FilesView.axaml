@@ -17,10 +17,9 @@
           </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></Flyout></Button.Flyout>
           <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource Icon.Add}" /><TextBlock Text="Another place" /></StackPanel>
         </Button>
-        <TreeView x:Name="Folders" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Roots}" SelectedItem="{Binding TreeSelection}" Margin="4,0">
-          <TreeView.Styles><Style Selector="TreeViewItem" x:DataType="vm:FolderNode"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /></Style></TreeView.Styles>
-          <TreeView.ItemTemplate>
-            <TreeDataTemplate DataType="vm:FolderNode" ItemsSource="{Binding Children}">
+        <c:LongTree x:Name="Folders" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Nodes="{Binding Roots}" SelectedNode="{Binding TreeSelection}" Margin="4,0">
+          <c:LongTree.NodeTemplate>
+            <DataTemplate DataType="vm:FolderNode">
               <DockPanel Margin="0,0,8,0">
                 <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding FileCount}" IsVisible="{Binding FileCount}" VerticalAlignment="Center" Margin="8,0,0,0" />
                 <PathIcon Data="{StaticResource Icon.Open}" Margin="0,0,8,0" Foreground="{DynamicResource Op.Muted}" IsVisible="{Binding !IsInstallFolder}" />
@@ -29,9 +28,9 @@
                 <PathIcon Data="{StaticResource Icon.Package}" Margin="0,0,8,0" Foreground="{DynamicResource Op.Accent}" IsVisible="{Binding IsInstallFolder}" ToolTip.Tip="Install folder [INSTALLDIR]" />
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
               </DockPanel>
-            </TreeDataTemplate>
-          </TreeView.ItemTemplate>
-        </TreeView>
+            </DataTemplate>
+          </c:LongTree.NodeTemplate>
+        </c:LongTree>
       </DockPanel>
     </Border>
 

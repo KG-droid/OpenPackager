@@ -34,7 +34,7 @@ public sealed class HeadlessApp
     public static readonly string? Shots = Environment.GetEnvironmentVariable("OPENPACKAGER_SCREENSHOTS");
 }
 
-public sealed class UiTests : IDisposable
+public sealed partial class UiTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("opui-").FullName;
     public UiTests() => (AppSettings.FilePath, MirrorHistory.Folder, CompanySettings.Folder, CompanySettings.SharedPath) = (Path.Combine(folder, "settings.json"), Path.Combine(folder, "mirrors"), Path.Combine(folder, "me"), Path.Combine(folder, "app", "company.json"));
@@ -503,7 +503,7 @@ public sealed class UiTests : IDisposable
         workspace.CurrentPage!.Reveal("s1");
         await Remove<ListBoxItem>("shortcuts", m => m.Shortcuts.Count, r => r.DataContext is ShortcutItem { Id: "s2" });
         Assert.Equal("s1", workspace.Model.Shortcuts.Single().Id);
-        await Remove<TreeViewItem>("registry", m => m.Registry.Count(r => r.Id == "r3"), r => r.DataContext is KeyNode { Name: "Servers" });
+        await Remove<LongTreeItem>("registry", m => m.Registry.Count(r => r.Id == "r3"), r => r.DataContext is TreeRow { Node.Name: "Servers" });
         workspace.NavigateTo("registry");
         workspace.CurrentPage!.Reveal("r1");
         await Remove<DataGridRow>("registry", m => m.Registry.Count, r => r.DataContext is RegistryItem { Id: "r2" });
@@ -531,7 +531,7 @@ public sealed class UiTests : IDisposable
         main.Workspace!.NavigateTo("files");
         await Shoot(window, "files-narrow-pane");
         var view = window.GetVisualDescendants().OfType<OpenPackager.App.Views.Pages.FilesView>().Single();
-        var tree = view.GetVisualDescendants().OfType<TreeView>().First();
+        var tree = view.GetVisualDescendants().OfType<LongTree>().First();
         // Nothing sticks out: the count of files at the end of every row is inside the pane.
         foreach (var row in tree.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
             Assert.True(row.TranslatePoint(new Point(row.Bounds.Width, 0), tree)!.Value.X <= tree.Bounds.Width + 0.5, row.Text);
@@ -550,7 +550,7 @@ public sealed class UiTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         main.Workspace.NavigateTo("files");
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(wide, window.GetVisualDescendants().OfType<OpenPackager.App.Views.Pages.FilesView>().Single().GetVisualDescendants().OfType<TreeView>().First().Bounds.Width, 1.0);
+        Assert.Equal(wide, window.GetVisualDescendants().OfType<OpenPackager.App.Views.Pages.FilesView>().Single().GetVisualDescendants().OfType<LongTree>().First().Bounds.Width, 1.0);
         Assert.Single(main.Settings.PaneWidths);
     });
 
@@ -1137,10 +1137,10 @@ public sealed class UiTests : IDisposable
             {
                 workspace.NavigateTo(key);
                 await Settle();
-                var tree = window.GetVisualDescendants().OfType<TreeView>().Single(t => t.IsEffectivelyVisible);
+                var tree = window.GetVisualDescendants().OfType<LongTree>().Single(t => t.IsEffectivelyVisible);
                 var open = key == "files" ? (object?)workspace.Page<FilesPage>()!.SelectedFolder : workspace.Page<RegistryPage>()!.SelectedKey;
                 Assert.True(open is not null, $"{key} forgot what was open on visit {i + 1}.");
-                Assert.True(tree.SelectedItem == open, $"{key} does not show what is open on visit {i + 1}.");
+                Assert.True(tree.SelectedNode == open && (tree.SelectedItem as TreeRow)?.Node == open, $"{key} does not show what is open on visit {i + 1}.");
             }
             if (i % 2 == 0) { workspace.NavigateTo("general"); await Settle(); }
         }
@@ -1208,7 +1208,7 @@ public sealed class UiTests : IDisposable
         {
             await Task.Delay(20);
             Dispatcher.UIThread.RunJobs();
-            foreach (var control in window.GetVisualDescendants().OfType<Control>().Where(c => c is Button or ListBoxItem or TreeViewItem or TextBox or ComboBox or CheckBox && c.IsEffectivelyVisible && c.TemplatedParent is not (Avalonia.Controls.Primitives.ScrollBar or TextBox or ComboBox or TreeViewItem or Expander or ButtonSpinner or Slider)))
+            foreach (var control in window.GetVisualDescendants().OfType<Control>().Where(c => c is Button or ListBoxItem or TextBox or ComboBox or CheckBox && c.IsEffectivelyVisible && c.TemplatedParent is not (Avalonia.Controls.Primitives.ScrollBar or TextBox or ComboBox or TreeViewItem or Expander or ButtonSpinner or Slider)))
             {
                 var name = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(control).GetName();
                 if (string.IsNullOrWhiteSpace(name) || name.Contains("{ ") || name.StartsWith("OpenPackager.") || name.StartsWith("Avalonia.")) found.Add($"{place}: {control.GetType().Name} is called \"{name}\" in {control.FindAncestorOfType<UserControl>()?.GetType().Name} {(control.DataContext)?.GetType().Name}");

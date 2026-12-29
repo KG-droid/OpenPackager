@@ -31,6 +31,15 @@ public class SetFolderTests
         using var document = MsiDocument.Open(path);
         var model = document.Model;
         Assert.Equal(@"Program Files\Contoso Ltd\Contoso Notes", model.GetDisplayPath("APPDIR"));
+
+        // All at once gives the same as one by one, also when folders are inside each other.
+        model.Directories.Add(new() { Id = "below", Name = "Below", ParentId = "APPDIR" });
+        model.Directories.Add(new() { Id = "one", Name = "One", ParentId = "two" });
+        model.Directories.Add(new() { Id = "two", Name = "Two", ParentId = "one" });
+        model.Directories.Add(new() { Id = "in", Name = "In", ParentId = "one" });
+        var paths = new FolderPaths(model);
+        foreach (var id in model.Directories.Select(d => d.Id).Append("missing").Append("ProgramFilesFolder")) Assert.Equal(model.GetDisplayPath(id), paths.Show(id));
+        foreach (var name in (string[])["below", "one", "two", "in"]) model.Directories.Remove(model.Directories.Single(d => d.Id == name));
         Assert.Equal(@"Program Files\Contoso Ltd\Contoso Notes\docs", model.GetDisplayPath(model.Files.Single(f => f.Name.StartsWith("readme")).DirectoryId));
         // The opened package keeps its own way.
         Assert.Equal("TARGETDIR", model.Directories.Single(d => d.Id == "APPDIR").ParentId);

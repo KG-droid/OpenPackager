@@ -33,6 +33,35 @@ public static class WellKnownFolders
     public static WellKnownFolder? Find(string? id) => id is not null && ById.TryGetValue(id, out var folder) ? folder : null;
 }
 
+/// <summary>Readable paths of many folders at once. Asking for them one by one goes through all folders each time. Only good for as long as the package stays as it is.</summary>
+public sealed class FolderPaths
+{
+    private readonly PackageProject project;
+    private readonly Dictionary<string, DirectoryItem> folders = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> known = [];
+
+    public FolderPaths(PackageProject project)
+    {
+        this.project = project;
+        foreach (var folder in project.Directories) folders.TryAdd(folder.Id, folder);
+    }
+
+    /// <summary>The same as <see cref="DirectoryExtensions.GetDisplayPath"/>.</summary>
+    public string Show(string id) => Names(id) is { Count: > 0 } names ? string.Join('\\', names) : WellKnownFolders.Find(id)?.DisplayName ?? (folders.ContainsKey(id) ? "" : id);
+
+    private IReadOnlyList<string> Names(string id)
+    {
+        if (known.TryGetValue(id, out var names)) return names;
+        // In case folders are inside each other, which the slow way sorts out.
+        known[id] = [];
+        if (!folders.TryGetValue(id, out var folder)) return [];
+        var chain = 0;
+        for (var d = folder; d.ParentId is { } p && folders.TryGetValue(p, out d!);) if (++chain > folders.Count) return known[id] = project.GetFolderNames(id);
+        names = folder.ParentId is { } parent ? Names(parent) : [];
+        return known[id] = project.AddFolderName(names, folder);
+    }
+}
+
 public static class DirectoryExtensions
 {
     public const string Root = "TARGETDIR";
@@ -85,16 +114,15 @@ public static class DirectoryExtensions
     public static IReadOnlyList<string> GetFolderNames(this PackageProject project, string id)
     {
         var names = new List<string>();
-        foreach (var directory in project.GetDirectoryChain(id))
-        {
-            if (project.FindSetPath(directory) is { } path)
-            {
-                var parts = path.Split('\\');
-                names = [WellKnownFolders.Find(parts[0])!.DisplayName, .. parts.Skip(1)];
-            }
-            else if (directory.Label() is var name and not ("" or ".")) names.Add(name);
-        }
+        foreach (var directory in project.GetDirectoryChain(id)) names = [.. project.AddFolderName(names, directory)];
         return names;
+    }
+
+    internal static IReadOnlyList<string> AddFolderName(this PackageProject project, IReadOnlyList<string> above, DirectoryItem directory)
+    {
+        if (project.FindSetPath(directory) is not { } path) return directory.Label() is var name and not ("" or ".") ? [.. above, name] : above;
+        var parts = path.Split('\\');
+        return [WellKnownFolders.Find(parts[0])!.DisplayName, .. parts.Skip(1)];
     }
 
     /// <summary>
